@@ -1,6 +1,7 @@
 package org.fluxgate.spring.autoconfigure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.core.env.StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
 
 import java.lang.reflect.Method;
 import org.fluxgate.redis.connection.RedisUriUtils;
@@ -123,13 +124,18 @@ class FluxgateRedisAutoConfigurationTest {
 
   @Test
   void shouldHaveCorrectDefaultValues() {
-    contextRunner.run(
-        context -> {
-          FluxgateProperties props = context.getBean(FluxgateProperties.class);
-
-          // Verify defaults
-          assertThat(props.getRedis().isEnabled()).isFalse();
-          assertThat(props.getRedis().getUri()).isEqualTo("redis://localhost:6379");
-        });
+    contextRunner
+        .withInitializer(
+            context ->
+                context
+                    .getEnvironment()
+                    .getPropertySources()
+                    .remove(SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
+        .run(
+            context -> {
+              FluxgateProperties props = context.getBean(FluxgateProperties.class);
+              assertThat(props.getRedis().isEnabled()).isFalse();
+              assertThat(props.getRedis().getUri()).isEqualTo("redis://localhost:6379");
+            });
   }
 }
