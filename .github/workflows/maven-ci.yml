@@ -68,12 +68,19 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Set up JDK 21
+      - name: Set up consumer JDKs and default build JDK 21
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
-          java-version: '21'
+          java-version: |
+            11
+            17
+            25
+            21
           distribution: temurin
           cache: maven
+
+      - name: Use an empty local Maven repository for this candidate
+        run: echo "MAVEN_OPTS=${MAVEN_OPTS:-} -Dmaven.repo.local=$RUNNER_TEMP/fluxgate-candidate-m2" >> "$GITHUB_ENV"
 
       - name: Check code style
         run: ./mvnw -B spotless:check
@@ -97,8 +104,34 @@ jobs:
       - name: Run unit + integration tests with coverage
         run: |
           ./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true
+          python3 .github/scripts/check-boot4-integrations.py
           python3 -m unittest discover -s .github/tests/sample-startup -p 'test_*.py'
           python3 .github/scripts/check-sample-startup-tests.py
+
+      - name: Validate starter packages and the Boot 4 runtime advisory policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/scripts/check-starter-packages.py
+          bash .github/scripts/check-boot4-runtime.sh
+
+      - name: Run independent applications on the candidate JARs
+        run: |
+          export JAVA11_HOME="$JAVA_HOME_11_X64" JAVA17_HOME="$JAVA_HOME_17_X64"
+          export JAVA21_HOME="$JAVA_HOME_21_X64" JAVA25_HOME="$JAVA_HOME_25_X64"
+          bash .github/scripts/check-consumer-matrix.sh "$RUNNER_TEMP/fluxgate-candidate-m2" "$RUNNER_TEMP/consumers"
+          python3 .github/scripts/check-packaged-apps.py "$RUNNER_TEMP/consumers/samples-envoy" "$RUNNER_TEMP/fluxgate-candidate-m2"
+
+      - name: Upload consumer verification
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: packaged-consumer-evidence
+          path: |
+            ${{ runner.temp }}/consumers/**/*.log
+            ${{ runner.temp }}/consumers/**/result.json
+            ${{ runner.temp }}/consumers/**/target/*.txt
+            ${{ runner.temp }}/consumers/**/target/runtime-versions.json
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@0f8570b1a125f4937846a11fcfa3bcd548bd8c97 # v4.6.0
@@ -278,10 +311,11 @@ jobs:
           ./mvnw -B install -DskipTests \
             -pl !fluxgate-samples/fluxgate-sample-standalone-java21
 
-      - name: Test Spring Boot 3.x starter with Java 17 (unit + integration)
+      - name: Test Spring Boot 3 and 4 starters with Java 17 (unit + integration)
         run: |
           ./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true \
-            -pl fluxgate-core,fluxgate-mongo-adapter,fluxgate-redis-ratelimiter,fluxgate-spring-boot3-starter
+            -pl fluxgate-core,fluxgate-mongo-adapter,fluxgate-redis-ratelimiter,fluxgate-spring-boot3-starter,fluxgate-spring-boot4-starter
+          python3 .github/scripts/check-boot4-integrations.py
 
       - name: Upload test results
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -291,3 +325,18 @@ jobs:
           path: |
             **/target/surefire-reports/*.xml
             **/target/failsafe-reports/*.xml
+
+  check-java25-packaging:
+    name: Check class targets and configuration metadata (Java 25)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          java-version: '25'
+          distribution: temurin
+          cache: maven
+      - run: |
+          ./mvnw -B clean package -Dmaven.test.skip=true -Djacoco.skip=true -Dmaven.javadoc.skip=true \
+            -pl fluxgate-spring-boot2-starter,fluxgate-spring-boot4-starter,fluxgate-envoy-extauth -am
+          python3 .github/scripts/check-starter-packages.py

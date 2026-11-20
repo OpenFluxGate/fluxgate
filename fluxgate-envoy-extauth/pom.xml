@@ -6,7 +6,7 @@
     <parent>
         <groupId>io.github.openfluxgate</groupId>
         <artifactId>fluxgate</artifactId>
-        <version>0.5.0</version>
+        <version>0.6.0-SNAPSHOT</version>
     </parent>
     <artifactId>fluxgate-envoy-extauth</artifactId>
     <name>FluxGate Envoy External Authorization Service</name>

@@ -115,7 +115,20 @@ also reached OSS end-of-life; moving to Boot 3 alone does not restore ongoing
 upstream OSS security maintenance. The boot2 starter may be removed in a future major release
 without further notice beyond the deprecation policy above.
 
-### Supported Spring Boot and Java Matrix
+### Core 0.6.0 development matrix
+
+| Scope | Java class target | Consumer JVMs in CI |
+|---|---|---|
+| Shared SDKs and Spring-free Control Support | 11 | 11, 17, 21 |
+| Boot 2.7.18 starter | 11 | 11, 17, 21 |
+| Boot 3.5.16 starter | 17 | 17, 21, 25 |
+| Boot 4.0.10, 4.1.3 and 4.2.0 starter | 17 | 17, 21, 25 |
+
+The publishing build uses JDK 21. JDK 25 also runs a class-target and configuration-metadata packaging check. The Envoy service and optional Spring integration in Control Support continue to use Boot 3. [Boot 4 application guide](fluxgate-spring-boot4-starter/README.md)
+
+<a id="supported-spring-boot-and-java-matrix"></a>
+
+### 0.5.0 Spring Boot and Java matrix
 
 This table describes the **0.5.0 source preparation**, not a released LTS contract.
 Compatibility and upstream security maintenance are separate. Server support scope remains

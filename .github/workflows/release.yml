@@ -125,7 +125,19 @@ jobs:
       - name: Build and test (unit + integration + Redis Cluster)
         # The redis-cluster service above backs the cluster integration tests.
         # fluxgate.redis.cluster.require=true makes them fail, not skip, when the cluster is unreachable.
-        run: ./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true
+        run: |
+          ./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true
+          python3 .github/scripts/check-boot4-integrations.py
+
+      - name: Verify candidate packaging and Boot 4 runtime dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./mvnw -B -ntp -Prelease -DskipTests package
+          ./mvnw -B -ntp -Prelease org.apache.maven.plugins:maven-help-plugin:3.6.0:effective-pom \
+            -Doutput="$RUNNER_TEMP/all-release-poms.xml"
+          python3 .github/scripts/check-starter-packages.py --release-effective-pom "$RUNNER_TEMP/all-release-poms.xml"
+          bash .github/scripts/check-boot4-runtime.sh
 
       - name: Check that the legacy starters declare no Spring MVC
         run: |
@@ -166,6 +178,8 @@ jobs:
             fluxgate-mongo-adapter/target/*.jar
             fluxgate-spring-boot2-starter/target/*.jar
             fluxgate-spring-boot3-starter/target/*.jar
+            fluxgate-spring-boot4-starter/target/*.jar
+            fluxgate-envoy-extauth/target/*.jar
             fluxgate-control-support/target/*.jar
 
       - name: Upload SBOM to GitHub Release

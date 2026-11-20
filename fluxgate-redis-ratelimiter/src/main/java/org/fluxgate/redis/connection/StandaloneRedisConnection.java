@@ -63,7 +63,6 @@ public class StandaloneRedisConnection implements RedisConnectionProvider {
         ClientOptions.builder()
             .socketOptions(SocketOptions.builder().connectTimeout(timeout).build())
             .build());
-    this.redisClient.setDefaultTimeout(timeout);
 
     try {
       this.connection = redisClient.connect();
