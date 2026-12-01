@@ -21,6 +21,11 @@ English | [한국어](README.ko.md)
 
 **FluxGate** is a distributed rate limiting framework for Java applications. Built on top of [Bucket4j](https://github.com/bucket4j/bucket4j), it provides Redis-backed distributed rate limiting, MongoDB rule management, and Spring Boot integration.
 
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/e131b90b-465b-4ff2-b47b-f49de4913bf2"
+       alt="FluxGate: atomic rate limiting with Redis Lua (animated technical note)" width="600">
+</p>
+
 ## Key Features
 
 - **Distributed Rate Limiting** - Redis-backed token bucket algorithm with atomic Lua scripts
