@@ -9,7 +9,9 @@ import org.fluxgate.spring.autoconfigure.FluxgateAopAutoConfiguration;
 import org.springframework.context.annotation.Import;
 
 /**
- * Enables FluxGate AOP-based rate limiting for the application.
+ * Enables FluxGate AOP based rate limiting for the application. Deprecated since 0.6.0 and removed
+ * in 0.7.0 together with the Spring Boot 2 starter. Use the same annotation from the Spring Boot 4
+ * or Spring Boot 3 starter.
  *
  * <p>Add this annotation to your main application class or any {@code @Configuration} class to
  * enable rate limiting via AOP on methods annotated with {@link RateLimit}.
@@ -51,4 +53,5 @@ import org.springframework.context.annotation.Import;
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @Import(FluxgateAopAutoConfiguration.class)
+@Deprecated(since = "0.6.0", forRemoval = true)
 public @interface EnableFluxgateAspect {}

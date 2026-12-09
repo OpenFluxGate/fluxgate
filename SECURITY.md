@@ -9,13 +9,18 @@ Security fixes are applied to the latest released FluxGate line. Projects should
 
 | Version | Supported | Spring Boot starters |
 |---|---|---|
-| 0.6.x | Yes, once published | Boot 2.7, Boot 3.5 and Boot 4.0 to 4.2 |
+| 0.6.x | Yes, once published | Boot 2.7 (deprecated), Boot 3.5 and Boot 4.0 to 4.2 |
 | 0.5.x | Until 0.6.0 is published | Boot 2.7 and Boot 3.5 |
 | Older than 0.5.0 | No | |
 
 Upstream Spring maintenance differs by starter. Spring still maintains Boot 4 as open source;
 Boot 2.7 and 3.5 receive no further public Spring fixes. See the
 [support matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix).
+
+The Boot 2 starter is deprecated in 0.6.0 and removed in 0.7.0. Fixes for FluxGate's own code in
+it continue on 0.6.x for at least 90 days after the 0.6.0 release, even if 0.7.0 ships earlier.
+From 0.7.0 every FluxGate module requires Java 17.
+[Boot 2 deprecation](fluxgate-spring-boot2-starter/README.md#deprecated-in-060)
 
 ### 0.5.0 source preparation
 

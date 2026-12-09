@@ -110,7 +110,7 @@ Java, Go, Rust, or another language. MongoDB and Redis are not request-forwardin
 | **fluxgate-mongo-adapter** | MongoDB adapter for dynamic rule management |
 | **fluxgate-spring-boot4-starter** | Boot 4.0.10, 4.1.3 and 4.2.0, Java 17, Servlet 6.1. [Setup](fluxgate-spring-boot4-starter/README.md) |
 | **fluxgate-spring-boot3-starter** | Spring Boot 3.x auto-configuration (Java 17+, jakarta.servlet) |
-| **fluxgate-spring-boot2-starter** | Spring Boot 2.7.x auto-configuration (Java 11+, `javax.servlet`). Equivalent feature set; **requires Spring Boot 2.7.x** ([README](fluxgate-spring-boot2-starter/README.md)) |
+| **fluxgate-spring-boot2-starter** | **Deprecated in 0.6.0, removed in 0.7.0.** Spring Boot 2.7.x auto-configuration (Java 11+, `javax.servlet`). Equivalent feature set; **requires Spring Boot 2.7.x** ([migration](fluxgate-spring-boot2-starter/README.md#deprecated-in-060)) |
 | **fluxgate-control-support** | Control-plane helpers: `@NotifyRuleChange` / `@NotifyFullReload` and the Redis rule-change notifier |
 | **fluxgate-testkit** | Test-scope library for applications: in-memory handler, rule builders, JUnit 5 extension, HTTP header assertions and fault injection. Published from 0.6.0; depends only on `fluxgate-core` ([README](fluxgate-testkit/README.md)) |
 | **fluxgate-integration-tests** | MongoDB and Redis end-to-end tests of the SDK (not published) |
@@ -133,7 +133,7 @@ management without restarts.
 
 - Java 17+ and Maven 3.8+ (Path A)
 - An existing Spring Boot web application; the example below adds its `/api/hello` controller.
-- For Java 11 and Spring Boot 2.7, use the [Boot 2 starter](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.0).
+- For Java 11 and Spring Boot 2.7, use the [Boot 2 starter](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.0). It is deprecated in 0.6.0 and removed in 0.7.0, which also makes Java 17 the minimum for every FluxGate module. See [Boot 2 deprecation](fluxgate-spring-boot2-starter/README.md#deprecated-in-060).
 - For Spring Boot 4.0, 4.1 or 4.2, use the Boot 4 starter from 0.6.0. See [Spring Boot 4](#spring-boot-4).
 - Docker (Path B, to start Redis/MongoDB)
 
@@ -500,7 +500,7 @@ fluxgate:
 | Sample | Port | Description |
 |--------|------|-------------|
 | **fluxgate-sample-standalone-java21** | 8085 | Full stack with direct MongoDB + Redis integration, plus the `@RateLimit` aspect |
-| **fluxgate-sample-standalone-java11** | 8085 | The same stack on Java 11 / Spring Boot 2.7 |
+| **fluxgate-sample-standalone-java11** | 8085 | The same stack on Java 11 / Spring Boot 2.7; removed with the Boot 2 starter in 0.7.0 |
 | **fluxgate-sample-redis** | 8082 | Rate limit service with Redis backend |
 | **fluxgate-sample-mongo** | 8081 | Rule management with MongoDB |
 | **fluxgate-sample-filter** | 8083 | Client app with auto rate limiting filter over HTTP |

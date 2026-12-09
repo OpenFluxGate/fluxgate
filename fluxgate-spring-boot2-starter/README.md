@@ -10,6 +10,29 @@ Spring Boot 2.7 auto-configuration for FluxGate, on `javax.servlet`.
 
 ---
 
+## Deprecated in 0.6.0
+
+**This starter is deprecated in FluxGate 0.6.0 and removed in 0.7.0.** Spring Boot 2.7 no longer
+receives open source fixes, and 0.7.0 raises every FluxGate module to Java 17.
+
+| Release | What happens |
+|---|---|
+| 0.6.0 | The starter is deprecated. `@RateLimit`, `@EnableFluxgateFilter` and `@EnableFluxgateAspect` are marked `@Deprecated(forRemoval = true)`, and the application logs one warning at startup. Everything else works as in 0.5.0. |
+| 0.6.x | Security and bug fixes for FluxGate's own code in this starter continue for at least 90 days after the 0.6.0 release, as the [end-of-life policy](../GOVERNANCE.md#end-of-life) requires, even if 0.7.0 ships earlier. |
+| 0.7.0 | The starter and the Java 11 sample are removed. Core, the MongoDB and Redis adapters, Control Support and the testkit require Java 17. |
+
+To move:
+
+1. Upgrade the application to Spring Boot 4 and Java 17, then replace this dependency with
+   `fluxgate-spring-boot4-starter` ([guide](../fluxgate-spring-boot4-starter/README.md)). Spring
+   Boot 3.5 works with `fluxgate-spring-boot3-starter`, but its open source support also ended.
+2. Change your own `javax.servlet` imports to `jakarta.servlet`. FluxGate's annotations, properties,
+   filter, aspect, health and metrics keep their names, so no FluxGate code changes.
+3. Check the runtime dependency tree and the servlet filters of the migrated application.
+
+The startup warning uses the `org.fluxgate.spring.deprecation` logger. Once the move is planned,
+`logging.level.org.fluxgate.spring.deprecation=ERROR` hides it.
+
 ## Requirements
 
 | | |
@@ -26,10 +49,10 @@ tooling and documentation generators, not to extend version support; both files 
 auto-configurations and a test fails the build if they diverge.
 
 > **Spring Boot 2.7 reached OSS end of life in November 2023** and receives no further community
-> patches. Plan the move to [fluxgate-spring-boot3-starter](../fluxgate-spring-boot3-starter/README.md)
-> (Java 17+, `jakarta.servlet`). This starter is maintained as a mirror of the Boot 3 one so that the
-> migration is a dependency swap plus the `javax` → `jakarta` import change in your own code, not a
-> FluxGate rewrite.
+> patches. Plan the move to [fluxgate-spring-boot4-starter](../fluxgate-spring-boot4-starter/README.md)
+> (Java 17+, `jakarta.servlet`) before 0.7.0 removes this starter. It is maintained as a mirror of the
+> Boot 3 one so that the migration is a dependency swap plus the `javax` → `jakarta` import change in
+> your own code, not a FluxGate rewrite.
 
 ## Spring 5 HTTP Invoker
 
@@ -47,7 +70,7 @@ WSO2 documents a fork with remoting classes removed for its named products. Hero
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot2-starter</artifactId>
-    <version>0.4.0</version>
+    <version>0.6.0</version>
 </dependency>
 ```
 

@@ -7,7 +7,9 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Enables rate limiting on methods or classes using AOP.
+ * Enables rate limiting on methods or classes using AOP. Deprecated since 0.6.0 and removed in
+ * 0.7.0 together with the Spring Boot 2 starter. Use the same annotation from the Spring Boot 4 or
+ * Spring Boot 3 starter.
  *
  * <p>When applied to a method, rate limiting is enforced before method execution. When applied to a
  * class, all public methods are rate limited with the specified configuration.
@@ -38,6 +40,7 @@ import java.lang.annotation.Target;
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
+@Deprecated(since = "0.6.0", forRemoval = true)
 public @interface RateLimit {
 
   /**

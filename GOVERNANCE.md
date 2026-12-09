@@ -93,27 +93,35 @@ FluxGate uses [Semantic Versioning 2.0.0](https://semver.org/).
    warning. After 1.0, deprecated public APIs remain available for the rest of
    the same major line; removal requires the next major release.
 
-### Spring Boot 2.7 Starter: Maintenance-Only Mode
+### Spring Boot 2.7 Starter: Deprecated in 0.6.0, Removed in 0.7.0
 
-**`fluxgate-spring-boot2-starter` is in maintenance-only mode.**
+**`fluxgate-spring-boot2-starter` is deprecated in 0.6.0 and removed in 0.7.0.**
 
-Spring Boot 2.7 reached OSS end-of-life in November 2023. The boot2 starter is
-kept in this repository as a convenience for teams that have not yet migrated,
-but it will receive:
+Spring Boot 2.7 reached OSS end-of-life in November 2023. Following the
+[deprecation lifecycle](#deprecation-lifecycle), 0.6.0 marks the starter's public annotations
+`@Deprecated(forRemoval = true)`, logs one startup warning, and records the deprecation in the
+CHANGELOG. This notice, the CHANGELOG entry and a pinned GitHub Discussion are the
+[end-of-life](#end-of-life) announcement for the starter.
+
+Until it is removed, the starter receives:
 
 * Security fixes for issues in FluxGate's own code.
 * Bug fixes where the fix requires no new Spring or Jakarta API.
 
-It will **not** receive:
+It does **not** receive new features, updates for new Spring Boot 2.x releases (there will be
+none), or dependency upgrades beyond security patches.
 
-* New features.
-* Updates to match new Spring Boot 2.x releases (there will be none).
-* Dependency upgrades beyond security patches.
+The last 0.6.x patch that contains the starter is released no earlier than 90 days after 0.6.0,
+even if 0.7.0 ships first. 0.7.0 then removes the starter and the Java 11 sample. Teams should
+move to `fluxgate-spring-boot4-starter` on Spring Boot 4; Boot 3.5 also reached OSS end-of-life,
+so moving to the Boot 3 starter alone does not restore upstream OSS security maintenance.
+[Migration steps](fluxgate-spring-boot2-starter/README.md#deprecated-in-060)
 
-Teams should plan a migration to an upstream-maintained Spring line. Boot 3.5
-also reached OSS end-of-life; moving to Boot 3 alone does not restore ongoing
-upstream OSS security maintenance. The boot2 starter may be removed in a future major release
-without further notice beyond the deprecation policy above.
+### Java 17 Baseline from 0.7.0
+
+0.6.0 still compiles the core, MongoDB and Redis SDKs, Spring-free Control Support and the
+testkit for Java 11. From 0.7.0 every FluxGate module requires Java 17, together with the removal
+of the Boot 2 starter. Applications on Java 11 stay on 0.6.x until they upgrade the JVM.
 
 <a id="supported-spring-boot-and-java-matrix"></a>
 
@@ -121,8 +129,8 @@ without further notice beyond the deprecation policy above.
 
 | FluxGate scope | Spring Boot tested | Java class target | Consumer JVMs in CI | Upstream Spring Boot OSS support |
 |---|---|---|---|---|
-| Core, Mongo and Redis SDKs, Spring-free Control Support | Not required | 11 | 11, 17, 21 | Not applicable |
-| Boot 2 starter | 2.7.18 / Spring 5.3 | 11 | 11, 17, 21 | Ended |
+| Core, Mongo and Redis SDKs, Spring-free Control Support, testkit | Not required | 11 (17 from 0.7.0) | 11, 17, 21 | Not applicable |
+| Boot 2 starter, deprecated and removed in 0.7.0 | 2.7.18 / Spring 5.3 | 11 | 11, 17, 21 | Ended |
 | Boot 3 starter | 3.5.16 / Spring 6.2 | 17 | 17, 21, 25 | Ended 2026-06-30 |
 | Boot 4 starter | 4.0.10, 4.1.3 and 4.2.0 / Spring 7.0 and 7.1 | 17 | 17, 21, 25 | 4.0 until 2026-12-31, 4.1 until 2027-07-31, 4.2 until 2027-12-31 |
 | Envoy authorization server, optional Spring integration in Control Support | 3.5.16 | 17 | 21 | Ended 2026-06-30 |
