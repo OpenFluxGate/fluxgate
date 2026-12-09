@@ -131,8 +131,16 @@ public class FluxgateRedisAutoConfiguration {
     log.info("  Timeout: {}ms", redisProps.getTimeoutMs());
     log.info("  Max bucket TTL: {}", redisProps.getMaxBucketTtl());
 
+    // An explicit cluster mode has to reach the connection, because a single seed URI does not
+    // reveal a cluster by itself.
     RedisRateLimiterConfig config =
-        new RedisRateLimiterConfig(uri, timeout, redisProps.getMaxBucketTtl());
+        redisProps.isClusterMode()
+            ? new RedisRateLimiterConfig(
+                RedisConnectionProvider.RedisMode.CLUSTER,
+                RedisUriUtils.splitNodes(uri),
+                timeout,
+                redisProps.getMaxBucketTtl())
+            : new RedisRateLimiterConfig(uri, timeout, redisProps.getMaxBucketTtl());
 
     log.info(
         "Redis connection established (effective mode: {}). Multi-band token buckets are consumed "
