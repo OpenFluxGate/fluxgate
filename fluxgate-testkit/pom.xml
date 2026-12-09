@@ -15,34 +15,21 @@
     <packaging>jar</packaging>
 
     <name>FluxGate Testkit</name>
-    <description>Testkit for FluxGate distributed rate limiting</description>
+    <description>
+        In memory rate limiting, rule builders, a JUnit 5 extension and assertions for testing
+        applications that use FluxGate, without Redis or MongoDB
+    </description>
 
     <properties>
-        <!-- Skip deployment to Maven Central -->
-        <maven.deploy.skip>true</maven.deploy.skip>
-        <!-- The root jacoco configuration reads this switch: no coverage gate for the testkit -->
-        <skipJacocoForPom>true</skipJacocoForPom>
+        <skipJacocoForPom>false</skipJacocoForPom>
     </properties>
 
     <dependencies>
-        <!-- core -->
+        <!-- The only dependency handed to consumers. The Redis and MongoDB tests live in the
+             unpublished integration tests module. -->
         <dependency>
             <groupId>io.github.openfluxgate</groupId>
             <artifactId>fluxgate-core</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-
-        <!-- mongo-adapter -->
-        <dependency>
-            <groupId>io.github.openfluxgate</groupId>
-            <artifactId>fluxgate-mongo-adapter</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-
-        <!-- redis-ratelimiter -->
-        <dependency>
-            <groupId>io.github.openfluxgate</groupId>
-            <artifactId>fluxgate-redis-ratelimiter</artifactId>
             <version>${project.version}</version>
         </dependency>
 
@@ -64,52 +51,6 @@
             <artifactId>assertj-core</artifactId>
             <scope>provided</scope>
         </dependency>
-
-        <!-- Testcontainers: disposable Redis + MongoDB for the integration tier -->
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>testcontainers</artifactId>
-            <scope>test</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
-
-    <build>
-        <plugins>
-            <!-- Inherit plugin configurations from parent -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-            </plugin>
-
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-jar-plugin</artifactId>
-            </plugin>
-
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-            </plugin>
-
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-deploy-plugin</artifactId>
-            </plugin>
-
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-gpg-plugin</artifactId>
-                <configuration>
-                    <skip>true</skip>
-                </configuration>
-            </plugin>
-        </plugins>
-    </build>
 
 </project>

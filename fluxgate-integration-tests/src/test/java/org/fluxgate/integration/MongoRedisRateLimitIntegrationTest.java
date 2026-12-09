@@ -1,4 +1,4 @@
-package org.fluxgate.testkit.redis;
+package org.fluxgate.integration;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -29,18 +29,18 @@ import org.fluxgate.core.context.RequestContext;
 import org.fluxgate.core.key.LimitScopeKeyResolver;
 import org.fluxgate.core.ratelimiter.RateLimitResult;
 import org.fluxgate.core.ratelimiter.RateLimitRuleSet;
+import org.fluxgate.integration.support.MongoContainerSupport;
+import org.fluxgate.integration.support.RedisContainerSupport;
 import org.fluxgate.redis.RedisRateLimiter;
 import org.fluxgate.redis.config.RedisRateLimiterConfig;
 import org.fluxgate.redis.connection.RedisConnectionProvider;
-import org.fluxgate.testkit.support.MongoContainerSupport;
-import org.fluxgate.testkit.support.RedisContainerSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Full end-to-end integration test for FluxGate rate limiting.
+ * Concurrency test for FluxGate rate limiting with MongoDB rules and Redis buckets.
  *
  * <p>This test uses: - MongoDB to store and load rate limit rules - Redis as the runtime token
  * bucket storage - RedisRateLimiter as the RateLimiter implementation
@@ -58,13 +58,6 @@ class MongoRedisRateLimitIntegrationTest {
 
   /** Makes every rule set id - and therefore every Redis bucket key - unique to this JVM run. */
   private static final String RUN_ID = RedisContainerSupport.newRunId();
-
-  // Test constants as specified in the requirements
-  private static final String RULE_SET_ID = "mongo-redis-per-ip-1m-100-" + RUN_ID;
-  private static final String RULE_ID = "per-ip-100-per-minute-rule";
-  private static final String TEST_CLIENT_IP = "203.0.113.10";
-  private static final String TEST_ENDPOINT = "/api/test/redis";
-  private static final String TEST_METHOD = "GET";
 
   // ========================================================================
   // Components
@@ -156,166 +149,6 @@ class MongoRedisRateLimitIntegrationTest {
   }
 
   // ========================================================================
-  // Test: Full E2E Flow
-  // ========================================================================
-
-  @Test
-  @DisplayName("E2E: 100 requests allowed, 101st rejected - MongoDB rules + Redis enforcement")
-  void shouldAllowFirst100RequestsThenReject101st() {
-    System.out.println("=".repeat(70));
-    System.out.println("TEST: Full E2E Rate Limiting");
-    System.out.println("  - RuleSetId: " + RULE_SET_ID);
-    System.out.println("  - Scope: PER_IP");
-    System.out.println("  - Capacity: 100 requests");
-    System.out.println("  - Window: 60 seconds");
-    System.out.println("=".repeat(70));
-
-    // ====================================================================
-    // STEP 1: Insert rule into MongoDB
-    // ====================================================================
-    System.out.println("\n[STEP 1] Inserting rate limit rule into MongoDB...");
-
-    // Create the band: 100 requests per 60 seconds
-    RateLimitBand band =
-        RateLimitBand.builder(Duration.ofSeconds(60), 100).label("100-per-minute").build();
-
-    // Create the rule
-    RateLimitRule rule =
-        RateLimitRule.builder(RULE_ID)
-            .name("Per-IP Rate Limit: 100/minute")
-            .enabled(true)
-            .scope(LimitScope.PER_IP)
-            .keyStrategyId("ip") // As specified in requirements
-            .onLimitExceedPolicy(OnLimitExceedPolicy.REJECT_REQUEST)
-            .addBand(band)
-            .ruleSetId(RULE_SET_ID)
-            .build();
-
-    // Convert to MongoDB document and insert
-    RateLimitRuleDocument ruleDocument = RateLimitRuleMongoConverter.toDto(rule);
-    ruleRepository.upsert(ruleDocument);
-
-    System.out.println("  Rule ID: " + RULE_ID);
-    System.out.println("  RuleSet ID: " + RULE_SET_ID);
-    System.out.println("  Scope: " + LimitScope.PER_IP);
-    System.out.println(
-        "  Band: "
-            + band.getLabel()
-            + " ("
-            + band.getCapacity()
-            + " / "
-            + band.getWindow().getSeconds()
-            + "s)");
-    System.out.println("  [OK] Rule inserted into MongoDB");
-
-    // ====================================================================
-    // STEP 2: Load rule set using MongoRuleSetProvider
-    // ====================================================================
-    System.out.println("\n[STEP 2] Loading rule set from MongoDB...");
-
-    Optional<RateLimitRuleSet> ruleSetOpt = ruleSetProvider.findById(RULE_SET_ID);
-
-    assertTrue(
-        ruleSetOpt.isPresent(), "RuleSet should be found in MongoDB with ID: " + RULE_SET_ID);
-
-    RateLimitRuleSet ruleSet = ruleSetOpt.get();
-
-    System.out.println("  RuleSet ID: " + ruleSet.getId());
-    System.out.println("  Rules loaded: " + ruleSet.getRules().size());
-    System.out.println("  [OK] RuleSet loaded successfully");
-
-    // ====================================================================
-    // STEP 3: Build RequestContext
-    // ====================================================================
-    System.out.println("\n[STEP 3] Building RequestContext...");
-
-    RequestContext context =
-        RequestContext.builder()
-            .clientIp(TEST_CLIENT_IP)
-            .endpoint(TEST_ENDPOINT)
-            .method(TEST_METHOD)
-            .build();
-
-    System.out.println("  Client IP: " + TEST_CLIENT_IP);
-    System.out.println("  Endpoint: " + TEST_ENDPOINT);
-    System.out.println("  Method: " + TEST_METHOD);
-    System.out.println("  [OK] RequestContext created");
-
-    // ====================================================================
-    // STEP 4: Make 100 requests (all should be ALLOWED)
-    // ====================================================================
-    System.out.println("\n[STEP 4] Making 100 requests (expecting all ALLOWED)...");
-    System.out.println("-".repeat(50));
-
-    for (int i = 1; i <= 100; i++) {
-      RateLimitResult result = redisRateLimiter.tryConsume(context, ruleSet, 1);
-
-      assertTrue(result.isAllowed(), "Request #" + i + " should be allowed but was rejected");
-
-      // Log every request for clarity
-      System.out.printf(
-          "  Request #%3d: allowed=%s, remaining=%d%n",
-          i, result.isAllowed(), result.getRemainingTokens());
-    }
-
-    System.out.println("-".repeat(50));
-    System.out.println("  [OK] All 100 requests were ALLOWED");
-
-    // ====================================================================
-    // STEP 5: Make 101st request (should be REJECTED)
-    // ====================================================================
-    System.out.println("\n[STEP 5] Making 101st request (expecting REJECTED)...");
-    System.out.println("-".repeat(50));
-
-    RateLimitResult result101 = redisRateLimiter.tryConsume(context, ruleSet, 1);
-
-    assertFalse(result101.isAllowed(), "Request #101 should be REJECTED (rate limit exceeded)");
-
-    assertEquals(
-        0,
-        result101.getRemainingTokens(),
-        "Remaining tokens should be 0 after exhausting capacity");
-
-    assertTrue(
-        result101.getNanosToWaitForRefill() > 0, "Wait time should be > 0 for rejected request");
-
-    long waitMillis = result101.getNanosToWaitForRefill() / 1_000_000;
-    long waitSeconds = waitMillis / 1000;
-
-    System.out.printf(
-        "  Request #101: allowed=%s, remaining=%d%n",
-        result101.isAllowed(), result101.getRemainingTokens());
-    System.out.printf("  Wait time until refill: %d ms (~%d seconds)%n", waitMillis, waitSeconds);
-    System.out.println("-".repeat(50));
-    System.out.println("  [OK] Request #101 was correctly REJECTED");
-
-    // ====================================================================
-    // STEP 6: Verify matched rule in rejection
-    // ====================================================================
-    System.out.println("\n[STEP 6] Verifying rejection details...");
-
-    assertNotNull(result101.getMatchedRule(), "Rejected result should have a matched rule");
-    assertEquals(
-        RULE_ID,
-        result101.getMatchedRule().getId(),
-        "Matched rule ID should match the configured rule");
-
-    System.out.println("  Matched Rule ID: " + result101.getMatchedRule().getId());
-    System.out.println("  Matched Rule Name: " + result101.getMatchedRule().getName());
-    System.out.println("  [OK] Rejection details verified");
-
-    // ====================================================================
-    // SUCCESS
-    // ====================================================================
-    System.out.println("\n" + "=".repeat(70));
-    System.out.println("TEST PASSED: Full E2E Rate Limiting works correctly!");
-    System.out.println("  - MongoDB successfully stored and loaded rules");
-    System.out.println("  - Redis successfully enforced rate limits");
-    System.out.println("  - 100 requests allowed, 101st rejected as expected");
-    System.out.println("=".repeat(70) + "\n");
-  }
-
-  // ========================================================================
   // Test: Concurrency Stress Test
   // ========================================================================
 
@@ -345,12 +178,15 @@ class MongoRedisRateLimitIntegrationTest {
     // ====================================================================
     System.out.println("\n[STEP 1] Inserting rate limit rule into MongoDB...");
 
+    // A day long window refills one token every 864 s, so nothing comes back while the threads run
+    // and exactly the capacity may pass. MongoRedisIsolationAndKeysIntegrationTest covers the
+    // sequential 100 allowed, 101st rejected flow.
     RateLimitBand band =
-        RateLimitBand.builder(Duration.ofSeconds(60), CAPACITY).label("100-per-minute").build();
+        RateLimitBand.builder(Duration.ofDays(1), CAPACITY).label("100-per-day").build();
 
     RateLimitRule rule =
         RateLimitRule.builder(CONCURRENCY_RULE_ID)
-            .name("Concurrency Test: 100/minute per IP")
+            .name("Concurrency Test: 100/day per IP")
             .enabled(true)
             .scope(LimitScope.PER_IP)
             .keyStrategyId("ip")

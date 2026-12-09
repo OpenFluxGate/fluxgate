@@ -61,4 +61,4 @@ FluxGate 문서에 오신 것을 환영합니다.
 | `fluxgate-spring-boot3-starter` | Spring Boot 3.x 자동 구성, 전체 프로퍼티 레퍼런스 | [README](../fluxgate-spring-boot3-starter/README.md) |
 | `fluxgate-spring-boot2-starter` | Spring Boot 2.7.x 자동 구성 (javax.servlet) | [README](../fluxgate-spring-boot2-starter/README.md) |
 | `fluxgate-control-support` | `@NotifyRuleChange`와 Redis 규칙 변경 통지기 | — |
-| `fluxgate-testkit` | 인메모리 핸들러, 규칙 빌더, JUnit 5 확장, 벤치마크 | [README](../fluxgate-testkit/README.md) |
+| `fluxgate-testkit` | 인메모리 핸들러, 규칙 빌더, JUnit 5 확장, 헤더 어서션, 장애 주입 | [README](../fluxgate-testkit/README.md) |

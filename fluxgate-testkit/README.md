@@ -10,20 +10,23 @@ FluxGate TestKit provides:
 - **`FluxgateTestRules`** - fluent builders so "ten per minute per IP" fits on one line
 - **`FluxgateInMemoryExtension`** - a JUnit 5 extension that resets buckets between tests and injects the handler as a test parameter
 - **`RateLimitAssertions`** - AssertJ based assertions whose failure messages carry the whole decision
+- **`RateLimitHeaderAssertions`** - framework-neutral assertions on the HTTP answer: status, `Retry-After`, `RateLimit-*` headers and the RFC 9457 problem body
+- **`FaultyRateLimitHandler`** - a handler that times out, reports an open circuit breaker, fails every nth call or answers slowly, to test what your application does when the rate limit store is down
 - JMH benchmarks live in the separate, unpublished `fluxgate-benchmarks` module (see [Benchmarks](#benchmarks))
 
 The handler runs the same pipeline a Spring Boot application runs — `RateLimitEngine` over
 `Bucket4jRateLimiter` — with rule sets held in a map. So a test written against it exercises real
 key resolution, real multi-band evaluation and the real `RateLimitResponse` mapping, and it fails
 when those change. What it deliberately does not do is distribute: buckets live in one instance, so
-it cannot support a claim about cluster-wide limits.
+it cannot support a claim about cluster-wide limits. [In-memory and Redis](#in-memory-and-redis)
+lists where the two differ.
 
 ## Dependencies
 
-> **Not published to Maven Central.** The testkit is excluded from the release deployment
-> (`central-publishing-maven-plugin` `excludeArtifacts`, `maven.deploy.skip`), like the samples and
-> benchmarks. Build it from the repository (`./mvnw -pl fluxgate-testkit -am install`) and use that
-> local build, or copy the classes you need. The coordinates below are what a local build installs.
+> **Published to Maven Central from 0.6.0.** Use `0.6.0` or later. The `0.1.0` and `0.1.1`
+> artifacts that Maven Central also lists are empty JARs (a manifest and nothing else) whose POMs
+> pull the MongoDB adapter and the Redis limiter into compile scope. Do not use them. Maven Central
+> never deletes a release, so search results keep showing them.
 
 Add the testkit to your test scope:
 
@@ -31,13 +34,23 @@ Add the testkit to your test scope:
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-testkit</artifactId>
-    <version>${fluxgate.version}</version>
+    <version>0.6.0</version>
     <scope>test</scope>
 </dependency>
 ```
 
-JUnit 5 and AssertJ are `provided`-scope dependencies of the testkit, not transitive ones: your
-project brings its own. If you use the testkit without them, `FluxgateInMemoryExtension` and
+The only dependency it brings is `fluxgate-core` (with Bucket4j, Caffeine and SLF4J). It does not
+depend on Spring, Redis, MongoDB or Testcontainers, so it works in Spring Boot 2, 3 and 4
+applications and in plain Java tests alike. The 0.6.0 testkit is compiled for Java 11. From 0.7.0
+it requires Java 17, together with the rest of the SDK.
+
+The testkit is new on Maven Central and still 0.x: a minor release may change its API. Changes
+follow the deprecation rules in [GOVERNANCE.md](../GOVERNANCE.md), and `PublicApiSnapshotTest`
+fails the build on any signature change that was not made on purpose.
+
+JUnit and AssertJ are `provided`-scope dependencies of the testkit, not transitive ones: your
+project brings its own. The extension runs on JUnit 5 and on JUnit 6, which Spring Boot 4 manages;
+CI tests it on both. If you use the testkit without them, `FluxgateInMemoryExtension` and
 `RateLimitAssertions` will not resolve — add `junit-jupiter` and `assertj-core` (Spring Boot's
 `spring-boot-starter-test` already contains both).
 
@@ -190,40 +203,101 @@ The retry-delay assertions take a bound rather than an exact value, because the 
 from the moment the bucket emptied — asserting equality makes the test fail whenever the machine is
 slow.
 
-There is deliberately **no** servlet assertion here: `spring-test` is not a testkit dependency, so
-asserting on a `MockHttpServletResponse` belongs in the starter's own tests.
+## `RateLimitHeaderAssertions`
+
+These check what the client sees, without tying the testkit to a web framework. Each assertion
+takes the status code, the headers as a `Map` of lists or as a lookup function, and the body as a
+string, so the same call works with `MockMvc`, `WebTestClient`, `RestTestClient`, a servlet mock
+response or a real HTTP client. Header names match without regard to case.
+
+| Assertion | Checks |
+|-----------|--------|
+| `assertRejected(status, headers)` | `429` with a positive whole number of seconds in `Retry-After` |
+| `assertUnavailable(status, headers, delayKnown)` | `503`; `Retry-After` present when the delay is known, absent otherwise |
+| `assertRetryAfterSeconds(headers, min, max)` | `Retry-After` within the inclusive range |
+| `assertStandardHeaders(headers, limit, remaining)` | `RateLimit-Limit`, and `RateLimit-Remaining` unless `remaining` is negative |
+| `assertProblemStatus(body, status)` | the `status` member of the RFC 9457 problem document |
+
+```java
+MockHttpServletResponse response = mockMvc.perform(get("/api/hello")).andReturn().getResponse();
+RateLimitHeaderAssertions.assertRejected(response.getStatus(), response::getHeader);
+RateLimitHeaderAssertions.assertProblemStatus(response.getContentAsString(), 429);
+```
+
+`fluxgate-samples/fluxgate-sample-filter` has a complete example, `RateLimitWithTestkitTest`, which
+puts an `InMemoryRateLimitHandler` behind the real filter.
+
+## `FaultyRateLimitHandler`
+
+Register it as the application's `FluxgateRateLimitHandler` to see what a request gets when the rate
+limit store fails. With the default `fluxgate.ratelimit.failure-behavior: DENY` the filter and the
+aspect answer `503` without `Retry-After`, because FluxGate never invents a delay it does not know;
+with `ALLOW` the request passes.
+
+| Factory | Behaviour |
+|---------|-----------|
+| `timingOut()` | Every call throws `FluxgateTimeoutException` |
+| `circuitOpen()` | Every call throws `CircuitBreakerOpenException` |
+| `failing(supplier)` | Every call throws the exception you supply |
+| `failEvery(n, delegate)` | Every nth call times out, the rest go to the delegate |
+| `slow(delay, delegate)` | Every call waits, then goes to the delegate |
+
+`callCount()` counts every call, failed ones included.
+
+## In-memory and Redis
+
+`InMemoryRedisParityIntegrationTest` in the unpublished `fluxgate-integration-tests` module runs the
+same requests through the in-memory limiter and a real Redis and checks the first two rows below.
+The tests in `InMemoryRateLimitHandlerTest.RedisDifferenceTests` pin the in-memory side of the
+others, so this table fails a build before it goes stale.
+
+| Aspect | In-memory (testkit) | Redis |
+|--------|---------------------|-------|
+| `TOKEN_BUCKET` allow or reject, and the retry delay | Same as Redis | Reference |
+| Reported band, `RateLimit-Limit` and `RateLimit-Remaining` on an allowed request | Same as Redis | Reference |
+| The same on a rejection that a longer band or another rule caused | The smallest-capacity band of the first matching rule | The band that needs the longest wait |
+| `SLIDING_WINDOW` | Gives back the whole capacity at the end of the window | Frees capacity sub-window by sub-window (`slidingWindowBuckets`) |
+| `FIXED_WINDOW` with a `quotaPeriod` | Counts the window from the first request; ignores the calendar and the zone | Resets at the calendar boundary in the band's zone |
+| Several application nodes | One JVM, one set of buckets | One bucket shared by every node |
+| Clock | The JVM clock | Redis `TIME` |
+| Bucket eviction | A bounded cache; an evicted bucket comes back full | Key TTL |
+
+Use the testkit for application logic, status codes and headers, and for `TOKEN_BUCKET` counts.
+Keep a Redis test for windows, calendar quotas and anything that depends on several nodes.
 
 ## Running the Testkit's Own Tests
 
-FluxGate has two test tiers. The unit tier needs no infrastructure at all; the integration tier
-(`*IntegrationTest` / `*IT`, run by failsafe) needs Redis and MongoDB.
+The testkit's own tests need no infrastructure. The MongoDB and Redis end-to-end tests that used to
+live here moved to the unpublished `fluxgate-integration-tests` module in 0.6.0, so they no longer
+decide what the testkit hands to your classpath.
 
 ```bash
-# Unit tier only - no Docker, no Redis, no MongoDB
+# Testkit tests - no Docker, no Redis, no MongoDB
 ./mvnw test -pl fluxgate-testkit -am
 
-# Unit tier + integration tier
-./mvnw verify -pl fluxgate-testkit -am
-
-# Integration tier skipped explicitly
-./mvnw verify -pl fluxgate-testkit -am -DskipITs
+# The same on JUnit 6
+./mvnw test -pl fluxgate-testkit -am -Djunit.jupiter.version=6.0.3
 
 # One class
 ./mvnw test -pl fluxgate-testkit -Dtest=InMemoryRateLimitHandlerTest
+
+# MongoDB and Redis end-to-end tests
+./mvnw verify -pl fluxgate-integration-tests -am
 ```
 
-Use `-am` (or install the sibling modules first): without it Maven resolves
-`fluxgate-redis-ratelimiter` from your local repository, which may be a stale release with the old
-bucket key format.
+After an intended change to the public API, regenerate the snapshot with
+`./mvnw test -pl fluxgate-testkit -Dtest=PublicApiSnapshotTest -Dfluxgate.testkit.api.update=true`
+and commit `src/test/resources/org/fluxgate/testkit/public-api.txt` with the change.
 
-### How the integration tier finds Redis and MongoDB
+### How the integration tests find Redis and MongoDB
 
 In this order:
 
 1. a URI supplied through the environment,
 2. a disposable [Testcontainers](https://testcontainers.com/) container,
-3. **skip** — a JUnit assumption aborts the test. Integration tests never *fail* for want of
-   infrastructure.
+3. **skip** — a JUnit assumption aborts the test. With `-Dfluxgate.it.require=true` (or
+   `FLUXGATE_IT_REQUIRE=true`) the test fails instead; CI and the release workflow set it, so the
+   end-to-end tests cannot pass by skipping.
 
 | Variable | Purpose |
 |----------|---------|
@@ -235,7 +309,7 @@ In this order:
 FLUXGATE_REDIS_URI=redis://localhost:6379 \
 FLUXGATE_MONGO_URI='mongodb://fluxgate:secret@localhost:27017/fluxgate?authSource=admin' \
 FLUXGATE_MONGO_DB=fluxgate \
-  ./mvnw verify -pl fluxgate-testkit -am
+  ./mvnw verify -pl fluxgate-integration-tests -am
 ```
 
 Pointing the integration tier at a shared development server is safe. Every rule set id, bucket key
@@ -288,9 +362,9 @@ void shouldRejectRequestWhenRateLimitExceeded(InMemoryRateLimitHandler handler) 
 
 ### Testing against real Redis
 
-When you need the distributed path rather than the in-memory one, use the support classes in the
-integration test sources as a template — `RedisContainerSupport` and `MongoContainerSupport`
-implement the three-step resolution above. Keep two rules in mind:
+When you need the distributed path rather than the in-memory one, use the support classes in
+`fluxgate-integration-tests` as a template — `RedisContainerSupport` and `MongoContainerSupport`
+implement the three-step resolution above. They are test sources and are not published. Keep two rules in mind:
 
 - Scope every key to a run id (`RedisContainerSupport.newRunId()`), and delete only those keys.
 - Bucket keys are `fluxgate:bucket:{<ruleSetId>:<ruleId>:<keyValue>}:<bandKeyLabel>`, and the hash
@@ -324,13 +398,14 @@ number taken from here.
 
 ### Integration tests are skipped
 
-That is the designed behaviour when neither `FLUXGATE_*_URI` nor a Docker daemon is available. Check
-`docker info`, or supply a URI.
+That is the designed behaviour of `fluxgate-integration-tests` when neither `FLUXGATE_*_URI` nor a
+Docker daemon is available. Check `docker info`, or supply a URI. Pass `-Dfluxgate.it.require=true`
+to make a missing target fail the build.
 
 ### `-pl fluxgate-testkit` fails to resolve a sibling module
 
 Add `-am`, or run `./mvnw install -DskipTests` first. Without it Maven uses whatever version of
-`fluxgate-core` / `fluxgate-redis-ratelimiter` is in `~/.m2`.
+`fluxgate-core` is in `~/.m2`.
 
 ### Flaky rate limit tests
 

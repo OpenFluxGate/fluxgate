@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Added a separate Java 17 Spring Boot 4 starter with Servlet filtering, MVC/AOP, Micrometer counters, Actuator health and a Jackson 3 signed reload reader. Applications choose the starter for their Boot generation. [Migration and Maven coordinates](fluxgate-spring-boot4-starter/README.md)
 - Added executable consumer checks for Boot 2.7.18, 3.5.16, 4.0.10, 4.1.3 and 4.2.0. Explicit configuration processors preserve the starter and Control Support metadata on newer compilers. Release artifacts are built on JDK 21.
+- `fluxgate-testkit` is published to Maven Central for the first time. It now depends only on `fluxgate-core`, so the MongoDB driver, Lettuce and Netty no longer reach an application's test classpath through it. Use 0.6.0 or later: the `0.1.0` and `0.1.1` artifacts on Maven Central are empty JARs. [Testkit](fluxgate-testkit/README.md)
+- Added `RateLimitHeaderAssertions` (status, `Retry-After`, `RateLimit-*` and the problem body, for any HTTP test client) and `FaultyRateLimitHandler` (timeouts, an open circuit breaker, every nth call failing, slow answers) to the testkit, and `FluxgateTestRules.RuleBuilder.band(RateLimitBand)` for sliding, fixed and calendar bands. The filter sample shows both behind the real filter.
+- The testkit README lists where the in-memory limiter differs from Redis. Tests pin each difference, and a new comparison against a real Redis checks that token bucket decisions and retry delays agree.
+
+### Changed
+
+- The MongoDB and Redis end-to-end tests moved from `fluxgate-testkit` to the new, unpublished `fluxgate-integration-tests` module, without the duplicate copy that was kept there. New tests check that three limiter instances share one Redis bucket. `-Dfluxgate.it.require=true`, which CI and the release workflow set, makes these tests fail instead of skip when Redis or MongoDB is missing.
+- CI runs the testkit on Java 11 and on JUnit 6.0.3, and a snapshot test fails the build when a public testkit signature changes.
 
 ### Fixed
 

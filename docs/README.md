@@ -67,4 +67,4 @@ layer that has no English equivalent:
 | `fluxgate-spring-boot3-starter` | Spring Boot 3.x auto-configuration, full property reference | [README](../fluxgate-spring-boot3-starter/README.md) |
 | `fluxgate-spring-boot2-starter` | Spring Boot 2.7.x auto-configuration (javax.servlet) | [README](../fluxgate-spring-boot2-starter/README.md) |
 | `fluxgate-control-support` | `@NotifyRuleChange` and the Redis rule-change notifier | — |
-| `fluxgate-testkit` | In-memory handler, rule builders, JUnit 5 extension, benchmarks | [README](../fluxgate-testkit/README.md) |
+| `fluxgate-testkit` | In-memory handler, rule builders, JUnit 5 extension, header assertions, fault injection | [README](../fluxgate-testkit/README.md) |

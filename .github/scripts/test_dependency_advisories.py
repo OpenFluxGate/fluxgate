@@ -195,8 +195,8 @@ class RepositoryPolicyTest(unittest.TestCase):
             if repository_pom(manifest).findtext("m:properties/m:maven.deploy.skip", namespaces=MAVEN) != "true"
         ]
         boot4 = "fluxgate-spring-boot4-starter/pom.xml"
-        # Parent, core, Mongo, Redis, three starters, control support, and Envoy.
-        self.assertEqual(9, len(published))
+        # Parent, core, Mongo, Redis, three starters, control support, Envoy, and the testkit.
+        self.assertEqual(10, len(published))
         for manifest in (BOOT2_MANIFEST, BOOT3_MANIFEST, boot4):
             self.assertIn(manifest, published)
         # Spring Framework 7 has no advisory on the MVC records that 0.6.0 closed in the legacy

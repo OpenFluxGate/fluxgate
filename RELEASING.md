@@ -1,6 +1,6 @@
 # FluxGate Release Checklist
 
-For the 0.6.0 line the JDK 21 publishing build covers nine Maven POMs and eight binary JARs, together with sources, Javadoc and the aggregate SBOM. Run the independent applications from a clean local Maven installation before promotion. The Boot 4 advisory check resolves its own runtime tree and queries reviewed high/critical advisories. The existing scoped exceptions apply to the legacy starters. [Boot 4 consumer contract](fluxgate-spring-boot4-starter/README.md)
+For the 0.6.0 line the JDK 21 publishing build covers ten Maven POMs and nine binary JARs (the testkit is published for the first time), together with sources, Javadoc and the aggregate SBOM. Run the independent applications from a clean local Maven installation before promotion. The Boot 4 advisory check resolves its own runtime tree and queries reviewed high/critical advisories. The existing scoped exceptions apply to the legacy starters. [Boot 4 consumer contract](fluxgate-spring-boot4-starter/README.md)
 
 > Verify both Boot 2 and Boot 3 on the release candidate. Dependency Review blocks every high or critical advisory except the Boot 2 HTTP Invoker record, and the release workflow checks that neither legacy starter declares Spring MVC before signing and uploading. The seven MVC test records accepted for 0.5.0 are closed. [Spring dependency notice](docs/release-0.5.0-readiness.md#closed-in-060)
 
@@ -78,11 +78,13 @@ Verify the parent and all child modules show the new version:
 ### 4. Run the Full Test Suite Locally
 
 ```bash
-./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true
+./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true -Dfluxgate.it.require=true
 ```
 
 `-Dfluxgate.redis.cluster.require=true` turns the cluster ITs from "skip when unreachable" into
 failures; the release workflow passes it, so a release cannot go out with the cluster tests skipped.
+`-Dfluxgate.it.require=true` does the same for the MongoDB and Redis end-to-end tests in the
+unpublished `fluxgate-integration-tests` module.
 (The workflow also pins `maven-wrapper.jar` by SHA-256 before running `mvnw`; the
 `wrapperSha256Sum` property is not used because macOS's BSD `sha256sum` rejects it.)
 
@@ -124,17 +126,17 @@ Pushing the branch triggers `.github/workflows/release.yml`, which:
    and the tag are pushed together. (The workflow does not check the tag's GPG signature.)
 3. Sets the version from the branch name with `versions:set` (a no-op when [§3 Bump the Version](#3-bump-the-version) already bumped
    the poms to the same version) and runs `./mvnw -B verify
-   -Predis-cluster-it -Dfluxgate.redis.cluster.require=true` against MongoDB, Redis and a Redis
+   -Predis-cluster-it -Dfluxgate.redis.cluster.require=true -Dfluxgate.it.require=true` against MongoDB, Redis and a Redis
    Cluster service container: unit tier, integration tier including the Redis Cluster tests (which
    fail rather than skip when the cluster is unreachable), and the coverage gates.
 4. Signs and deploys (`-Prelease`) to Maven Central via the Sonatype Central Publishing Plugin
    exactly these artifacts: the parent POM `fluxgate`, `fluxgate-core`, `fluxgate-redis-ratelimiter`,
    `fluxgate-mongo-adapter`, `fluxgate-spring-boot2-starter`, `fluxgate-spring-boot3-starter`, `fluxgate-spring-boot4-starter` and
-   `fluxgate-control-support`, plus `fluxgate-envoy-extauth`. `fluxgate-testkit`, `fluxgate-benchmarks`, `fluxgate-samples` and
+   `fluxgate-control-support`, plus `fluxgate-envoy-extauth` and `fluxgate-testkit`. `fluxgate-integration-tests`, `fluxgate-benchmarks`, `fluxgate-samples` and
    every sample module set `maven.deploy.skip` (directly or through `fluxgate-samples`) and are
    listed in the plugin's `excludeArtifacts` in the root `pom.xml`.
 5. Creates a GitHub Release with auto-generated release notes and attaches the module jars
-   (core, redis-ratelimiter, mongo-adapter, boot2-starter, boot3-starter, boot4-starter, control-support, envoy-extauth).
+   (core, redis-ratelimiter, mongo-adapter, boot2-starter, boot3-starter, boot4-starter, control-support, envoy-extauth, testkit).
 6. Generates the CycloneDX SBOM (`target/bom.json`) and attaches it to the GitHub Release.
 
 ### 6. Verify the GitHub Release
@@ -142,7 +144,7 @@ Pushing the branch triggers `.github/workflows/release.yml`, which:
 After the workflow succeeds:
 
 * Open the GitHub Release page for `v0.6.0`.
-* Confirm all JARs (core, redis, mongo, boot2-starter, boot3-starter, boot4-starter, control-support, envoy-extauth) are listed.
+* Confirm all JARs (core, redis, mongo, boot2-starter, boot3-starter, boot4-starter, control-support, envoy-extauth, testkit) are listed.
 * Confirm `bom.json` is attached as a release asset.
 * Confirm the Maven Central listing shows the new version (allow up to 30 minutes
   for propagation).

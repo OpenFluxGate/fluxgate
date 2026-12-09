@@ -1,32 +1,23 @@
-package org.fluxgate.testkit.support;
+package org.fluxgate.integration.support;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.fluxgate.redis.connection.RedisConnectionProvider;
-import org.junit.jupiter.api.Assumptions;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Resolves the Redis instance the integration tier talks to, in this order:
- *
- * <ol>
- *   <li>{@code -Dfluxgate.redis.uri} or {@code FLUXGATE_REDIS_URI} when supplied — CI keeps its own
- *       service containers and no Docker-in-Docker is needed.
- *   <li>a singleton {@code redis:7-alpine} container started once per JVM, when a Docker daemon is
- *       reachable.
- *   <li>otherwise the calling test is <em>skipped</em> through {@link Assumptions}, never failed.
- * </ol>
- *
- * <p>Tests must clean up with {@link #deleteKeys(RedisConnectionProvider, String)}, which refuses
- * any pattern outside {@value #KEY_PREFIX}. Calling {@code flushdb()} from a test is forbidden: the
- * resolved target may be a developer's shared Redis.
- *
- * <p>Mirrors {@code org.fluxgate.redis.support.RedisContainerSupport}; test sources are not shared
- * between Maven modules.
+ * Resolves the Redis instance the integration tier talks to. A URI supplied as the
+ * fluxgate.redis.uri system property or through the environment comes first, so CI keeps its own
+ * service containers. Otherwise a singleton Redis container starts once per JVM when a Docker
+ * daemon is reachable. Without either, IntegrationRequirement skips the calling test, or fails it
+ * when the integration tier is required. Tests clean up with deleteKeys, which refuses any pattern
+ * outside the FluxGate key prefix. A test never flushes the database, because the resolved target
+ * may be a shared Redis. The Redis module keeps its own copy of this class, because test sources
+ * are not shared between Maven modules.
  */
 public final class RedisContainerSupport {
 
@@ -91,11 +82,7 @@ public final class RedisContainerSupport {
     }
   }
 
-  /**
-   * Skips the calling test unless a Redis target is reachable.
-   *
-   * <p>Useful for tests that need the guard before they build any configuration.
-   */
+  /** Skips or fails the calling test unless a Redis target is reachable, before any setup. */
   public static void assumeRedisAvailable() {
     if (suppliedUri() == null) {
       sharedContainer();
@@ -112,9 +99,9 @@ public final class RedisContainerSupport {
 
   private static GenericContainer<?> sharedContainer() {
     synchronized (LOCK) {
-      Assumptions.assumeTrue(
+      IntegrationRequirement.assumeOrFail(
           isDockerAvailable(),
-          "Skipping Redis integration test: neither FLUXGATE_REDIS_URI /"
+          "neither FLUXGATE_REDIS_URI /"
               + " -Dfluxgate.redis.uri nor a Docker daemon for Testcontainers is available");
       if (container == null) {
         GenericContainer<?> redis =

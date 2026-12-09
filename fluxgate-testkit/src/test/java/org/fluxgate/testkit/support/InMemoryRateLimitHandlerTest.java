@@ -10,9 +10,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.fluxgate.core.config.QuotaPeriod;
+import org.fluxgate.core.config.RateLimitAlgorithm;
+import org.fluxgate.core.config.RateLimitBand;
 import org.fluxgate.core.context.RequestContext;
 import org.fluxgate.core.engine.RateLimitEngine;
+import org.fluxgate.core.exception.InvalidRuleConfigException;
 import org.fluxgate.core.handler.RateLimitResponse;
+import org.fluxgate.core.key.MissingKeyBehavior;
 import org.fluxgate.core.ratelimiter.RateLimitRuleSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -237,6 +242,20 @@ class InMemoryRateLimitHandlerTest {
     }
 
     @Test
+    @DisplayName("should throw for an unknown rule set under THROW")
+    void shouldThrowForUnknownRuleSetUnderThrow() {
+      InMemoryRateLimitHandler handler =
+          InMemoryRateLimitHandler.builder()
+              .ruleSet(twoPerMinutePerIp())
+              .onMissingRuleSet(RateLimitEngine.OnMissingRuleSetStrategy.THROW)
+              .build();
+
+      assertThatThrownBy(() -> handler.tryConsume(from("10.0.0.1"), "nope"))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("nope");
+    }
+
+    @Test
     @DisplayName("should expose its rule set ids and a usable provider")
     void shouldExposeRuleSetIdsAndProvider() {
       InMemoryRateLimitHandler handler = InMemoryRateLimitHandler.withRuleSet(twoPerMinutePerIp());
@@ -301,6 +320,198 @@ class InMemoryRateLimitHandlerTest {
       // A one hour window refills roughly one token every three minutes, so nothing is credited
       // back during the test: exactly the capacity may pass.
       assertThat(allowed.get()).isEqualTo(capacity);
+    }
+  }
+
+  @Nested
+  @DisplayName("capacity edge")
+  class CapacityEdgeTests {
+
+    private final InMemoryRateLimitHandler handler =
+        InMemoryRateLimitHandler.withRuleSet(
+            FluxgateTestRules.rule("per-ip")
+                .perIp()
+                .band(Duration.ofHours(1), 5)
+                .toRuleSet(RULE_SET));
+    private final RequestContext context = from("10.0.0.1");
+
+    @Test
+    @DisplayName("the request that reaches the capacity passes and the next one is rejected")
+    void lastPermitThenRejection() {
+      for (int i = 1; i <= 5; i++) {
+        RateLimitAssertions.assertAllowedWithRemaining(
+            handler.tryConsume(context, RULE_SET), 5 - i);
+      }
+      RateLimitAssertions.assertRejected(handler.tryConsume(context, RULE_SET));
+    }
+
+    @Test
+    @DisplayName("permits equal to the capacity drain the bucket in one call")
+    void permitsEqualToCapacity() {
+      RateLimitAssertions.assertAllowedWithRemaining(handler.tryConsume(context, RULE_SET, 5L), 0);
+      RateLimitAssertions.assertRejected(handler.tryConsume(context, RULE_SET));
+    }
+
+    @Test
+    @DisplayName("permits above the capacity fail as a configuration error and charge nothing")
+    void permitsAboveCapacity() {
+      assertThatThrownBy(() -> handler.tryConsume(context, RULE_SET, 6L))
+          .isInstanceOf(InvalidRuleConfigException.class)
+          .hasMessageContaining("exceed the capacity");
+
+      RateLimitAssertions.assertAllowedWithRemaining(handler.tryConsume(context, RULE_SET, 5L), 0);
+    }
+  }
+
+  @Nested
+  @DisplayName("key kinds")
+  class KeyKindTests {
+
+    @Test
+    @DisplayName("PER_API_KEY keeps one bucket per API key, whatever the IP")
+    void perApiKey() {
+      InMemoryRateLimitHandler handler =
+          InMemoryRateLimitHandler.withRuleSet(
+              FluxgateTestRules.rule("per-key")
+                  .perApiKey()
+                  .band(Duration.ofHours(1), 1)
+                  .toRuleSet(RULE_SET));
+
+      RateLimitAssertions.assertAllowed(
+          handler.tryConsume(
+              RequestContext.builder().clientIp("10.0.0.1").apiKey("k1").build(), RULE_SET));
+      RateLimitAssertions.assertRejected(
+          handler.tryConsume(
+              RequestContext.builder().clientIp("10.0.0.2").apiKey("k1").build(), RULE_SET));
+      RateLimitAssertions.assertAllowed(
+          handler.tryConsume(
+              RequestContext.builder().clientIp("10.0.0.1").apiKey("k2").build(), RULE_SET));
+    }
+
+    @Test
+    @DisplayName("a custom attribute scope keys on the attribute value")
+    void perAttribute() {
+      InMemoryRateLimitHandler handler =
+          InMemoryRateLimitHandler.withRuleSet(
+              FluxgateTestRules.rule("per-tenant")
+                  .perAttribute("tenantId")
+                  .band(Duration.ofHours(1), 1)
+                  .toRuleSet(RULE_SET));
+
+      RateLimitAssertions.assertAllowed(handler.tryConsume(tenant("10.0.0.1", "acme"), RULE_SET));
+      RateLimitAssertions.assertRejected(handler.tryConsume(tenant("10.0.0.2", "acme"), RULE_SET));
+      RateLimitAssertions.assertAllowed(handler.tryConsume(tenant("10.0.0.1", "globex"), RULE_SET));
+    }
+
+    @Test
+    @DisplayName("a GLOBAL rule shares one bucket among all callers")
+    void global() {
+      InMemoryRateLimitHandler handler =
+          InMemoryRateLimitHandler.withRuleSet(
+              FluxgateTestRules.rule("everyone")
+                  .global()
+                  .band(Duration.ofHours(1), 2)
+                  .toRuleSet(RULE_SET));
+
+      RateLimitAssertions.assertAllowed(handler.tryConsume(from("10.0.0.1"), RULE_SET));
+      RateLimitAssertions.assertAllowed(handler.tryConsume(from("10.0.0.2"), RULE_SET));
+      RateLimitAssertions.assertRejected(handler.tryConsume(from("10.0.0.3"), RULE_SET));
+      assertThat(handler.bucketCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a missing key falls back to the client IP by default")
+    void missingKeyFallsBackToTheIp() {
+      InMemoryRateLimitHandler handler =
+          InMemoryRateLimitHandler.withRuleSet(
+              FluxgateTestRules.rule("per-user")
+                  .perUser()
+                  .band(Duration.ofHours(1), 1)
+                  .toRuleSet(RULE_SET));
+
+      RateLimitAssertions.assertAllowed(handler.tryConsume(from("10.0.0.1"), RULE_SET));
+      RateLimitAssertions.assertRejected(handler.tryConsume(from("10.0.0.1"), RULE_SET));
+      RateLimitAssertions.assertAllowed(handler.tryConsume(from("10.0.0.2"), RULE_SET));
+    }
+
+    @Test
+    @DisplayName("a missing key is rejected without a bucket under MissingKeyBehavior.REJECT")
+    void missingKeyRejected() {
+      InMemoryRateLimitHandler handler =
+          InMemoryRateLimitHandler.withRuleSet(
+              FluxgateTestRules.ruleSet(
+                  RULE_SET,
+                  MissingKeyBehavior.REJECT,
+                  FluxgateTestRules.rule("per-key").perApiKey().band(Duration.ofHours(1), 10)));
+
+      RateLimitAssertions.assertRejected(handler.tryConsume(from("10.0.0.1"), RULE_SET));
+      assertThat(handler.bucketCount()).isZero();
+      RateLimitAssertions.assertAllowed(
+          handler.tryConsume(
+              RequestContext.builder().clientIp("10.0.0.1").apiKey("k1").build(), RULE_SET));
+    }
+
+    private RequestContext tenant(String ip, String tenantId) {
+      return RequestContext.builder().clientIp(ip).attribute("tenantId", tenantId).build();
+    }
+  }
+
+  /**
+   * Pins where the in memory limiter differs from Redis, so the testkit README stays true. Only
+   * token bucket bands behave the same in both, which the unpublished integration tests check
+   * against a real Redis.
+   */
+  @Nested
+  @DisplayName("differences from the Redis limiter")
+  class RedisDifferenceTests {
+
+    private RateLimitResponse thirdOf(RateLimitBand band) {
+      InMemoryRateLimitHandler handler =
+          InMemoryRateLimitHandler.withRuleSet(
+              FluxgateTestRules.rule("per-ip").perIp().band(band).toRuleSet(RULE_SET));
+      RequestContext context = from("10.0.0.1");
+      RateLimitAssertions.assertAllowed(handler.tryConsume(context, RULE_SET));
+      RateLimitAssertions.assertAllowed(handler.tryConsume(context, RULE_SET));
+      return handler.tryConsume(context, RULE_SET);
+    }
+
+    @Test
+    @DisplayName("a token bucket refills one token per window divided by capacity, as Redis does")
+    void tokenBucketRefillsGradually() {
+      RateLimitResponse third = thirdOf(RateLimitBand.builder(Duration.ofDays(1), 2).build());
+
+      RateLimitAssertions.assertRejectedWithRetryAfter(
+          third, Duration.ofHours(12).minusSeconds(10), Duration.ofHours(12));
+    }
+
+    @Test
+    @DisplayName(
+        "a daily fixed window counts a whole day from the first request, not from midnight")
+    void fixedWindowIgnoresCalendarAlignment() {
+      RateLimitResponse third =
+          thirdOf(
+              RateLimitBand.builder(Duration.ofDays(1), 2)
+                  .algorithm(RateLimitAlgorithm.FIXED_WINDOW)
+                  .quotaPeriod(QuotaPeriod.DAILY)
+                  .build());
+
+      // Redis resets this window at midnight in the band zone, so it never asks for a whole day.
+      RateLimitAssertions.assertRejectedWithRetryAfter(
+          third, Duration.ofDays(1).minusSeconds(10), Duration.ofDays(1));
+    }
+
+    @Test
+    @DisplayName("a sliding window gives back its whole capacity only at the end of the window")
+    void slidingWindowRefillsAtTheEnd() {
+      RateLimitResponse third =
+          thirdOf(
+              RateLimitBand.builder(Duration.ofHours(1), 2)
+                  .algorithm(RateLimitAlgorithm.SLIDING_WINDOW)
+                  .build());
+
+      // Redis frees capacity sub window by sub window, so it can answer much sooner.
+      RateLimitAssertions.assertRejectedWithRetryAfter(
+          third, Duration.ofHours(1).minusSeconds(10), Duration.ofHours(1));
     }
   }
 }

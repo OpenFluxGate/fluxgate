@@ -1,30 +1,22 @@
-package org.fluxgate.testkit.support;
+package org.fluxgate.integration.support;
 
 import java.time.Duration;
 import java.util.UUID;
-import org.junit.jupiter.api.Assumptions;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Resolves the MongoDB instance the integration tier talks to, in this order:
- *
- * <ol>
- *   <li>{@code -Dfluxgate.mongo.uri} or {@code FLUXGATE_MONGO_URI} when supplied — CI keeps its own
- *       service containers and no Docker-in-Docker is needed.
- *   <li>a singleton {@code mongo:7.0} container started once per JVM, when a Docker daemon is
- *       reachable.
- *   <li>otherwise the calling test is <em>skipped</em> through {@link Assumptions}, never failed.
- * </ol>
- *
- * <p>This class is the only place that knows a MongoDB credential, so no test source has to embed
- * one. Tests isolate themselves with {@link #uniqueCollectionName(String)} instead of dropping
- * shared collections: the resolved target may be a developer's shared MongoDB.
- *
- * <p>Mirrors {@code org.fluxgate.adapter.mongo.support.MongoContainerSupport}; test sources are not
- * shared between Maven modules.
+ * Resolves the MongoDB instance the integration tier talks to. A URI supplied as the
+ * fluxgate.mongo.uri system property or through the environment comes first, so CI keeps its own
+ * service containers. Otherwise a singleton MongoDB container starts once per JVM when a Docker
+ * daemon is reachable. Without either, IntegrationRequirement skips the calling test, or fails it
+ * when the integration tier is required. This class is the only place that knows a MongoDB
+ * credential, so no test source has to embed one. Tests isolate themselves with
+ * uniqueCollectionName instead of dropping shared collections, because the resolved target may be a
+ * shared MongoDB. The MongoDB adapter module keeps its own copy of this class, because test sources
+ * are not shared between Maven modules.
  */
 public final class MongoContainerSupport {
 
@@ -102,11 +94,7 @@ public final class MongoContainerSupport {
     return baseName + "_it_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
   }
 
-  /**
-   * Skips the calling test unless a MongoDB target is reachable.
-   *
-   * <p>Useful for tests that need the guard before they build any configuration.
-   */
+  /** Skips or fails the calling test unless a MongoDB target is reachable, before any setup. */
   public static void assumeMongoAvailable() {
     if (suppliedUri() == null) {
       sharedContainer();
@@ -123,9 +111,9 @@ public final class MongoContainerSupport {
 
   private static GenericContainer<?> sharedContainer() {
     synchronized (LOCK) {
-      Assumptions.assumeTrue(
+      IntegrationRequirement.assumeOrFail(
           isDockerAvailable(),
-          "Skipping MongoDB integration test: neither FLUXGATE_MONGO_URI /"
+          "neither FLUXGATE_MONGO_URI /"
               + " -Dfluxgate.mongo.uri nor a Docker daemon for Testcontainers is available");
       if (container == null) {
         GenericContainer<?> mongo =

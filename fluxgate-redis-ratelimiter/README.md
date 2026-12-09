@@ -630,14 +630,12 @@ Content-Type: application/problem+json;charset=UTF-8
 
 ## Testing
 
-### Integration Tests in fluxgate-testkit
+### End-to-end tests in fluxgate-integration-tests
 
-The `fluxgate-testkit` module contains comprehensive integration tests:
-
-| Test | Description |
-|------|-------------|
-| `shouldAllowFirst100RequestsThenReject101st` | Sequential E2E test: MongoDB rule storage -> Redis enforcement, 100 allowed, 101st rejected |
-| `shouldEnforceRateLimitUnderConcurrentLoad` | Concurrency stress test: 20 threads x 50 requests = 1000 total, verifies exactly 100 allowed |
+The unpublished `fluxgate-integration-tests` module runs this limiter together with the MongoDB
+adapter and the testkit ([README](../fluxgate-integration-tests/README.md)): a MongoDB rule enforced
+in Redis (100 allowed, the 101st rejected), twenty threads on one bucket, three limiter instances
+sharing one bucket, and a request-by-request comparison with the testkit's in-memory limiter.
 
 ### Two test tiers
 
@@ -687,7 +685,7 @@ In this order:
 | Variable | Purpose |
 |----------|---------|
 | `FLUXGATE_REDIS_URI` (or `-Dfluxgate.redis.uri`) | Use an existing Redis, e.g. `redis://localhost:6379` |
-| `FLUXGATE_MONGO_URI` | Used by the MongoDB modules and the testkit |
+| `FLUXGATE_MONGO_URI` | Used by the MongoDB modules and `fluxgate-integration-tests` |
 | `FLUXGATE_MONGO_DB` | Database name for `FLUXGATE_MONGO_URI` |
 
 ```bash
@@ -939,7 +937,7 @@ Removed in 0.4.0: `BucketState.getRetryAfterSeconds()` and `RedisTokenBucketStor
 
 - [`fluxgate-core`](../fluxgate-core/README.md) - Core abstractions and interfaces
 - [`fluxgate-mongo-adapter`](../fluxgate-mongo-adapter/README.md) - MongoDB rule storage
-- [`fluxgate-testkit`](../fluxgate-testkit/README.md) - Testing utilities and benchmarks
+- [`fluxgate-testkit`](../fluxgate-testkit/README.md) - In-memory testing utilities for applications
 - [`fluxgate-spring-boot3-starter`](../fluxgate-spring-boot3-starter/README.md) - Auto-configuration
 - [Storage Layer](../docs/en/architecture/storage-layer.md) - How this module fits the architecture
 - [Migrating to 0.4](../docs/en/operations/migration-0.4.md) - Key format and Lua contract changes

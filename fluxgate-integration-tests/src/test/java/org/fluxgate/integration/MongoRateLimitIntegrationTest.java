@@ -1,4 +1,4 @@
-package org.fluxgate.testkit.mongo;
+package org.fluxgate.integration;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -24,7 +24,7 @@ import org.fluxgate.core.ratelimiter.RateLimitResult;
 import org.fluxgate.core.ratelimiter.RateLimitRuleSet;
 import org.fluxgate.core.ratelimiter.RateLimiter;
 import org.fluxgate.core.spi.RateLimitRuleSetProvider;
-import org.fluxgate.testkit.support.MongoContainerSupport;
+import org.fluxgate.integration.support.MongoContainerSupport;
 import org.junit.jupiter.api.*;
 
 /**

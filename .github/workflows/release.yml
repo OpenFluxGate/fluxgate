@@ -125,8 +125,9 @@ jobs:
       - name: Build and test (unit + integration + Redis Cluster)
         # The redis-cluster service above backs the cluster integration tests.
         # fluxgate.redis.cluster.require=true makes them fail, not skip, when the cluster is unreachable.
+        # Setting fluxgate.it.require to true does the same for the MongoDB and Redis end to end tests.
         run: |
-          ./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true
+          ./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true -Dfluxgate.it.require=true
           python3 .github/scripts/check-boot4-integrations.py
 
       - name: Verify candidate packaging and Boot 4 runtime dependencies
@@ -181,6 +182,7 @@ jobs:
             fluxgate-spring-boot4-starter/target/*.jar
             fluxgate-envoy-extauth/target/*.jar
             fluxgate-control-support/target/*.jar
+            fluxgate-testkit/target/*.jar
 
       - name: Upload SBOM to GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2

@@ -112,12 +112,13 @@ Java, Go, Rust, or another language. MongoDB and Redis are not request-forwardin
 | **fluxgate-spring-boot3-starter** | Spring Boot 3.x auto-configuration (Java 17+, jakarta.servlet) |
 | **fluxgate-spring-boot2-starter** | Spring Boot 2.7.x auto-configuration (Java 11+, `javax.servlet`). Equivalent feature set; **requires Spring Boot 2.7.x** ([README](fluxgate-spring-boot2-starter/README.md)) |
 | **fluxgate-control-support** | Control-plane helpers: `@NotifyRuleChange` / `@NotifyFullReload` and the Redis rule-change notifier |
-| **fluxgate-testkit** | Integration testing utilities |
+| **fluxgate-testkit** | Test-scope library for applications: in-memory handler, rule builders, JUnit 5 extension, HTTP header assertions and fault injection. Published from 0.6.0; depends only on `fluxgate-core` ([README](fluxgate-testkit/README.md)) |
+| **fluxgate-integration-tests** | MongoDB and Redis end-to-end tests of the SDK (not published) |
 | **fluxgate-benchmarks** | JMH benchmarks (not published) |
 | **fluxgate-envoy-extauth** | Envoy Gateway external authorization service using the existing engine and MongoDB/Redis adapters |
 | **fluxgate-samples** | Sample applications demonstrating various use cases |
 
-This repository owns the rate limiting engine, MongoDB/Redis adapters, Spring Boot starters and the optional `fluxgate-envoy-extauth` service. The starters and adapters are application libraries; the testkit, benchmarks and samples support development. These Maven modules do not each require a separate service deployment. The separate [FluxGate Studio repository](https://github.com/openfluxgate/fluxgate-studio) owns the admin API and web UI. Local Git worktrees are development checkouts, not additional modules or release contents.
+This repository owns the rate limiting engine, MongoDB/Redis adapters, Spring Boot starters and the optional `fluxgate-envoy-extauth` service. The starters and adapters are application libraries and the testkit is their test-scope companion; the integration tests, benchmarks and samples support development. These Maven modules do not each require a separate service deployment. The separate [FluxGate Studio repository](https://github.com/openfluxgate/fluxgate-studio) owns the admin API and web UI. Local Git worktrees are development checkouts, not additional modules or release contents.
 
 ## Quick Start
 
@@ -440,7 +441,12 @@ FluxGate's auto-configuration is fail-closed by default (`failure-behavior: DENY
 trusted proxy CIDRs in `fluxgate.ratelimit.trusted-proxies`.
 
 For tests, `fluxgate-testkit` packages in-memory wiring behind `FluxgateInMemoryExtension`
-and `FluxgateTestRules` — see [fluxgate-testkit/README.md](fluxgate-testkit/README.md).
+and `FluxgateTestRules`, plus header assertions and a failing handler for the HTTP answer — see
+[fluxgate-testkit/README.md](fluxgate-testkit/README.md). Add
+`io.github.openfluxgate:fluxgate-testkit:0.6.0` in test scope. Use 0.6.0 or later: the `0.1.0` and
+`0.1.1` artifacts on Maven Central are empty JARs. The in-memory limiter matches Redis for token
+bucket decisions but only approximates sliding and fixed windows; the
+[testkit README](fluxgate-testkit/README.md#in-memory-and-redis) lists the differences.
 
 ## Deployment Patterns
 
@@ -1083,7 +1089,7 @@ FluxGate is honest about what it does not do yet:
 - [Redis Rate Limiter](fluxgate-redis-ratelimiter/README.md) - Distributed rate limiting with Redis, Lua contract, key format
 - [MongoDB Adapter](fluxgate-mongo-adapter/README.md) - Dynamic rule management
 - [Spring Boot 3 Starter](fluxgate-spring-boot3-starter/README.md) - Auto-configuration and full property reference
-- [Testkit](fluxgate-testkit/README.md) - In-memory handler, rule builders, JUnit 5 extension
+- [Testkit](fluxgate-testkit/README.md) - In-memory handler, rule builders, JUnit 5 extension, header assertions, fault injection
 - [Documentation Index](docs/README.md) - Architecture deep dives, customization guides, migration notes
 - [@RateLimit Annotation Guide](docs/en/guides/annotation.md) - `@EnableFluxgateAspect`, all annotation attributes, `throwOnReject`, `@RestControllerAdvice` example, non-web usage, filter vs. aspect table
 - [YAML Rule Sets Guide](docs/en/guides/yaml-rule-sets.md) - `fluxgate.ratelimit.rule-sets`: matcher, algorithms, calendar quotas, access control
