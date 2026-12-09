@@ -66,19 +66,6 @@ updates:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
-  # Local development compose files (docker/*.yml): keeps the pinned service images current.
-  - package-ecosystem: docker-compose
-    directory: "/docker"
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    labels:
-      - dependencies
-      - docker
-    commit-message:
-      prefix: "build(deps)"
-
   # Workflow actions: keeps checkout/setup-java and the third-party actions current.
   - package-ecosystem: github-actions
     directory: "/"
