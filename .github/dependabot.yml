@@ -25,6 +25,13 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "jakarta.*"
         update-types: ["version-update:semver-major"]
+      # The Java 11 and Boot 2 CI lane runs the shared module tests on Java 11. JUnit 6 needs
+      # Java 17, and Tomcat 11 needs Java 17 and drops javax.servlet, which the Boot 2 sample
+      # pins through Tomcat 9. Revisit both when the Java 17 baseline lands.
+      - dependency-name: "org.junit*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.apache.tomcat.embed:*"
+        update-types: ["version-update:semver-major"]
     groups:
       # One PR per family keeps the review load down without hiding a single risky bump.
       spring:
