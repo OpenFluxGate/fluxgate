@@ -133,6 +133,7 @@ management without restarts.
 - Java 17+ and Maven 3.8+ (Path A)
 - An existing Spring Boot web application; the example below adds its `/api/hello` controller.
 - For Java 11 and Spring Boot 2.7, use the [Boot 2 starter](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.0).
+- For Spring Boot 4.0, 4.1 or 4.2, use the Boot 4 starter from 0.6.0. See [Spring Boot 4](#spring-boot-4).
 - Docker (Path B, to start Redis/MongoDB)
 
 Add the [Boot 3 starter from Maven Central](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.5.0) to your application's `pom.xml` as shown below.
@@ -140,6 +141,32 @@ Use group `io.github.openfluxgate` and version `0.5.0` for the starter and any F
 The Spring compatibility and pending LTS security boundary are documented in the
 [support matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix) and
 [security policy](SECURITY.md#050-source-preparation).
+
+#### Spring Boot 4
+
+From 0.6.0, Spring Boot 4 applications use `fluxgate-spring-boot4-starter`. It needs Java 17 or
+later and is tested with Boot 4.0.10, 4.1.3 and 4.2.0 on JDK 17, 21 and 25. It offers the same
+annotations, properties, filter, aspect, health and metrics as the Boot 3 starter, so moving from
+Boot 3 means replacing the starter coordinate. Use one FluxGate starter per application.
+
+```xml
+<!-- Spring Boot 4.x (Java 17+) -->
+<dependency>
+    <groupId>io.github.openfluxgate</groupId>
+    <artifactId>fluxgate-spring-boot4-starter</artifactId>
+    <version>0.6.0</version>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc</artifactId>
+</dependency>
+```
+
+The Boot 4 Maven plugin leaves optional dependencies out of the executable JAR, so declare
+`fluxgate-redis-ratelimiter` or `fluxgate-mongo-adapter` as your own dependencies when you use
+them. Until 0.6.0 is on Maven Central, install the starter from this repository with
+`./mvnw -pl fluxgate-spring-boot4-starter -am install -DskipTests` and use `0.6.0-SNAPSHOT`.
+[Boot 4 starter guide](fluxgate-spring-boot4-starter/README.md)
 
 ---
 

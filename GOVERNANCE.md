@@ -115,18 +115,24 @@ also reached OSS end-of-life; moving to Boot 3 alone does not restore ongoing
 upstream OSS security maintenance. The boot2 starter may be removed in a future major release
 without further notice beyond the deprecation policy above.
 
-### Core 0.6.0 development matrix
-
-| Scope | Java class target | Consumer JVMs in CI |
-|---|---|---|
-| Shared SDKs and Spring-free Control Support | 11 | 11, 17, 21 |
-| Boot 2.7.18 starter | 11 | 11, 17, 21 |
-| Boot 3.5.16 starter | 17 | 17, 21, 25 |
-| Boot 4.0.10, 4.1.3 and 4.2.0 starter | 17 | 17, 21, 25 |
-
-The publishing build uses JDK 21. JDK 25 also runs a class-target and configuration-metadata packaging check. The Envoy service and optional Spring integration in Control Support continue to use Boot 3. [Boot 4 application guide](fluxgate-spring-boot4-starter/README.md)
-
 <a id="supported-spring-boot-and-java-matrix"></a>
+
+### 0.6.0 Spring Boot and Java matrix
+
+| FluxGate scope | Spring Boot tested | Java class target | Consumer JVMs in CI | Upstream Spring Boot OSS support |
+|---|---|---|---|---|
+| Core, Mongo and Redis SDKs, Spring-free Control Support | Not required | 11 | 11, 17, 21 | Not applicable |
+| Boot 2 starter | 2.7.18 / Spring 5.3 | 11 | 11, 17, 21 | Ended |
+| Boot 3 starter | 3.5.16 / Spring 6.2 | 17 | 17, 21, 25 | Ended 2026-06-30 |
+| Boot 4 starter | 4.0.10, 4.1.3 and 4.2.0 / Spring 7.0 and 7.1 | 17 | 17, 21, 25 | 4.0 until 2026-12-31, 4.1 until 2027-07-31, 4.2 until 2027-12-31 |
+| Envoy authorization server, optional Spring integration in Control Support | 3.5.16 | 17 | 21 | Ended 2026-06-30 |
+
+The publishing build uses JDK 21. JDK 25 also runs a class-target and configuration-metadata
+packaging check. Support is stated for the exact Boot patches and JVMs above. Other Boot 4
+patches are expected to work but are not tested. The upstream support dates come from the
+[Spring Boot support policy](https://spring.io/projects/spring-boot#support); the Boot 4 starter
+is the only FluxGate Spring integration on a line that Spring still maintains as open source.
+[Boot 4 application guide](fluxgate-spring-boot4-starter/README.md)
 
 ### 0.5.0 Spring Boot and Java matrix
 

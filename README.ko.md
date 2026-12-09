@@ -135,6 +135,7 @@ Limiter로, 첫 데모나 단일 인스턴스 서비스에 적합합니다. **�
 - Java 17+ 및 Maven 3.8+ (경로 A)
 - 기존 Spring Boot 웹 애플리케이션; 아래 예제에 `/api/hello` 컨트롤러를 포함합니다.
 - Java 11과 Spring Boot 2.7에서는 [Boot 2 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.0)를 사용합니다.
+- Spring Boot 4.0, 4.1, 4.2에서는 0.6.0부터 제공하는 Boot 4 스타터를 사용합니다. [Spring Boot 4](#spring-boot-4)를 참고하세요.
 - Docker (경로 B, Redis/MongoDB 시작용)
 
 아래 예제처럼 애플리케이션의 `pom.xml`에 [Maven Central의 Boot 3 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.5.0)를 추가하세요.
@@ -142,6 +143,31 @@ Limiter로, 첫 데모나 단일 인스턴스 서비스에 적합합니다. **�
 Spring 호환 범위와 아직 확정하지 않은 LTS 보안 지원 범위는
 [지원 표](GOVERNANCE.md#supported-spring-boot-and-java-matrix)와
 [보안 정책](SECURITY.md#050-source-preparation)에 명시했습니다.
+
+#### Spring Boot 4
+
+0.6.0부터 Spring Boot 4 애플리케이션은 `fluxgate-spring-boot4-starter`를 사용합니다. Java 17 이상이
+필요하며 Boot 4.0.10, 4.1.3, 4.2.0을 JDK 17, 21, 25에서 시험했습니다. 애너테이션, 속성, 필터,
+aspect, 헬스, 메트릭은 Boot 3 스타터와 같으므로 Boot 3에서 옮길 때는 스타터 좌표만 바꿉니다.
+한 애플리케이션에는 FluxGate 스타터를 하나만 넣습니다.
+
+```xml
+<!-- Spring Boot 4.x (Java 17+) -->
+<dependency>
+    <groupId>io.github.openfluxgate</groupId>
+    <artifactId>fluxgate-spring-boot4-starter</artifactId>
+    <version>0.6.0</version>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc</artifactId>
+</dependency>
+```
+
+Boot 4 Maven 플러그인은 실행 JAR에서 optional 의존성을 빼므로, `fluxgate-redis-ratelimiter`나
+`fluxgate-mongo-adapter`를 쓰면 애플리케이션 의존성으로 직접 선언합니다. 0.6.0이 Maven Central에
+올라가기 전에는 이 저장소에서 `./mvnw -pl fluxgate-spring-boot4-starter -am install -DskipTests`로
+설치하고 `0.6.0-SNAPSHOT`을 사용합니다. [Boot 4 스타터 안내](fluxgate-spring-boot4-starter/README.ko.md)
 
 ---
 
