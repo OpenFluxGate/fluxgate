@@ -2,7 +2,6 @@ import io
 import json
 import os
 import unittest
-from datetime import date
 from email.message import Message
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,9 +13,8 @@ from check_dependency_advisories import (
     BOOT2_MANIFEST,
     BOOT3_MANIFEST,
     HTTP_INVOKER,
+    LEGACY_STARTERS,
     RUNTIME_EXCEPTION,
-    TEST_EXCEPTION_EXPIRY,
-    TEST_EXCEPTIONS,
     SnapshotNotReady,
     check,
     check_release,
@@ -26,7 +24,6 @@ from check_dependency_advisories import (
     review_pull_request,
 )
 
-TODAY = date(2027, 1, 31)
 SHAS = f"{'a' * 40}...{'b' * 40}"
 ENDPOINT = f"https://api.github.com/repositories/7317/dependency-graph/compare/{SHAS}"
 BOOT2_IDS = {
@@ -71,53 +68,40 @@ class AdvisoryPolicyTest(unittest.TestCase):
         self.boot2 = mvc()
         self.boot3 = mvc(BOOT3_MANIFEST, "6.2.19", BOOT3_IDS)
 
-    def test_exact_seven_test_rows_and_existing_runtime_exception(self):
-        self.assertEqual(8, len(check([self.invoker, self.boot2, self.boot3], TODAY)))
-        self.assertEqual([], check([dict(self.boot2, change_type="removed")], TODAY))
-        self.assertEqual([], check([], TODAY))
+    def test_only_the_existing_runtime_exception_is_accepted(self):
+        self.assertEqual(1, len(check([self.invoker])))
+        self.assertEqual([], check([dict(self.boot2, change_type="removed")]))
+        self.assertEqual([], check([]))
+
+    def test_the_closed_mvc_test_advisories_are_blocked_again(self):
+        # The seven rows that 0.5.0 accepted for test scope only, until 1 February 2027.
+        for row in (self.boot2, self.boot3):
+            with self.subTest(manifest=row["manifest"]), self.assertRaisesRegex(ValueError, "outside"):
+                check([self.invoker, row])
+        with self.assertRaisesRegex(ValueError, "outside") as raised:
+            check([self.boot2, self.boot3])
+        self.assertEqual(7, str(raised.exception).count("outside approved advisory exceptions"))
 
     def test_each_dimension_must_match_even_after_an_accepted_occurrence(self):
-        for change in (self.invoker, self.boot2, self.boot3):
-            for field in ("manifest", "ecosystem", "name", "version", "package_url", "scope"):
-                value = "runtime" if field == "scope" and change["scope"] == "development" else "unknown"
-                with self.subTest(field=field, original=change["manifest"]), self.assertRaisesRegex(
-                    ValueError, "outside"
-                ):
-                    check([change, dict(change, **{field: value})], TODAY)
-
-    def test_same_advisory_only_covers_approved_boot_manifests_and_versions(self):
-        shared = {"GHSA-pc63-qcmh-9cmg": "critical"}
-        self.assertEqual(2, len(check([mvc(advisories=shared), mvc(BOOT3_MANIFEST, "6.2.19", shared)], TODAY)))
-        for row in (mvc(BOOT3_MANIFEST, advisories=shared), mvc("other/pom.xml", advisories=shared)):
-            with self.subTest(row=row), self.assertRaisesRegex(ValueError, "outside"):
-                check([self.boot2, self.boot3, row], TODAY)
-        with self.assertRaisesRegex(ValueError, "outside"):
-            check([mvc(BOOT3_MANIFEST, "6.2.19")], TODAY)
-
-    def test_expiry_is_exclusive_and_separate_from_http_invoker(self):
-        with self.assertRaisesRegex(ValueError, "expired"):
-            check([self.boot2], TEST_EXCEPTION_EXPIRY)
-        with self.assertRaisesRegex(ValueError, "expired"):
-            check([self.boot3], date(2027, 2, 2))
-        self.assertEqual(1, len(check([self.invoker], TEST_EXCEPTION_EXPIRY)))
+        for field in ("manifest", "ecosystem", "name", "version", "package_url", "scope"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "outside"):
+                check([self.invoker, dict(self.invoker, **{field: "unknown"})])
 
     def test_new_high_or_critical_is_blocked_in_every_scope(self):
         for severity in ("high", "critical"):
             for scope in ("runtime", "unknown", "development"):
                 row = dict(self.boot2, scope=scope, vulnerabilities=findings({"GHSA-0000-0000-0000": severity}))
                 with self.subTest(scope=scope, severity=severity), self.assertRaisesRegex(ValueError, "outside"):
-                    check([self.boot2, row], TODAY)
+                    check([self.invoker, row])
                 if scope == "unknown":
                     del row["scope"]
                     with self.assertRaisesRegex(ValueError, "outside"):
-                        check([row], TODAY)
+                        check([row])
 
-    def test_severity_escalation_is_blocked_and_lower_unrelated_severities_pass(self):
-        with self.assertRaisesRegex(ValueError, "outside"):
-            check([mvc(advisories={"GHSA-3chg-m5w7-qfv5": "critical"})], TODAY)
+    def test_lower_severities_pass(self):
         self.assertEqual(
             [],
-            check([mvc(advisories={"GHSA-0000-0000-0000": "moderate", "GHSA-1111-1111-1111": "low"})], TODAY),
+            check([mvc(advisories={"GHSA-0000-0000-0000": "moderate", "GHSA-1111-1111-1111": "low"})]),
         )
 
     def test_malformed_comparison_fails_closed(self):
@@ -128,7 +112,7 @@ class AdvisoryPolicyTest(unittest.TestCase):
             [mvc(advisories={"bad-id": "critical"})], [mvc(advisories={"GHSA-0000-0000-0000": "unknown"})],
         ):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
-                check(changes, TODAY)
+                check(changes)
 
 
 def pom_project(artifact, version=None, scope="test"):
@@ -148,43 +132,35 @@ BOOT2_ARTIFACT = "fluxgate-spring-boot2-starter"
 BOOT3_ARTIFACT = "fluxgate-spring-boot3-starter"
 
 
-class ReleaseExpiryTest(unittest.TestCase):
+class ReleaseClosureTest(unittest.TestCase):
     @staticmethod
-    def verify(today, *projects):
-        return check_release(io.StringIO("<projects>" + "".join(projects) + "</projects>"), today)
+    def verify(*projects):
+        return check_release(io.StringIO("<projects>" + "".join(projects) + "</projects>"))
 
-    def test_both_exact_test_versions_pass_only_before_the_deadline(self):
-        boot2 = pom_project(BOOT2_ARTIFACT, "5.3.39")
-        boot3 = pom_project(BOOT3_ARTIFACT, "6.2.19")
-        self.verify(TODAY, boot2, boot3)
-        with self.assertRaisesRegex(ValueError, r"expired.*5[.]3[.]39.*6[.]2[.]19"):
-            self.verify(TEST_EXCEPTION_EXPIRY, boot2, boot3)
+    def test_both_legacy_starters_without_mvc_pass(self):
+        self.verify(pom_project(BOOT2_ARTIFACT), pom_project(BOOT3_ARTIFACT))
 
-    def test_either_exact_version_alone_blocks_after_expiry(self):
+    def test_mvc_in_either_starter_reopens_the_advisories_in_any_scope_or_version(self):
         for projects, finding in (
             ((pom_project(BOOT2_ARTIFACT, "5.3.39"), pom_project(BOOT3_ARTIFACT)), BOOT2_ARTIFACT),
-            ((pom_project(BOOT2_ARTIFACT, "5.3.40"), pom_project(BOOT3_ARTIFACT, "6.2.19")), BOOT3_ARTIFACT),
+            ((pom_project(BOOT2_ARTIFACT), pom_project(BOOT3_ARTIFACT, "6.2.19")), BOOT3_ARTIFACT),
+            ((pom_project(BOOT2_ARTIFACT, "5.3.50"), pom_project(BOOT3_ARTIFACT)), BOOT2_ARTIFACT),
+            ((pom_project(BOOT2_ARTIFACT), pom_project(BOOT3_ARTIFACT, "7.0.11")), BOOT3_ARTIFACT),
+            ((pom_project(BOOT2_ARTIFACT, "5.3.39", "runtime"), pom_project(BOOT3_ARTIFACT)), BOOT2_ARTIFACT),
         ):
-            with self.subTest(finding=finding), self.assertRaisesRegex(ValueError, f"expired.*{finding}"):
-                self.verify(TEST_EXCEPTION_EXPIRY, *projects)
+            with self.subTest(projects=projects), self.assertRaisesRegex(ValueError, f"reopened.*{finding}"):
+                self.verify(*projects)
 
-    def test_upgraded_or_removed_mvc_pass_after_expiry(self):
-        self.verify(TEST_EXCEPTION_EXPIRY, pom_project(BOOT2_ARTIFACT, "5.3.40"), pom_project(BOOT3_ARTIFACT))
-        self.verify(TEST_EXCEPTION_EXPIRY, pom_project(BOOT2_ARTIFACT), pom_project(BOOT3_ARTIFACT, "6.2.20"))
-
-    def test_unreadable_incomplete_or_unresolved_models_are_rejected(self):
+    def test_unreadable_incomplete_or_foreign_models_are_rejected(self):
         with self.assertRaises(ElementTree.ParseError):
-            check_release(io.StringIO("<broken>"), TODAY)
-        with self.assertRaisesRegex(ValueError, "both FluxGate"):
-            self.verify(TODAY, pom_project(BOOT2_ARTIFACT))
-        with self.assertRaisesRegex(ValueError, "both FluxGate"):
-            self.verify(TODAY, pom_project(BOOT2_ARTIFACT), pom_project(BOOT2_ARTIFACT))
-        with self.assertRaisesRegex(ValueError, "unresolved"):
-            self.verify(TODAY, pom_project(BOOT2_ARTIFACT, "${spring.version}"), pom_project(BOOT3_ARTIFACT))
-
-    def test_exact_version_in_non_test_scope_is_unaccepted_even_before_expiry(self):
-        with self.assertRaisesRegex(ValueError, "outside approved test scope"):
-            self.verify(TODAY, pom_project(BOOT2_ARTIFACT, "5.3.39", "runtime"), pom_project(BOOT3_ARTIFACT))
+            check_release(io.StringIO("<broken>"))
+        for projects in (
+            (pom_project(BOOT2_ARTIFACT),),
+            (pom_project(BOOT2_ARTIFACT), pom_project(BOOT2_ARTIFACT)),
+            (pom_project(BOOT2_ARTIFACT), pom_project("fluxgate-core")),
+        ):
+            with self.subTest(projects=projects), self.assertRaisesRegex(ValueError, "both legacy"):
+                self.verify(*projects)
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -204,28 +180,15 @@ def mvc_declarations(pom):
     ]
 
 
-class AcceptedScopeTest(unittest.TestCase):
-    """Ties the current acceptance to the repository so that it cannot widen unreviewed."""
+class RepositoryPolicyTest(unittest.TestCase):
+    """Ties the closed MVC advisories to the repository so that they cannot reopen unreviewed."""
 
-    def test_acceptance_is_exactly_the_seven_reviewed_rows_until_the_review_date(self):
-        self.assertEqual(date(2027, 2, 1), TEST_EXCEPTION_EXPIRY)
-        accepted = {(BOOT2_MANIFEST, "5.3.39", ghsa, severity) for ghsa, severity in BOOT2_IDS.items()}
-        accepted |= {(BOOT3_MANIFEST, "6.2.19", ghsa, severity) for ghsa, severity in BOOT3_IDS.items()}
-        self.assertEqual(7, len(accepted))
-        self.assertEqual(accepted, TEST_EXCEPTIONS)
+    def test_the_policy_names_both_legacy_starters(self):
+        self.assertEqual(
+            {BOOT2_MANIFEST, BOOT3_MANIFEST}, {f"{starter}/pom.xml" for starter in LEGACY_STARTERS}
+        )
 
-    def test_each_waived_starter_declares_its_waived_mvc_version_once_and_only_for_tests(self):
-        for manifest, version in sorted({(manifest, version) for manifest, version, _, _ in TEST_EXCEPTIONS}):
-            with self.subTest(manifest=manifest):
-                pom = repository_pom(manifest)
-                declarations = mvc_declarations(pom)
-                self.assertEqual(1, len(declarations))
-                mvc = declarations[0]
-                self.assertEqual("test", mvc.findtext("m:scope", namespaces=MAVEN))
-                self.assertEqual("${spring.version}", mvc.findtext("m:version", namespaces=MAVEN))
-                self.assertEqual(version, pom.findtext("m:properties/m:spring.version", namespaces=MAVEN))
-
-    def test_no_other_published_module_declares_spring_webmvc(self):
+    def test_no_published_module_declares_spring_webmvc(self):
         modules = repository_pom("pom.xml").findall("m:modules/m:module", MAVEN)
         published = ["pom.xml"] + [
             manifest for manifest in (f"{module.text}/pom.xml" for module in modules)
@@ -233,10 +196,11 @@ class AcceptedScopeTest(unittest.TestCase):
         ]
         # Parent, core, Mongo, Redis, both starters, control-support, and Envoy.
         self.assertEqual(8, len(published))
+        self.assertIn(BOOT2_MANIFEST, published)
+        self.assertIn(BOOT3_MANIFEST, published)
         for manifest in published:
-            if manifest not in (BOOT2_MANIFEST, BOOT3_MANIFEST):
-                with self.subTest(manifest=manifest):
-                    self.assertEqual([], mvc_declarations(repository_pom(manifest)))
+            with self.subTest(manifest=manifest):
+                self.assertEqual([], mvc_declarations(repository_pom(manifest)))
 
 
 CORE_PATH = "+- io.github.openfluxgate:fluxgate-core:jar:0.5.0:compile"
@@ -297,12 +261,13 @@ class MarketplaceHandoffTest(unittest.TestCase):
             with (
                 patch.dict(os.environ, environment),
                 patch("check_dependency_advisories.fetch_comparison") as fetch,
-                patch("check_dependency_advisories.datetime") as clock,
             ):
-                clock.now.return_value.date.return_value = TODAY
-                fetch.return_value = ([mvc(), mvc(BOOT3_MANIFEST, "6.2.19", BOOT3_IDS)], 2)
+                invoker = dict(
+                    RUNTIME_EXCEPTION, change_type="added", vulnerabilities=findings({HTTP_INVOKER: "critical"})
+                )
+                fetch.return_value = ([invoker, invoker], 2)
                 review_pull_request()
-                expected_ids = ",".join(sorted(BOOT2_IDS.keys() | BOOT3_IDS.keys()))
+                expected_ids = HTTP_INVOKER
                 self.assertEqual(f"approved_ghsas={expected_ids}\n", output.read_text())
                 fetch.assert_called_once_with(ENDPOINT, "test-token")
 
@@ -311,7 +276,7 @@ class MarketplaceHandoffTest(unittest.TestCase):
                 expected_output = f"approved_ghsas={expected_ids}\napproved_ghsas=none\n"
                 self.assertEqual(expected_output, output.read_text())
 
-                fetch.return_value = ([mvc(), dict(mvc(), scope="runtime")], 1)
+                fetch.return_value = ([invoker, mvc()], 1)
                 with self.assertRaisesRegex(ValueError, "unaccepted advisories"):
                     review_pull_request()
                 self.assertEqual(expected_output, output.read_text())
@@ -332,14 +297,16 @@ class Page(io.BytesIO):
 class ComparisonTest(unittest.TestCase):
     def test_retrieves_and_checks_a_new_finding_on_the_last_page(self):
         next_links = f'<{page_url(2)}>; rel="next", <{page_url(2)}>; rel="last"'
+        early = mvc(advisories={"GHSA-1111-1111-1111": "low"})
         late = mvc(advisories={"GHSA-0000-0000-0000": "high"})
         opener = Mock()
-        opener.open.side_effect = [Page([mvc()], next_links), Page([late])]
+        opener.open.side_effect = [Page([early], next_links), Page([late])]
         rows, pages = comparison(ENDPOINT, "test-token", opener)
         self.assertEqual(2, pages)
         self.assertEqual([page_url(1), page_url(2)], [call.args[0].full_url for call in opener.open.call_args_list])
+        self.assertEqual([], check(rows[:1]))
         with self.assertRaisesRegex(ValueError, "GHSA-0000"):
-            check(rows, TODAY)
+            check(rows)
 
     def test_rejects_missing_page_malformed_payload_and_wrong_comparison_links(self):
         for page in (

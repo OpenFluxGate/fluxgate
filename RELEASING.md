@@ -1,6 +1,6 @@
 # FluxGate Release Checklist
 
-> Verify both Boot 2 and Boot 3 on the 0.5.0 candidate. Dependency Review checks the scoped MVC test exceptions, and the release workflow checks their expiry before signing and uploading. [0.5.0 release checks and Spring dependency notice](docs/release-0.5.0-readiness.md)
+> Verify both Boot 2 and Boot 3 on the release candidate. Dependency Review blocks every high or critical advisory except the Boot 2 HTTP Invoker record, and the release workflow checks that neither legacy starter declares Spring MVC before signing and uploading. The seven MVC test records accepted for 0.5.0 are closed. [Spring dependency notice](docs/release-0.5.0-readiness.md#closed-in-060)
 
 
 This document is for maintainers who are cutting a release.

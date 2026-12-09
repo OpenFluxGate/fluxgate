@@ -81,11 +81,10 @@ jobs:
       - name: Build & Install (skip tests first)
         run: ./mvnw -B install -DskipTests
 
-      # The 0.5.0 spring-webmvc advisory exceptions in .github/scripts/check_dependency_advisories.py
-      # hold only while MVC stays a starter test dependency. Fail if either starter's compile or
-      # runtime classpath (optional dependencies included) resolves it, directly or transitively.
-      # -Dverbose keeps a transitive copy that the starter's own test declaration would hide, and -am
-      # reads sibling POMs from the reactor so that a missing local copy cannot shorten the tree.
+      # Neither legacy starter may hand Spring MVC to applications. Fail if the compile or runtime
+      # classpath of either starter, optional dependencies included, resolves it directly or
+      # transitively. Verbose output keeps a transitive copy that Maven mediation would hide, and the
+      # reactor build reads sibling POMs so that a missing local copy cannot shorten the tree.
       - name: Keep spring-webmvc off the starter runtime classpath
         run: |
           ./mvnw -B -ntp -pl fluxgate-spring-boot2-starter,fluxgate-spring-boot3-starter -am \

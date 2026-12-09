@@ -8,6 +8,10 @@ Boot 2 Java 11 샘플, Maven 리액터 항목, Java 11 / Boot 2 CI를 `2423129`�
 
 ## Spring 의존성 안내
 
+> **0.6.0에서 해소했습니다.** 두 스타터 모두 `spring-webmvc`를 더 이상 선언하지 않으므로 아래
+> MVC 테스트 항목 7건은 빌드에 해당하지 않습니다. Boot 2의 HTTP Invoker 항목은 Boot 2 스타터를
+> 제거할 때까지 남습니다. [0.6.0에서 해소한 기록](#closed-in-060)을 참고하세요.
+
 Dependency Review는 두 스타터의 POM에서 MVC 항목 7건을 보고했습니다. 두 스타터 모두
 요청 제한 예외 매핑을 MockMvc로 검증하기 위해 `spring-webmvc`를 Maven `test` 스코프로
 선언합니다. 스타터만 추가하면 이 MVC 의존성은 애플리케이션 런타임 클래스패스에
@@ -81,6 +85,31 @@ HTTP Invoker를 제거한 6.0.0 그대로입니다.
   전이로 들어오면 실패합니다.
 - 릴리스 워크플로는 게시 직전에 effective POM의 테스트 스코프와 만료일을 다시 확인합니다.
 
+<a id="closed-in-060"></a>
+
+### 0.6.0에서 해소한 기록
+
+Boot 2와 Boot 3 스타터는 이제 어떤 스코프로도 `spring-webmvc`를 선언하지 않습니다.
+`RateLimitExceededExceptionHandler` 시험은 모의 서블릿 요청 안에서 처리기를 직접 호출하고,
+Spring MVC가 advice를 고를 때 쓰는 Spring Web 타입으로 같은 선택을 재현합니다. Spring MVC를
+이미 포함한 Boot 3 필터 샘플과 Boot 2 Java 11 샘플은 같은 매핑을 실제 `DispatcherServlet`으로
+실행합니다. 이로써 2027-02-01 00:00 UTC 만료 전에 테스트 항목 7건을 해소했습니다.
+
+| 대상 | 건수 | 상태 | 빌드가 증명하는 방법 |
+| --- | --- | --- | --- |
+| Boot 2 테스트 의존성 `spring-webmvc:5.3.39` | 5 | 해소 | 스타터 POM에 `spring-webmvc`가 없다. 스타터 시험 classpath에 `DispatcherServlet`이 있으면 시험이 실패한다 |
+| Boot 3 테스트 의존성 `spring-webmvc:6.2.19` | 2 | 해소 | Boot 2와 같다 |
+| Boot 2 선택 의존성 `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | 유지, 코드상 만료 없음 | Boot 2 스타터와 함께 제거한다. 2027-02-01과 0.6.0 출시 중 먼저 오는 날 다시 검토한다 |
+
+이 상태는 다음 검사로 고정합니다.
+
+- `Enforce scoped advisory policy`는 테스트 스코프 예외를 받지 않습니다. 정확한 런타임 식별자가
+  일치하는 Boot 2 HTTP Invoker 항목만 수용합니다. 어느 manifest든 `spring-webmvc` 5.3.39나
+  6.2.19를 추가하면 PR이 실패합니다. 게시 모듈이 `spring-webmvc`를 선언해도 정책 시험이 실패합니다.
+- Java 21 CI는 두 스타터의 런타임 의존성 트리에 `spring-webmvc`가 들어오면 계속 실패합니다.
+- 릴리스 워크플로는 서명과 업로드 전에 두 스타터의 effective POM을 읽고, 어느 스코프나 버전이든
+  `spring-webmvc`를 선언하면 실패합니다.
+
 ### 애플리케이션 런타임 확인
 
 배포 빌드에 쓰는 프로필과 의존성 설정으로 애플리케이션 모듈에서 빌드 도구에 맞는
@@ -113,7 +142,7 @@ Boot로 이전하는 경로에서 사용할 수 있습니다. 이 경우 대상 
 
 main 브랜치는 Java 11 / Boot 2, Java 17 / Boot 3, Java 21 / 전체 모듈 및 Dependency
 Review 통과를 요구합니다. 릴리스 후보 커밋에서 이 네 검사 결과와 CodeQL 지적사항을
-확인합니다. 릴리스 워크플로는 게시 전에 스타터 예외 만료일도 확인합니다.
+확인합니다. 릴리스 워크플로는 게시 전에 두 스타터가 `spring-webmvc`를 선언하지 않는지도 확인합니다.
 
 게시 대상 Maven 산출물은 부모 POM, 코어, Redis, Mongo, 두 스타터, control-support,
 Envoy 총 8개입니다. 샘플, testkit, 벤치마크는 게시 대상에서 제외됩니다. 함께 출시하기
