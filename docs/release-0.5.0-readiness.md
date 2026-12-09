@@ -26,7 +26,9 @@ application runtime classpath.
 
 GHSA-pc63-qcmh-9cmg appears on both Spring Framework lines, giving seven records for six
 distinct advisories. The [release maintainer](../MAINTAINERS.md) owns the temporary
-CI exception for these seven test records. It expires at **2026-12-19 00:00 UTC**.
+CI exception for these seven test records. It expires at **2027-02-01 00:00 UTC**, after
+the [second acceptance](#release-owner-reacceptance-2026-12-10) moved it from
+2026-12-19 00:00 UTC.
 Each PR run checks the dependency comparison. Before publishing, the release workflow
 checks both starters' effective POMs again, even if the PR passed before the deadline.
 Reevaluate the exception sooner if dependency versions or scopes, starter use, advisory
@@ -52,6 +54,27 @@ as 0.5.0 release conditions.
 | Boot 2 test dependency `spring-webmvc:5.3.39` | 5 | MockMvc tests only; not passed on to starter users | 2026-12-19 00:00 UTC (CI exception expiry) |
 | Boot 3 test dependency `spring-webmvc:6.2.19` | 2 | MockMvc tests only; not passed on to starter users | 2026-12-19 00:00 UTC (CI exception expiry) |
 | Boot 2 optional `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | Optional filter dependency; no HTTP Invoker use | 2026-12-19 (no expiry in code) |
+
+### Release owner reacceptance (2026-12-10)
+
+On 2026-12-10 the [release maintainer](../MAINTAINERS.md) reviewed the eight records again
+before the first expiry. No public Spring Framework release fixes them on the lines the
+starters use. Maven Central's newest public releases are still 5.3.39 and 6.2.19, and the
+Spring notices list every same-line MVC fix, up to 5.3.50 and 6.2.20, as enterprise support only.
+GHSA-4wrc-f8pq-fpqp still names 6.0.0, where HTTP Invoker was removed, as its first
+patched version.
+
+| Target | Records | Decision | Closed by | Review by |
+| --- | --- | --- | --- | --- |
+| Boot 2 test dependency `spring-webmvc:5.3.39` | 5 | Accepted again | 0.6.0 removes the MockMvc tests and this test dependency | 2027-02-01 00:00 UTC (CI exception expiry) |
+| Boot 3 test dependency `spring-webmvc:6.2.19` | 2 | Accepted again | 0.6.0 removes the MockMvc tests and this test dependency | 2027-02-01 00:00 UTC (CI exception expiry) |
+| Boot 2 optional `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | Kept; no public 5.3.x fix, no HTTP Invoker use | Removal of the Boot 2 starter | 2027-02-01 or the 0.6.0 release, whichever comes first (no expiry in code) |
+
+The new expiry covers the 0.6.0 preparation. Removing MockMvc does not depend on the other
+0.6.0 changes, so it can reach `main` before that date. Once both starters no longer
+declare `spring-webmvc`, the release check passes on any date. If the MockMvc removal has
+not reached `main` by the expiry, the release maintainer must review the records again
+before any release.
 
 These checks hold the acceptance to that scope:
 

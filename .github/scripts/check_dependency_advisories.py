@@ -22,7 +22,9 @@ BOOT3_MANIFEST = "fluxgate-spring-boot3-starter/pom.xml"
 # The Boot 2 starter declares spring-web 5.3.39 as optional for its servlet filter and never uses
 # HTTP Invoker (fluxgate-spring-boot2-starter/HTTP-INVOKER.ko.md). Spring 6 removed HTTP Invoker,
 # so the Boot 3 starter is not affected. The release owner accepted this exception for 0.5.0 on
-# 2026-11-20. It has no expiry in code. Review it with the test exceptions by 2026-12-19 UTC.
+# 20 November 2026 and kept it on 10 December 2026, because no public 5.3 release removes HTTP
+# Invoker. It has no expiry in code. Review it with the test exceptions before their expiry below,
+# and remove it together with the Boot 2 starter.
 RUNTIME_EXCEPTION = {
     "manifest": BOOT2_MANIFEST,
     "ecosystem": "maven",
@@ -32,7 +34,8 @@ RUNTIME_EXCEPTION = {
     "scope": "runtime",
 }
 
-# Temporary test exceptions. The release owner accepted all seven rows for 0.5.0 on 2026-11-20.
+# Temporary test exceptions. The release owner accepted all seven rows for 0.5.0 on 20 November 2026
+# and accepted them again on 10 December 2026.
 # Each row is spring-webmvc that one starter declares with <scope>test</scope> so that MockMvc can
 # drive RateLimitExceededExceptionHandler through a real DispatcherServlet. They stay out of the
 # published starters for three reasons:
@@ -47,8 +50,10 @@ RUNTIME_EXCEPTION = {
 # support. Spring Framework 7.0.9 is the public fix.
 # Review every row before the exclusive UTC expiry below: upgrade, drop MockMvc, or record a new
 # acceptance. Move the date only with that review.
+# The second acceptance moved the expiry from 19 December 2026. Release 0.6.0 removes MockMvc and
+# its test dependency from both starters, which closes all seven rows.
 TEST_EXCEPTION_OWNER = "release maintainer"
-TEST_EXCEPTION_EXPIRY = date(2026, 12, 19)
+TEST_EXCEPTION_EXPIRY = date(2027, 2, 1)
 TEST_EXCEPTIONS = {
     # fluxgate-spring-boot2-starter, spring-webmvc 5.3.39 (Spring Boot 2.7.18), test scope only.
     # CVE-2026-41845: cross-site scripting through JavaScriptUtils escaping.

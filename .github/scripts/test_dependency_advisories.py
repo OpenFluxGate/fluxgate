@@ -26,7 +26,7 @@ from check_dependency_advisories import (
     review_pull_request,
 )
 
-TODAY = date(2026, 12, 18)
+TODAY = date(2027, 1, 31)
 SHAS = f"{'a' * 40}...{'b' * 40}"
 ENDPOINT = f"https://api.github.com/repositories/7317/dependency-graph/compare/{SHAS}"
 BOOT2_IDS = {
@@ -98,7 +98,7 @@ class AdvisoryPolicyTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expired"):
             check([self.boot2], TEST_EXCEPTION_EXPIRY)
         with self.assertRaisesRegex(ValueError, "expired"):
-            check([self.boot3], date(2026, 12, 20))
+            check([self.boot3], date(2027, 2, 2))
         self.assertEqual(1, len(check([self.invoker], TEST_EXCEPTION_EXPIRY)))
 
     def test_new_high_or_critical_is_blocked_in_every_scope(self):
@@ -205,10 +205,10 @@ def mvc_declarations(pom):
 
 
 class AcceptedScopeTest(unittest.TestCase):
-    """Ties the 2026-11-20 acceptance to the repository so that it cannot widen unreviewed."""
+    """Ties the current acceptance to the repository so that it cannot widen unreviewed."""
 
     def test_acceptance_is_exactly_the_seven_reviewed_rows_until_the_review_date(self):
-        self.assertEqual(date(2026, 12, 19), TEST_EXCEPTION_EXPIRY)
+        self.assertEqual(date(2027, 2, 1), TEST_EXCEPTION_EXPIRY)
         accepted = {(BOOT2_MANIFEST, "5.3.39", ghsa, severity) for ghsa, severity in BOOT2_IDS.items()}
         accepted |= {(BOOT3_MANIFEST, "6.2.19", ghsa, severity) for ghsa, severity in BOOT3_IDS.items()}
         self.assertEqual(7, len(accepted))
