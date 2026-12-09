@@ -1,6 +1,6 @@
 # FluxGate
 
-> [FluxGate 0.5.0](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.0) includes starters for Spring Boot 2.7 and 3. See the [release notes](docs/release-0.5.0.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice).
+> [FluxGate 0.5.0](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.0) includes starters for Spring Boot 2.7 and 3. See the [release notes](docs/release-0.5.0.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice). The next release, 0.6.0, adds a Spring Boot 4 starter and deprecates the Boot 2 starter ([roadmap](ROADMAP.md)).
 
 
 [![Java](https://img.shields.io/badge/Java-11%2B-blue.svg)](https://openjdk.org/)
@@ -12,6 +12,7 @@
 
 English | [한국어](README.ko.md)
 
+<!-- Replace these links with the HTTPS demo addresses before the 0.6.0 release. -->
 > **🚀 Live Demo** - Try FluxGate without installation:
 >
 > | Demo | Description | Link |
@@ -1116,22 +1117,9 @@ We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) f
 
 ## Roadmap
 
-- [x] Prometheus metrics integration
-- [x] Redis Cluster support
-- [x] Structured JSON logging with correlation IDs
-- [x] Rate limit quota management UI ([FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio))
-- [x] Circuit breaker and retry integration (wired through `ResilientRateLimiter`)
-- [x] In-memory limiter and in-memory fallback during a Redis outage
-- [x] Standard IETF `RateLimit-*` response headers and RFC 9457 problem responses
-- [x] Modularization
-- [x] Sliding window and fixed window algorithms
-- [x] Calendar quotas (daily / weekly / monthly)
-- [x] Rule matching by path, method and header
-- [x] Scoped key prefixes, `missing-key-behavior: REJECT`, trusted proxies, `RateLimit-Policy` and a response body template
-- [x] Weighted `tryConsume(permits)` and cross-rule consumption (one Lua call, or compensated on Redis Cluster)
-- [ ] WebFlux / reactive support and a Spring Cloud Gateway filter
-- [ ] gRPC API support
-- [ ] Bucket introspection and manual reset API
+[ROADMAP.md](ROADMAP.md) lists what shipped in 0.4 and 0.5.0, what 0.6.0 contains (the Spring Boot 4
+starter, the Boot 2 starter deprecation and the published testkit), and what follows: Java 17 and
+the Boot 2 removal in 0.7.0, then a WebFlux filter and a Spring Cloud Gateway filter.
 
 ## License
 

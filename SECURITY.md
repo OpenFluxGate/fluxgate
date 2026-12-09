@@ -1,6 +1,6 @@
 # Security Policy
 
-> **0.5.0 readiness:** The candidate includes Boot 2 and Boot 3. See the [release readiness checks](docs/release-0.5.0-readiness.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice).
+> **0.5.0** (2026-11-20) is the latest release and includes the Boot 2 and Boot 3 starters. See the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice). The next release, 0.6.0, adds a Boot 4 starter and deprecates the Boot 2 starter ([roadmap](ROADMAP.md)).
 
 
 ## Supported Versions
@@ -22,10 +22,13 @@ it continue on 0.6.x for at least 90 days after the 0.6.0 release, even if 0.7.0
 From 0.7.0 every FluxGate module requires Java 17.
 [Boot 2 deprecation](fluxgate-spring-boot2-starter/README.md#deprecated-in-060)
 
-### 0.5.0 source preparation
+<a id="050-source-preparation"></a>
 
-`feature/lts-0.5.0` prepares the complete integrated release; it is not a published release or
-a completed LTS support commitment. See the [compatibility matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix).
+### 0.5.x and the legacy support boundary
+
+0.5.0 was published on 2026-11-20. It is not an LTS line: no LTS maintenance period, backport scope
+or end-of-life date has been committed ([end-of-life policy](GOVERNANCE.md#end-of-life)). See the
+[compatibility matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix).
 Java 11-compatible transport dependencies receive public security patches. Upstream security
 support for the Spring versions depends on their respective support lines. The
 [Spring dependency notice](docs/release-0.5.0-readiness.md#spring-dependency-notice)
@@ -39,8 +42,8 @@ also includes legacy Spring Data and SnakeYAML advisories. It is a compatibility
 not a security-supported deployment template. Audits include samples as well as SDK/server
 modules; findings in those legacy graphs are not hidden by a clean SDK scan.
 
-The maintained server baseline and legacy compatibility scope must be settled before publishing
-0.5.0 as LTS. Application dependency and configuration checks remain necessary. The OSS build
+The maintained server baseline and legacy compatibility scope must be settled before any FluxGate
+line is published as LTS. Application dependency and configuration checks remain necessary. The OSS build
 uses publicly available Spring dependencies.
 
 ## Reporting a Vulnerability

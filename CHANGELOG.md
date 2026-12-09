@@ -1,6 +1,6 @@
 # Changelog
 
-> **0.5.0 readiness:** The candidate includes Boot 2 and Boot 3. See the [release readiness checks](docs/release-0.5.0-readiness.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice).
+> **0.5.0** (2026-11-20) is the latest release. `[Unreleased]` collects the changes for 0.6.0; [ROADMAP.md](ROADMAP.md) lists what 0.6.0 is planned to contain. For 0.5.0 applications, see the [Spring dependency notice](docs/release-0.5.0-readiness.md#spring-dependency-notice).
 
 
 All notable changes to FluxGate are documented in this file.
@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The MongoDB and Redis end-to-end tests moved from `fluxgate-testkit` to the new, unpublished `fluxgate-integration-tests` module, without the duplicate copy that was kept there. New tests check that three limiter instances share one Redis bucket. `-Dfluxgate.it.require=true`, which CI and the release workflow set, makes these tests fail instead of skip when Redis or MongoDB is missing.
 - CI runs the testkit on Java 11 and on JUnit 6.0.3, and a snapshot test fails the build when a public testkit signature changes.
+- `ROADMAP.md` now lists what 0.5.0 and the 0.4 development line shipped, what 0.6.0 contains, the 0.7.0 removals, and the reactive stack (WebFlux and Spring Cloud Gateway filters) as the next feature work. `SECURITY.md`, `GOVERNANCE.md` and this file no longer describe 0.5.0 as a release candidate.
 
 ### Deprecated
 

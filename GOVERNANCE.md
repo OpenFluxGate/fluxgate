@@ -144,7 +144,7 @@ is the only FluxGate Spring integration on a line that Spring still maintains as
 
 ### 0.5.0 Spring Boot and Java matrix
 
-This table describes the **0.5.0 source preparation**, not a released LTS contract.
+This table describes the published **0.5.0** release, which is not an LTS line.
 Compatibility and upstream security maintenance are separate. Server support scope remains
 pending; the [security policy](SECURITY.md#050-source-preparation) records the remaining boundary.
 
@@ -153,7 +153,7 @@ pending; the [security policy](SECURITY.md#050-source-preparation) records the r
 | Core, Mongo and Redis SDK | Not required | 11 | Java 11-compatible library line; the full build uses Java 21 |
 | Boot 2 starter | 2.7.18 / Spring 5.3.39 | 11 | Legacy compatibility; upstream OSS EOL, conditional advisories remain |
 | Boot 3 starter and Spring control integration | 3.5.16 / Spring 6.2.19 | 17 | Legacy compatibility; upstream OSS EOL |
-| Current Envoy authorization server | 3.5.16 / Spring 6.2.19 | 17 | Source preparation; maintained server baseline and residual advisories unresolved |
+| Current Envoy authorization server | 3.5.16 / Spring 6.2.19 | 17 | Published in 0.5.0; maintained server baseline and residual advisories unresolved |
 
 Java 11 is required to compile the core library and the boot2 starter. Java 17
 is required to run the boot3 starter. Java 21 is required for the sample
@@ -164,8 +164,10 @@ standalone-java21 module.
 A release line reaches end-of-life when the corresponding Spring Boot line does
 (see the [Spring Boot support policy](https://spring.io/projects/spring-boot#support)).
 This bounds the supported Spring integration, not the Java-only engine. Keeping a legacy
-compatibility artifact does not extend upstream OSS maintenance. A 0.5.x LTS maintenance period,
-backport scope and EOL date have not yet been committed; they must be recorded before LTS publication.
+compatibility artifact does not extend upstream OSS maintenance. No FluxGate line is LTS yet: 0.5.x
+receives security fixes until 0.6.0 is published ([SECURITY.md](SECURITY.md#supported-versions)), and
+an LTS maintenance period, backport scope and EOL date will be recorded here before any line is
+called LTS.
 EOL will be announced **at least 90 days before the final patch release**,
 giving teams time to plan their migration. The announcement is made in a
 CHANGELOG entry, an update to this table, and a pinned GitHub Discussion post.

@@ -1,68 +1,105 @@
 # FluxGate Roadmap
 
-This roadmap is derived from the project's current capabilities, known
-limitations, and community priorities. Items are not dated; they reflect
-intent, not commitments.
+This roadmap lists what has shipped, what the next minor release contains and what follows it.
+Items after 0.6.0 are not dated; they state intent, not commitments. Propose or discuss an item in
+[GitHub Discussions](https://github.com/OpenFluxGate/fluxgate/discussions) or with the feature
+request issue template. [CHANGELOG.md](CHANGELOG.md) is the record of what each release changed.
 
-## Already shipped (0.4)
+## Shipped
 
-* Prometheus / Micrometer metrics integration
-* Redis Cluster support (Lua-based multi-slot key hash tags)
-* Structured JSON logging with correlation IDs
-* Rate limit quota management UI ([FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio))
-* Circuit breaker and retry integration (wired through `ResilientRateLimiter`)
-* In-memory limiter and in-memory fallback during a Redis outage
-* Standard IETF `RateLimit-*` response headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`) and RFC 9457 problem responses
-* Multi-module Maven reactor; separate boot2 / boot3 starters
-* CycloneDX SBOM artifact attached to every release
-* Scoped key prefixes (`ip:`, `user:`, `key:`, `custom:`, `global`)
-* `missing-key-behavior: REJECT`
-* `RateLimit-Policy` header, independently switchable standard / legacy header sets, and a custom `response.body-template`
-* Trusted-proxy validation (`trusted-proxies` CIDR list) for `X-Forwarded-For`
-* `tryConsume(context, ruleSetId, permits)` weighted consumption
-* Sliding window and fixed window algorithms
-* Calendar quotas (daily, weekly, monthly)
-* Path, method and header matching on rules
-* `RateLimitRule` / `RateLimitBand` value equality
-* Cross-rule consumption: a single Lua call on standalone Redis or within one slot, compensated (refund not atomic) across slots on Redis Cluster
+### 0.5.0 (2026-11-20)
 
-## Medium-Term
+* Envoy Gateway external authorization (`fluxgate-envoy-extauth`): services in any language get
+  FluxGate limits at the gateway, using the same engine and the MongoDB and Redis policies.
+  [Guide](docs/en/guides/envoy-local-testing.md)
+* Control Support (`fluxgate-control-support`): `@NotifyRuleChange`, `@NotifyFullReload` and the
+  HMAC-signed Redis rule-change notifier.
+* Published policies keep their counters by default; `resetCounters=true` starts a new counter
+  epoch for the whole rule set.
+* Opt-in `CompositeKeyEncoder` for length-framed custom identities.
+* The starters register their own handler (`EngineBackedRateLimitHandler`), choose Redis or
+  in-memory limiting with `fluxgate.ratelimit.mode`, fall back to memory during a Redis outage when
+  asked to, and wrap every limiter call in retry and circuit breaker protection. Redis is no longer
+  required at startup.
+* Weighted requests (`cost-header`), trusted proxies, identity sources, `missing-key-behavior` and
+  signed reload messages.
+* The `fluxgate-testkit` API: in-memory handler, rule builders, JUnit 5 extension and assertions.
 
-These items require more design work or depend on community demand.
+### 0.4 development line
 
-### Reactive Support
+There was no 0.4 release. This work was developed as the 0.4 line and is part of 0.5.0.
 
-* **WebFlux / Project Reactor integration**: a `WebFilter` for reactive stacks.
-  `WAIT_FOR_REFILL` would use `Mono.delay` instead of blocking a thread.
-* **Spring Cloud Gateway filter**: drop-in integration for Gateway-level limiting.
+* Prometheus and Micrometer metrics, structured JSON logging with correlation IDs.
+* Redis Cluster support, with cross-rule consumption in one Lua call per slot and compensation
+  across slots.
+* Sliding window, fixed window and calendar quotas (daily, weekly, monthly).
+* Rule matching by path, method and header; scoped key prefixes.
+* IETF `RateLimit-*` and `RateLimit-Policy` headers, legacy header sets and RFC 9457 problem
+  responses with a configurable body template.
+* Circuit breaker, retry and in-memory fallback; weighted `tryConsume(permits)`.
+* Separate Boot 2 and Boot 3 starters, and a CycloneDX SBOM on every release.
+* Rule management UI in [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio).
 
-### Operational
+## Next: 0.6.0
 
-* **Bucket introspection API**: a management endpoint or actuator extension to read
-  and optionally reset an individual caller's current token count.
-* **Admin API for bucket reset**: exposes bucket-level reset to FluxGate Studio and
-  to external automation without requiring a rule-set reload.
+0.6.0 is the release line for applications on a Spring Boot version that Spring still maintains.
 
-## Long-Term / Exploratory
+* **Spring Boot 4 starter** (`fluxgate-spring-boot4-starter`), tested with Boot 4.0, 4.1 and 4.2
+  on Java 17, 21 and 25. Same annotations, properties, filter, aspect, health and metrics as the
+  Boot 3 starter. [Guide](fluxgate-spring-boot4-starter/README.md)
+* **Boot 2 starter deprecated**, with removal in 0.7.0 and a Java 17 baseline for every module
+  announced. [Timeline and migration](fluxgate-spring-boot2-starter/README.md#deprecated-in-060)
+* **Testkit on Maven Central**, depending only on `fluxgate-core`, with HTTP header assertions and
+  a failing handler for store outages. [Testkit](fluxgate-testkit/README.md)
+* The Boot 2 and Boot 3 starters test their MVC exception mapping without Spring MVC on the test
+  classpath, which closes the seven test-scope advisory records accepted for 0.5.0.
+* Release integrity: the release workflow verifies the signed tag, and attaches build provenance
+  and SBOM attestations next to the signed Maven Central artifacts.
+* HTTPS addresses for the live demo.
 
-* **gRPC integration**: a `ServerInterceptor` for gRPC services.
-* **Reactive Redis support** (Lettuce reactive client) for non-blocking bucket
-  operations on the reactive stack.
-* **Multi-tenant rule isolation guarantees**: formal documentation and verification
-  that two tenants' buckets can never cross-pollute, even under identical user IDs.
+## After 0.6.0
+
+### 0.7.0
+
+* Remove the Boot 2 starter and the Java 11 sample.
+* Raise every FluxGate module, including the core SDKs and the testkit, to Java 17.
+
+### Reactive stack
+
+The next feature work. Both items build on the Boot 4 starter.
+
+* **WebFlux `WebFilter`** for reactive applications. The same rules must give the same results as
+  the servlet filter, the event loop must never block, `WAIT_FOR_REFILL` must wait with
+  `Mono.delay` instead of a parked thread, and a slow store must time out into
+  `failure-behavior`.
+* **Spring Cloud Gateway filter** for limits at the gateway route level, with the same headers and
+  problem responses as the servlet filter.
+* Non-blocking Redis access (the Lettuce reactive client), which both of the above need.
+
+### Operations
+
+* **Bucket introspection and reset API**: read one caller's remaining tokens, and reset a single
+  bucket from FluxGate Studio or automation without a rule-set reload.
+
+### Under consideration
+
+* Redis Sentinel connections ([#47](https://github.com/OpenFluxGate/fluxgate/issues/47)).
+* Envoy and Kubernetes extensions ([#44](https://github.com/OpenFluxGate/fluxgate/issues/44)).
+* gRPC `ServerInterceptor`.
+* Formal multi-tenant isolation guarantees: documentation and tests showing that two tenants'
+  buckets never mix, even with identical user IDs.
 
 ## Known Limitations Not Yet on the Roadmap
 
-The following limitations are real and acknowledged. They are not on the active
-roadmap because they require significant redesign and no contributor has
+These limitations are real and acknowledged. They need significant redesign and no contributor has
 committed to them yet:
 
-* Strict cross-rule atomicity on Redis Cluster: when the keys of the matching rules
-  hash to different slots, rules are charged one by one and refunded if a later
-  rule rejects. The refund is not atomic with the charge. On a standalone Redis
-  or within one slot all rules are evaluated in a single Lua call. Use one rule
-  with multiple bands when strict atomicity matters on a cluster.
-* Servlet-only: the servlet filter blocks a thread during `WAIT_FOR_REFILL`. There
-  is no WebFlux filter today.
+* Strict cross-rule atomicity on Redis Cluster: when the keys of the matching rules hash to
+  different slots, rules are charged one by one and refunded if a later rule rejects. The refund
+  is not atomic with the charge. On a standalone Redis or within one slot all rules are evaluated
+  in a single Lua call. Use one rule with multiple bands when strict atomicity matters on a
+  cluster.
+* Until the reactive stack work lands, the Java SDK is servlet based, and the servlet filter blocks
+  a thread during `WAIT_FOR_REFILL`.
 
 Contributions addressing any of the above are welcome.
