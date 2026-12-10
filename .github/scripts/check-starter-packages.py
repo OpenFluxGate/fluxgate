@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 IMPORTS = "META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports"
 META = "META-INF/spring-configuration-metadata.json"
 BASELINES = {"fluxgate-core": 55, "fluxgate-redis-ratelimiter": 55, "fluxgate-mongo-adapter": 55,
-             "fluxgate-control-support": 55, "fluxgate-envoy-extauth": 61,
+             "fluxgate-control-support": 55, "fluxgate-envoy-extauth": 61, "fluxgate-testkit": 55,
              **{f"fluxgate-spring-boot{n}-starter": 55 if n == 2 else 61 for n in (2, 3, 4)}}
 
 
@@ -49,7 +49,7 @@ def check(root):
             print(f"{module}: {len(own)} classes at major {target}")
     if not all(contract == starters[0] for contract in starters):
         raise ValueError("The starter registrations or public annotation types differ")
-    print("PASS package contracts (8 JARs, 3 starters, control metadata)")
+    print(f"PASS package contracts ({len(BASELINES)} JARs, 3 starters, control metadata)")
 
 
 def release_layout(root, effective_file):
@@ -85,7 +85,9 @@ def release_layout(root, effective_file):
     own = {(c["name"], c["version"]) for c in bom["components"] if c.get("group") == "io.github.openfluxgate"}
     if own != {(name, version) for name in BASELINES} or bom["bomFormat"] != "CycloneDX":
         raise ValueError(f"Unexpected release modules in the aggregate SBOM: {own}")
-    print("PASS unsigned release layout: 9 POMs, 8 binaries, 8 source and 8 Javadoc JARs, SBOM and signing configuration")
+    n = len(BASELINES)
+    print(f"PASS unsigned release layout: {n + 1} POMs, {n} binaries, {n} source and {n} Javadoc JARs,"
+          " SBOM and signing configuration")
 
 
 if __name__ == "__main__":

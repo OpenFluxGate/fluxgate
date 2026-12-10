@@ -54,6 +54,14 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Tests the rate limits of this application without Redis -->
+        <dependency>
+            <groupId>io.github.openfluxgate</groupId>
+            <artifactId>fluxgate-testkit</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+
         <!-- Runs the starter exception mapping through a real DispatcherServlet -->
         <dependency>
             <groupId>org.aspectj</groupId>

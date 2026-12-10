@@ -27,6 +27,7 @@
         <module>fluxgate-spring-boot4-starter</module>
         <module>fluxgate-control-support</module>
         <module>fluxgate-testkit</module>
+        <module>fluxgate-integration-tests</module>
         <module>fluxgate-benchmarks</module>
         <module>fluxgate-envoy-extauth</module>
         <module>fluxgate-samples</module>
@@ -451,7 +452,7 @@
                             <artifact>fluxgate-sample-filter</artifact>
                             <artifact>fluxgate-sample-standalone-java21</artifact>
                             <artifact>fluxgate-sample-standalone-java11</artifact>
-                            <artifact>fluxgate-testkit</artifact>
+                            <artifact>fluxgate-integration-tests</artifact>
                             <artifact>fluxgate-benchmarks</artifact>
                         </excludeArtifacts>
                     </configuration>
@@ -603,7 +604,7 @@
                         <artifactId>fluxgate-sample-filter</artifactId>
                         <artifactId>fluxgate-sample-standalone-java21</artifactId>
                         <artifactId>fluxgate-sample-standalone-java11</artifactId>
-                        <artifactId>fluxgate-testkit</artifactId>
+                        <artifactId>fluxgate-integration-tests</artifactId>
                         <artifactId>fluxgate-benchmarks</artifactId>
                     </excludeArtifactId>
                     <outputFormat>json</outputFormat>

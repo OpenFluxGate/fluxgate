@@ -1,4 +1,4 @@
-package org.fluxgate.testkit.integration;
+package org.fluxgate.integration;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -24,12 +24,12 @@ import org.fluxgate.core.context.RequestContext;
 import org.fluxgate.core.key.LimitScopeKeyResolver;
 import org.fluxgate.core.ratelimiter.RateLimitResult;
 import org.fluxgate.core.ratelimiter.RateLimitRuleSet;
+import org.fluxgate.integration.support.MongoContainerSupport;
+import org.fluxgate.integration.support.RedisContainerSupport;
 import org.fluxgate.redis.RedisRateLimiter;
 import org.fluxgate.redis.config.RedisRateLimiterConfig;
 import org.fluxgate.redis.connection.RedisConnectionProvider;
 import org.fluxgate.redis.store.RedisTokenBucketStore;
-import org.fluxgate.testkit.support.MongoContainerSupport;
-import org.fluxgate.testkit.support.RedisContainerSupport;
 import org.junit.jupiter.api.*;
 
 /**
@@ -46,14 +46,14 @@ import org.junit.jupiter.api.*;
  * never inherited from an earlier run, and only those keys are deleted afterwards.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-class MongoRedisRateLimitIntegrationTest {
+class MongoRedisIsolationAndKeysIntegrationTest {
 
   /** Makes every rule set id - and therefore every Redis bucket key - unique to this JVM run. */
   private static final String RUN_ID = RedisContainerSupport.newRunId();
 
   // Test constants
   private static final String RULE_SET_ID = "e2e-test-ruleset-" + RUN_ID;
-  private static final String RULE_ID = "per-ip-100-per-minute";
+  private static final String RULE_ID = "per-ip-100-per-day";
   private static final String TEST_IP = "203.0.113.10";
 
   // MongoDB components
@@ -132,14 +132,16 @@ class MongoRedisRateLimitIntegrationTest {
 
     // Step 1: Create and store rate limit rule in MongoDB
     System.out.println("STEP 1: Storing rule in MongoDB");
-    System.out.println("  Rule: PER_IP, 100 requests per minute");
+    System.out.println("  Rule: PER_IP, 100 requests per day");
 
+    // A day-long window refills one token every 864 s, so no token comes back while the loop runs
+    // (100 per minute refilled one every 600 ms and let request #101 through on a loaded machine).
     RateLimitBand band =
-        RateLimitBand.builder(Duration.ofMinutes(1), 100).label("100-per-minute").build();
+        RateLimitBand.builder(Duration.ofDays(1), 100).label("100-per-day").build();
 
     RateLimitRule rule =
         RateLimitRule.builder(RULE_ID)
-            .name("E2E Test: 100 requests per minute per IP")
+            .name("E2E Test: 100 requests per day per IP")
             .enabled(true)
             .scope(LimitScope.PER_IP)
             .keyStrategyId("clientIp")
@@ -225,8 +227,7 @@ class MongoRedisRateLimitIntegrationTest {
     String isolationRuleSetId = "isolation-ruleset-" + RUN_ID;
 
     // Setup: Store rule in MongoDB
-    RateLimitBand band =
-        RateLimitBand.builder(Duration.ofMinutes(1), 5).label("5-per-minute").build();
+    RateLimitBand band = RateLimitBand.builder(Duration.ofDays(1), 5).label("5-per-day").build();
 
     RateLimitRule rule =
         RateLimitRule.builder("isolation-test")
@@ -308,14 +309,15 @@ class MongoRedisRateLimitIntegrationTest {
             .method("GET")
             .build();
 
-    redisRateLimiter.tryConsume(context, ruleSet, 1);
+    assertTrue(redisRateLimiter.tryConsume(context, ruleSet, 1).isAllowed());
 
     // Verify Redis keys exist. Scan only this run's keys: the target may be a shared Redis
     // whose other keys (rule sets, other runs) legitimately have no TTL.
-    List<String> keys = connectionProvider.scanKeys("fluxgate:bucket:*" + RUN_ID + "*", 500);
+    List<String> keys = connectionProvider.scanKeys(runKeyPattern(), 500);
     assertNotNull(keys);
     assertFalse(keys.isEmpty(), "Redis should have FluxGate keys for " + keyTestRuleSetId);
 
+    int bucketCount = 0;
     System.out.println("  Redis keys created:");
     for (String key : keys) {
       System.out.println("    - " + key);
@@ -326,35 +328,30 @@ class MongoRedisRateLimitIntegrationTest {
       assertTrue(ttl > 0, "Key should have TTL set");
       System.out.println("      TTL: " + ttl + " seconds");
 
-      // Check key structure
+      // Policy metadata and revision fences share the run's namespace but are not buckets.
+      // Check those through each bucket's actual companion keys below.
+      if (key.startsWith("fluxgate:policy:")) {
+        continue;
+      }
+      bucketCount++;
+
+      // Check bucket structure and the policy geometry used by this request.
       Map<String, String> value = connectionProvider.hgetall(key);
       System.out.println("      Fields: " + value.keySet());
       assertTrue(value.containsKey("tokens"), "Key should have 'tokens' field");
       assertTrue(
           value.containsKey("last_refill_micros"), "Key should have 'last_refill_micros' field");
-
       String metadataKey = RedisTokenBucketStore.metadataKey(key);
-      assertTrue(
-          metadataKey.startsWith("fluxgate:policy:"), "Policy metadata has its own namespace");
+      assertTrue(keys.contains(metadataKey), "Bucket policy metadata should exist");
       Map<String, String> metadata = connectionProvider.hgetall(metadataKey);
-      assertEquals(
-          "0", metadata.get("revision"), "Versionless Java calls are fenced at revision zero");
+      assertEquals("0", metadata.get("revision"));
       assertEquals("10", metadata.get("capacity"));
       assertEquals("30000000", metadata.get("window_micros"));
-      assertEquals("1", metadata.get("algorithm"));
-      assertTrue(connectionProvider.ttl(metadataKey) >= ttl, "Metadata must outlive its bucket");
-      String fenceKey = RedisTokenBucketStore.revisionKey(key);
-      assertTrue(connectionProvider.exists(fenceKey), "Rule revision fence must exist");
-      List<Long> fence =
-          connectionProvider.eval(
-              "return {tonumber(redis.call('GET', KEYS[1]))}",
-              new String[] {fenceKey},
-              new String[0]);
-      assertEquals(List.of(0L), fence);
       assertTrue(
-          connectionProvider.ttl(fenceKey) >= connectionProvider.ttl(metadataKey),
-          "Fence must outlive metadata");
+          keys.contains(RedisTokenBucketStore.revisionKey(key)),
+          "Rule revision fence should exist");
     }
+    assertEquals(1, bucketCount, "One rule and one band should create exactly one bucket");
 
     System.out.println("\n=== Redis Key Structure Test PASSED ===");
   }

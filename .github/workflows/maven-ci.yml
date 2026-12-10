@@ -101,9 +101,11 @@ jobs:
             --starter-runtime-tree fluxgate-spring-boot2-starter/target/runtime-dependency-tree.txt \
             --starter-runtime-tree fluxgate-spring-boot3-starter/target/runtime-dependency-tree.txt
 
+      # The service containers above must answer. Setting fluxgate.it.require to true fails the
+      # MongoDB and Redis end to end tests instead of letting them skip.
       - name: Run unit + integration tests with coverage
         run: |
-          ./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true
+          ./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true -Dfluxgate.it.require=true
           python3 .github/scripts/check-boot4-integrations.py
           python3 -m unittest discover -s .github/tests/sample-startup -p 'test_*.py'
           python3 .github/scripts/check-sample-startup-tests.py
@@ -228,9 +230,10 @@ jobs:
       - name: Build and test the Java 11 modules and sample with Java 11 (unit + integration)
         run: |
           # No -am: it would rebuild fluxgate-control-support under JDK 11. The Java 11 sample's
-          # startup test boots it on Spring Boot 2.7 against Testcontainers Redis and MongoDB.
-          ./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true \
-            -pl fluxgate-core,fluxgate-mongo-adapter,fluxgate-redis-ratelimiter,fluxgate-spring-boot2-starter,fluxgate-samples,fluxgate-samples/fluxgate-sample-standalone-java11
+          # startup test boots it on Spring Boot 2.7 against Testcontainers Redis and MongoDB. The
+          # testkit is published with Java 11 bytecode, so it runs here too.
+          ./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true -Dfluxgate.it.require=true \
+            -pl fluxgate-core,fluxgate-mongo-adapter,fluxgate-redis-ratelimiter,fluxgate-spring-boot2-starter,fluxgate-testkit,fluxgate-integration-tests,fluxgate-samples,fluxgate-samples/fluxgate-sample-standalone-java11
           python3 -m unittest discover -s .github/tests/sample-startup -p 'test_*.py'
           python3 .github/scripts/check-sample-startup-tests.py
 
@@ -317,6 +320,10 @@ jobs:
             -pl fluxgate-core,fluxgate-mongo-adapter,fluxgate-redis-ratelimiter,fluxgate-spring-boot3-starter,fluxgate-spring-boot4-starter
           python3 .github/scripts/check-boot4-integrations.py
 
+      # Spring Boot 4 manages JUnit 6, so applications on it run the testkit extension on JUnit 6.
+      - name: Test the testkit on JUnit 6
+        run: ./mvnw -B test -pl fluxgate-testkit -Djunit.jupiter.version=6.0.3
+
       - name: Upload test results
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
@@ -338,5 +345,5 @@ jobs:
           cache: maven
       - run: |
           ./mvnw -B clean package -Dmaven.test.skip=true -Djacoco.skip=true -Dmaven.javadoc.skip=true \
-            -pl fluxgate-spring-boot2-starter,fluxgate-spring-boot4-starter,fluxgate-envoy-extauth -am
+            -pl fluxgate-spring-boot2-starter,fluxgate-spring-boot4-starter,fluxgate-envoy-extauth,fluxgate-testkit -am
           python3 .github/scripts/check-starter-packages.py

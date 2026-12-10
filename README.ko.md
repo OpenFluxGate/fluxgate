@@ -114,12 +114,13 @@ FluxGate가 MongoDB에서 정책을 읽고 Redis에서 사용량을 계산합니
 | **fluxgate-spring-boot3-starter** | Spring Boot 3.x 자동 설정 (Java 17+, jakarta.servlet) |
 | **fluxgate-spring-boot2-starter** | Spring Boot 2.7.x 자동 설정 (Java 11+, `javax.servlet`). 기능은 동일하며 **Spring Boot 2.7.x가 필요합니다** ([README](fluxgate-spring-boot2-starter/README.md)) |
 | **fluxgate-control-support** | 컨트롤 플레인 보조: `@NotifyRuleChange` / `@NotifyFullReload` 와 Redis 규칙 변경 통지기 |
-| **fluxgate-testkit** | 통합 테스트 유틸리티 |
+| **fluxgate-testkit** | 애플리케이션 시험용 라이브러리: 인메모리 핸들러, 규칙 빌더, JUnit 5 확장, HTTP 헤더 어서션, 장애 주입. 0.6.0부터 Maven Central에 게시하며 `fluxgate-core`에만 의존 ([README](fluxgate-testkit/README.md)) |
+| **fluxgate-integration-tests** | SDK의 MongoDB·Redis 종단 간 시험 (배포되지 않음) |
 | **fluxgate-benchmarks** | JMH 벤치마크 (배포되지 않음) |
 | **fluxgate-envoy-extauth** | 기존 엔진과 MongoDB·Redis 어댑터를 사용하는 Envoy Gateway 외부 판정 서비스 |
 | **fluxgate-samples** | 다양한 사용 사례를 보여주는 샘플 애플리케이션 |
 
-이 저장소는 Rate Limiting 엔진, MongoDB·Redis 어댑터, Spring Boot 스타터와 선택적으로 배포하는 `fluxgate-envoy-extauth` 서비스를 담당합니다. 스타터·어댑터는 애플리케이션 라이브러리이며 testkit·벤치마크·샘플은 개발을 지원합니다. Maven 모듈을 각각 별도 서비스로 배포할 필요는 없습니다. 별도 [FluxGate Studio 저장소](https://github.com/openfluxgate/fluxgate-studio)가 관리 API와 웹 UI를 담당합니다. 로컬 Git worktree는 개발용 checkout이며 추가 모듈이나 릴리스 구성물이 아닙니다.
+이 저장소는 Rate Limiting 엔진, MongoDB·Redis 어댑터, Spring Boot 스타터와 선택적으로 배포하는 `fluxgate-envoy-extauth` 서비스를 담당합니다. 스타터·어댑터는 애플리케이션 라이브러리이고 testkit은 그 시험 범위 짝입니다. 통합 시험·벤치마크·샘플은 개발을 지원합니다. Maven 모듈을 각각 별도 서비스로 배포할 필요는 없습니다. 별도 [FluxGate Studio 저장소](https://github.com/openfluxgate/fluxgate-studio)가 관리 API와 웹 UI를 담당합니다. 로컬 Git worktree는 개발용 checkout이며 추가 모듈이나 릴리스 구성물이 아닙니다.
 
 ## 빠른 시작
 
@@ -439,7 +440,11 @@ Limiter 실패나 룰셋 없음은 클라이언트가 너무 많은 요청을 �
 이때 `fluxgate.ratelimit.trusted-proxies`에 신뢰 프록시 CIDR도 함께 지정하세요.
 
 테스트에서는 `fluxgate-testkit`이 인메모리 배선을 `FluxgateInMemoryExtension`과 `FluxgateTestRules`로
-포장해 제공합니다. [fluxgate-testkit/README.md](fluxgate-testkit/README.md)를 참고하세요.
+포장하고, HTTP 응답을 확인하는 헤더 어서션과 실패하는 핸들러를 제공합니다.
+[fluxgate-testkit/README.md](fluxgate-testkit/README.md)를 참고하세요. 시험 범위에
+`io.github.openfluxgate:fluxgate-testkit:0.6.0`을 추가합니다. 0.6.0 이상을 쓰세요. Maven Central의
+`0.1.0`, `0.1.1`은 빈 JAR입니다. 인메모리 제한기는 토큰 버킷 판정은 Redis와 같지만 sliding·fixed window는
+근사만 합니다. 차이는 [testkit README](fluxgate-testkit/README.md#in-memory-and-redis)에 정리했습니다.
 
 ## 배포 패턴
 
@@ -1075,7 +1080,7 @@ FluxGate가 아직 하지 못하는 것을 솔직히 적습니다:
 - [Redis Rate Limiter](fluxgate-redis-ratelimiter/README.md) - Redis 분산 Rate Limiting, Lua 계약, 키 포맷
 - [MongoDB Adapter](fluxgate-mongo-adapter/README.md) - 동적 규칙 관리
 - [Spring Boot 3 Starter](fluxgate-spring-boot3-starter/README.md) - 자동 설정과 전체 프로퍼티 레퍼런스
-- [Testkit](fluxgate-testkit/README.md) - 인메모리 핸들러, 규칙 빌더, JUnit 5 확장
+- [Testkit](fluxgate-testkit/README.md) - 인메모리 핸들러, 규칙 빌더, JUnit 5 확장, 헤더 어서션, 장애 주입
 - [문서 색인](docs/README.ko.md) - 아키텍처 Deep Dive, 커스터마이징 가이드, 마이그레이션 노트
 - [@RateLimit 애노테이션 가이드](docs/ko/guides/annotation.ko.md) - `@EnableFluxgateAspect`, 전체 애노테이션 속성, `throwOnReject`, `@RestControllerAdvice` 예제, 비웹 사용, 필터 vs. Aspect 비교
 - [YAML 룰 세트 가이드](docs/ko/guides/yaml-rule-sets.ko.md) - `fluxgate.ratelimit.rule-sets`: 매처, 알고리즘, 달력 쿼터, 접근 제어
