@@ -123,21 +123,29 @@ Pushing the branch triggers `.github/workflows/release.yml`, which:
    that is not `release/X.Y.Z[-qualifier]` (no `SNAPSHOT`).
 2. Verifies that the tag `v<version>` exists and points at the branch HEAD. If the tag is missing
    or points elsewhere, the job fails before anything is built or deployed. This is why the branch
-   and the tag are pushed together. (The workflow does not check the tag's GPG signature.)
+   and the tag are pushed together.
 3. Sets the version from the branch name with `versions:set` (a no-op when [§3 Bump the Version](#3-bump-the-version) already bumped
    the poms to the same version) and runs `./mvnw -B verify
    -Predis-cluster-it -Dfluxgate.redis.cluster.require=true -Dfluxgate.it.require=true` against MongoDB, Redis and a Redis
    Cluster service container: unit tier, integration tier including the Redis Cluster tests (which
    fail rather than skip when the cluster is unreachable), and the coverage gates.
-4. Signs and deploys (`-Prelease`) to Maven Central via the Sonatype Central Publishing Plugin
+4. Imports the signing key and verifies the tag before anything is published: the tag must be an
+   annotated tag with a good signature from the release key pinned as `RELEASE_SIGNING_FINGERPRINT`
+   in `release.yml`, and the imported signing key must be that same key. GitHub may still show the
+   tag as unverified when the key is not uploaded to the maintainer's GitHub account; the workflow
+   check does not depend on that badge.
+5. Signs and deploys (`-Prelease`) to Maven Central via the Sonatype Central Publishing Plugin
    exactly these artifacts: the parent POM `fluxgate`, `fluxgate-core`, `fluxgate-redis-ratelimiter`,
    `fluxgate-mongo-adapter`, `fluxgate-spring-boot2-starter`, `fluxgate-spring-boot3-starter`, `fluxgate-spring-boot4-starter` and
    `fluxgate-control-support`, plus `fluxgate-envoy-extauth` and `fluxgate-testkit`. `fluxgate-integration-tests`, `fluxgate-benchmarks`, `fluxgate-samples` and
    every sample module set `maven.deploy.skip` (directly or through `fluxgate-samples`) and are
    listed in the plugin's `excludeArtifacts` in the root `pom.xml`.
-5. Creates a GitHub Release with auto-generated release notes and attaches the module jars
-   (core, redis-ratelimiter, mongo-adapter, boot2-starter, boot3-starter, boot4-starter, control-support, envoy-extauth, testkit).
-6. Generates the CycloneDX SBOM (`target/bom.json`) and attaches it to the GitHub Release.
+6. Attests build provenance for every released JAR (binary, sources, Javadoc) and the SBOM, attests
+   the CycloneDX SBOM (`target/bom.json`) for the nine binary JARs, and writes `SHA256SUMS`. The
+   attestations are signed through GitHub's Sigstore integration and stored with the repository.
+7. Creates a GitHub Release with auto-generated release notes and attaches the module jars
+   (core, redis-ratelimiter, mongo-adapter, boot2-starter, boot3-starter, boot4-starter, control-support, envoy-extauth, testkit),
+   then attaches `bom.json` and `SHA256SUMS`.
 
 ### 6. Verify the GitHub Release
 
@@ -145,7 +153,24 @@ After the workflow succeeds:
 
 * Open the GitHub Release page for `v0.6.0`.
 * Confirm all JARs (core, redis, mongo, boot2-starter, boot3-starter, boot4-starter, control-support, envoy-extauth, testkit) are listed.
-* Confirm `bom.json` is attached as a release asset.
+* Confirm `bom.json` and `SHA256SUMS` are attached as release assets.
+* Confirm the attestations exist and match what Maven Central serves. Download a JAR from Central
+  and check its provenance, SBOM attestation, checksum and signature:
+
+```bash
+V=0.6.0
+curl -fsSLO "https://repo.maven.apache.org/maven2/io/github/openfluxgate/fluxgate-core/$V/fluxgate-core-$V.jar"
+curl -fsSLO "https://repo.maven.apache.org/maven2/io/github/openfluxgate/fluxgate-core/$V/fluxgate-core-$V.jar.asc"
+gh attestation verify "fluxgate-core-$V.jar" --repo OpenFluxGate/fluxgate \
+  --signer-workflow OpenFluxGate/fluxgate/.github/workflows/release.yml
+gh attestation verify "fluxgate-core-$V.jar" --repo OpenFluxGate/fluxgate \
+  --predicate-type https://cyclonedx.org/bom
+gh release download "v$V" --repo OpenFluxGate/fluxgate --pattern SHA256SUMS
+grep " fluxgate-core-$V.jar\$" SHA256SUMS | sha256sum -c -
+gpg --verify "fluxgate-core-$V.jar.asc" "fluxgate-core-$V.jar"
+```
+
+  `gpg --verify` must report a good signature from the key in `RELEASE_SIGNING_FINGERPRINT`.
 * Confirm the Maven Central listing shows the new version (allow up to 30 minutes
   for propagation).
 
@@ -183,13 +208,78 @@ git push origin chore/0.7.0-snapshot
 
 ---
 
+## Approving the Release Environment as the Only Maintainer
+
+The `release` environment requires approval from a reviewer, and prevents self-review, so that
+publishing needs two people. FluxGate has one maintainer
+([GOVERNANCE.md](GOVERNANCE.md#current-status-single-maintainer-project)), who pushes the release
+branch and cannot approve the run they started. Until a second approver exists, the maintainer may
+use the administrator bypass on the waiting deployment, under all of these conditions:
+
+1. The release branch was cut from a `main` commit on which every required check passed (Java 11 /
+   Boot 2, Java 17 / Boot 3, Java 21 all modules, Dependency Review), and the only commits on top
+   of it are the CHANGELOG and version commits of steps 2 and 3.
+2. The run was started by pushing `release/X.Y.Z` together with the signed tag `vX.Y.Z` on its
+   head, and every step before the approval passed, the full test suite included.
+3. Nothing was pushed to the release branch after the tag.
+4. The maintainer records the bypass before approving: a comment on the release pull request (or
+   the release tracking issue) with the workflow run URL, the commit, the tag and the reason
+   "single maintainer bypass". Link the comment from the GitHub Release notes afterwards.
+
+The bypass replaces the second person, so the workflow carries controls that a reader can check
+without trusting the maintainer:
+
+| Control | Where | How to check it |
+|---|---|---|
+| Signed tag from the pinned release key | `Verify the release tag signature` step | `git verify-tag vX.Y.Z` with the release public key |
+| Signed Maven Central artifacts | `maven-gpg-plugin` in the `release` profile | `gpg --verify` on the `.asc` next to each artifact |
+| Build provenance attestation | `Attest build provenance` step | `gh attestation verify <jar> --repo OpenFluxGate/fluxgate` |
+| SBOM and SBOM attestation | CycloneDX aggregate SBOM, `Attest the SBOM` step | `bom.json` release asset, `gh attestation verify --predicate-type https://cyclonedx.org/bom` |
+| Checksums | `SHA256SUMS` release asset | `sha256sum -c` |
+
+After publishing, run the checks in [§6](#6-verify-the-github-release) and add the results to the
+bypass record.
+
+### When a second approver joins
+
+1. Add them as a required reviewer of the `release` environment and keep "Prevent self-review" on.
+2. Turn off "Allow administrators to bypass configured protection rules" for the environment.
+3. Remove this section and the bypass record step from the release checklist in the same pull
+   request. Keep the compensating controls: they also protect consumers when two people approve.
+
+### Rotating the release signing key
+
+Change the `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` secrets and `RELEASE_SIGNING_FINGERPRINT` in
+`release.yml` together, publish the new public key to the key server Maven Central reads, and sign
+the next tag with the new key. A release with a mismatched key fails before publishing.
+
+## Pinned Release Tooling
+
+Workflow actions are pinned to a commit. The table lists what the release workflow runs; update a
+pin only together with its tag comment.
+
+| Tool | Version | Pin |
+|---|---|---|
+| `actions/checkout` | v4.4.0 | `11d5960a326750d5838078e36cf38b85af677262` |
+| `actions/setup-java` | v4.9.1 | `cf277c60eb25467037889841efdb72551f06f6c3` |
+| `crazy-max/ghaction-import-gpg` | v6.3.0 | `e89d40939c28e39f97cf32126055eeae86ba74ec` |
+| `actions/attest` | v4.2.2 | `1e69f48acb82d1966a394da916b4c1698aa569d6` |
+| `softprops/action-gh-release` | v2.6.2 | `3bb12739c298aeb8a4eeaf626c5b8d85266b0e65` |
+| Maven wrapper JAR | 3.2.0 | SHA-256 `e63a53cfb9c4d291ebe3c2b0edacb7622bbc480326beaa5a0456e412f52f066a` |
+| `maven-gpg-plugin` | 3.2.7 | root `pom.xml` |
+| `central-publishing-maven-plugin` | 0.12.0 | root `pom.xml` |
+| `cyclonedx-maven-plugin` | 2.9.1 | root `pom.xml` |
+| `maven-help-plugin` | 3.6.0 | `release.yml` |
+
+---
+
 ## Emergency Patch Release
 
 If you need to patch a released version while `main` already has unrelated in-progress work:
 
 1. Create a branch from the release tag: `git checkout -b release/0.6.1 v0.6.0`
 2. Cherry-pick the fix(es): `git cherry-pick <sha>`
-3. Follow steps 2–7 above on that branch. Skip step 8: it resets `main` to the next SNAPSHOT,
+3. Follow steps 2–7 above on that branch, including the approval conditions below. Skip step 8: it resets `main` to the next SNAPSHOT,
    which a patch branch must not do.
 4. Backport the CHANGELOG entry and fix to `main` via a separate PR.
 

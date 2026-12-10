@@ -17,9 +17,12 @@ jobs:
   release:
     runs-on: ubuntu-latest
     environment: release
-    # Needed only to create the GitHub Release and upload its assets.
+    # Writing contents creates the GitHub Release and uploads its assets. The OIDC token and the
+    # attestations permission let the attest action sign provenance and SBOM attestations.
     permissions:
       contents: write
+      id-token: write
+      attestations: write
 
     services:
       mongo:
@@ -68,6 +71,9 @@ jobs:
       FLUXGATE_MONGO_URI: "mongodb://fluxgate:ci-test-only-fluxgate@localhost:27017/fluxgate?authSource=admin"
       FLUXGATE_MONGO_DB: "fluxgate"
       FLUXGATE_REDIS_URI: "redis://localhost:6379"
+      # Primary key fingerprint of the release signing key. The v0.5.0 tag and the 0.5.0 Maven
+      # Central signatures carry it. RELEASING.md explains how to rotate it.
+      RELEASE_SIGNING_FINGERPRINT: "15B43B5AFC7552E0B1AE9AE5AA145AD232EC597B"
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -150,10 +156,46 @@ jobs:
             --release-effective-pom "${RUNNER_TEMP}/release-effective-pom.xml"
 
       - name: Import GPG key
+        id: gpg
         uses: crazy-max/ghaction-import-gpg@e89d40939c28e39f97cf32126055eeae86ba74ec # v6.3.0
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           passphrase: ${{ secrets.GPG_PASSPHRASE }}
+
+      # The tag must carry a good signature from the pinned release key, and the key that signs the
+      # Maven artifacts must be that same key. An unsigned tag, or one signed by any other key, stops
+      # the release before anything is published.
+      - name: Verify the release tag signature
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.VERSION }}
+          IMPORTED_FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}
+        run: |
+          set -euo pipefail
+          TAG="v$RELEASE_VERSION"
+          EXPECTED=$(printf '%s' "$RELEASE_SIGNING_FINGERPRINT" | tr '[:lower:]' '[:upper:]')
+          IMPORTED=$(printf '%s' "$IMPORTED_FINGERPRINT" | tr '[:lower:]' '[:upper:]')
+          if [ "$(git cat-file -t "$TAG")" != "tag" ]; then
+            echo "::error::$TAG is a lightweight tag. Create it with git tag -s (see RELEASING.md)."
+            exit 1
+          fi
+          if ! STATUS=$(git verify-tag --raw "$TAG" 2>&1 >/dev/null); then
+            echo "::error::$TAG has no valid signature"
+            exit 1
+          fi
+          if ! printf '%s\n' "$STATUS" | grep -q '^\[GNUPG:\] GOODSIG '; then
+            echo "::error::The signature of $TAG is not good (expired or revoked key?)"
+            exit 1
+          fi
+          SIGNERS=$(printf '%s\n' "$STATUS" | awk '$2 == "VALIDSIG" { print toupper($3); print toupper($NF) }')
+          if ! printf '%s\n' "$SIGNERS" | grep -qx "$EXPECTED"; then
+            echo "::error::$TAG is not signed by the release key $EXPECTED"
+            exit 1
+          fi
+          if [ "$IMPORTED" != "$EXPECTED" ]; then
+            echo "::error::The imported signing key $IMPORTED is not the release key $EXPECTED"
+            exit 1
+          fi
+          echo "$TAG is signed by the release key $EXPECTED"
 
       - name: Publish to Maven Central
         env:
@@ -166,6 +208,50 @@ jobs:
         run: |
           ./mvnw -B deploy -Prelease -DskipTests \
             -s .github/settings.xml
+
+      # Build provenance for every released file, and the aggregate SBOM bound to the binary JARs.
+      # Consumers check a downloaded JAR with gh attestation verify, as RELEASING.md shows.
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            fluxgate-core/target/*.jar
+            fluxgate-redis-ratelimiter/target/*.jar
+            fluxgate-mongo-adapter/target/*.jar
+            fluxgate-spring-boot2-starter/target/*.jar
+            fluxgate-spring-boot3-starter/target/*.jar
+            fluxgate-spring-boot4-starter/target/*.jar
+            fluxgate-envoy-extauth/target/*.jar
+            fluxgate-control-support/target/*.jar
+            fluxgate-testkit/target/*.jar
+            target/bom.json
+
+      - name: Attest the SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            fluxgate-core/target/fluxgate-core-${{ steps.version.outputs.VERSION }}.jar
+            fluxgate-redis-ratelimiter/target/fluxgate-redis-ratelimiter-${{ steps.version.outputs.VERSION }}.jar
+            fluxgate-mongo-adapter/target/fluxgate-mongo-adapter-${{ steps.version.outputs.VERSION }}.jar
+            fluxgate-spring-boot2-starter/target/fluxgate-spring-boot2-starter-${{ steps.version.outputs.VERSION }}.jar
+            fluxgate-spring-boot3-starter/target/fluxgate-spring-boot3-starter-${{ steps.version.outputs.VERSION }}.jar
+            fluxgate-spring-boot4-starter/target/fluxgate-spring-boot4-starter-${{ steps.version.outputs.VERSION }}.jar
+            fluxgate-envoy-extauth/target/fluxgate-envoy-extauth-${{ steps.version.outputs.VERSION }}.jar
+            fluxgate-control-support/target/fluxgate-control-support-${{ steps.version.outputs.VERSION }}.jar
+            fluxgate-testkit/target/fluxgate-testkit-${{ steps.version.outputs.VERSION }}.jar
+          sbom-path: target/bom.json
+
+      - name: Write checksums of the released files
+        run: |
+          set -euo pipefail
+          MODULES="core redis-ratelimiter mongo-adapter spring-boot2-starter spring-boot3-starter
+            spring-boot4-starter envoy-extauth control-support testkit"
+          FILES=(target/bom.json)
+          for module in $MODULES; do
+            for jar in "fluxgate-$module"/target/*.jar; do FILES+=("$jar"); done
+          done
+          sha256sum "${FILES[@]}" | sed 's#  .*/#  #' | sort -k2 > target/SHA256SUMS
+          cat target/SHA256SUMS
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
@@ -184,8 +270,10 @@ jobs:
             fluxgate-control-support/target/*.jar
             fluxgate-testkit/target/*.jar
 
-      - name: Upload SBOM to GitHub Release
+      - name: Upload SBOM and checksums to GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: v${{ steps.version.outputs.VERSION }}
-          files: target/bom.json
+          files: |
+            target/bom.json
+            target/SHA256SUMS
