@@ -127,7 +127,7 @@ jobs:
         # fluxgate.redis.cluster.require=true makes them fail, not skip, when the cluster is unreachable.
         run: ./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true
 
-      - name: Check release advisory expiry
+      - name: Check that the legacy starters declare no Spring MVC
         run: |
           ./mvnw -B -ntp -pl fluxgate-spring-boot2-starter,fluxgate-spring-boot3-starter \
             -Prelease -DskipTests -s .github/settings.xml \
@@ -151,9 +151,6 @@ jobs:
           # process argument visible to `ps` or to other build plugins.
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
-          # Recheck the UTC deadline immediately before signing and uploading.
-          python3 .github/scripts/check_dependency_advisories.py \
-            --release-effective-pom "${RUNNER_TEMP}/release-effective-pom.xml"
           ./mvnw -B deploy -Prelease -DskipTests \
             -s .github/settings.xml
 

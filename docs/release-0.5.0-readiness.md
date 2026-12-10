@@ -9,6 +9,10 @@ Boot 2 Java 11 sample, reactor entries, and Java 11 / Boot 2 CI were restored fr
 
 ## Spring dependency notice
 
+> **Closed in 0.6.0.** Neither starter declares `spring-webmvc` any more, so the seven MVC test
+> records below no longer apply to the build. The HTTP Invoker record for Boot 2 stays until the
+> Boot 2 starter is removed. See [Closed in 0.6.0](#closed-in-060).
+
 Dependency Review reported seven MVC records across the two starter POMs. Both starters
 declare `spring-webmvc` with Maven `test` scope for MockMvc coverage of the rate-limit
 exception mapping. Adding either starter alone does not put that MVC dependency on the
@@ -88,6 +92,33 @@ These checks hold the acceptance to that scope:
 - The release workflow rechecks test scope and expiry in the effective POMs just before
   publishing.
 
+<a id="closed-in-060"></a>
+
+### Closed in 0.6.0
+
+The Boot 2 and Boot 3 starters no longer declare `spring-webmvc` in any scope. Their tests of
+`RateLimitExceededExceptionHandler` call the handler directly inside a mock servlet request and
+select the advice with the Spring Web types that Spring MVC uses for that choice. The Boot 3
+filter sample and the Boot 2 Java 11 sample, which ship Spring MVC themselves, run the same
+mapping through a real `DispatcherServlet`. This closes the seven test records before their
+2027-02-01 00:00 UTC expiry.
+
+| Target | Records | Status | How the build proves it |
+| --- | --- | --- | --- |
+| Boot 2 test dependency `spring-webmvc:5.3.39` | 5 | Closed | The starter POM has no `spring-webmvc`. A starter test fails if `DispatcherServlet` is on its test classpath |
+| Boot 3 test dependency `spring-webmvc:6.2.19` | 2 | Closed | Same as Boot 2 |
+| Boot 2 optional `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | Kept, no expiry in code | Removed with the Boot 2 starter. Reviewed again by 2027-02-01 or at the 0.6.0 release, whichever comes first |
+
+The checks now hold this state:
+
+- `Enforce scoped advisory policy` accepts no test-scope exception. Only the Boot 2 HTTP Invoker
+  record, matched by its exact runtime identity, is accepted. Adding `spring-webmvc` 5.3.39 or
+  6.2.19 to any manifest fails the PR. The policy tests also fail if any published module
+  declares `spring-webmvc`.
+- Java 21 CI still fails if `spring-webmvc` reaches either starter's runtime dependency tree.
+- Before signing and uploading, the release workflow reads both starters' effective POMs and
+  fails if either declares `spring-webmvc` in any scope or version.
+
 ### Check your application runtime
 
 Run the command for your build from the application module, with the profiles and
@@ -121,8 +152,8 @@ the fixed version and applicability of each advisory.
 
 The main branch requires Java 11 / Boot 2, Java 17 / Boot 3, Java 21 / all modules,
 and Dependency Review. Check these results and the CodeQL findings on the release
-candidate commit. The release workflow also checks the starter exception deadline
-before publication.
+candidate commit. The release workflow also checks that neither starter declares
+`spring-webmvc` before publication.
 
 The intended Maven artifact set is the parent, core, Redis, Mongo, both starters,
 control-support, and Envoy (eight artifacts). Samples, testkit, and benchmarks are excluded
