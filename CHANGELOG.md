@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The MongoDB and Redis end-to-end tests moved from `fluxgate-testkit` to the new, unpublished `fluxgate-integration-tests` module, without the duplicate copy that was kept there. New tests check that three limiter instances share one Redis bucket. `-Dfluxgate.it.require=true`, which CI and the release workflow set, makes these tests fail instead of skip when Redis or MongoDB is missing.
 - CI runs the testkit on Java 11 and on JUnit 6.0.3, and a snapshot test fails the build when a public testkit signature changes.
 
+### Deprecated
+
+- `fluxgate-spring-boot2-starter` is deprecated and will be removed in 0.7.0. Spring Boot 2.7 no longer receives open source fixes. Its `@RateLimit`, `@EnableFluxgateFilter` and `@EnableFluxgateAspect` are marked `@Deprecated(since = "0.6.0", forRemoval = true)`, and applications log one warning at startup on the `org.fluxgate.spring.deprecation` logger. Fixes for the starter continue on 0.6.x for at least 90 days after this release. Move to `fluxgate-spring-boot4-starter`. [Migration](fluxgate-spring-boot2-starter/README.md#deprecated-in-060)
+- Java 11 support is deprecated. From 0.7.0 every FluxGate module, including the core, MongoDB and Redis SDKs, Control Support and the testkit, requires Java 17. [Java 17 baseline](GOVERNANCE.md#java-17-baseline-from-070)
+
 ### Fixed
 
 - `fluxgate.redis.mode=cluster` now opens a cluster connection when `fluxgate.redis.uri` names a single seed node. The starters passed only the URI to the Redis module, which recognises a cluster only from a list of nodes, so a single seed URI opened a standalone connection and every key outside that node's slots failed with `MOVED`. Applies to the Boot 2 and Boot 3 starters and to the new Boot 4 starter.

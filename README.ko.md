@@ -112,7 +112,7 @@ FluxGate가 MongoDB에서 정책을 읽고 Redis에서 사용량을 계산합니
 | **fluxgate-mongo-adapter** | 동적 규칙 관리를 위한 MongoDB 어댑터 |
 | **fluxgate-spring-boot4-starter** | Boot 4.0.10·4.1.3·4.2.0, Java 17, Servlet 6.1. [설치](fluxgate-spring-boot4-starter/README.ko.md) |
 | **fluxgate-spring-boot3-starter** | Spring Boot 3.x 자동 설정 (Java 17+, jakarta.servlet) |
-| **fluxgate-spring-boot2-starter** | Spring Boot 2.7.x 자동 설정 (Java 11+, `javax.servlet`). 기능은 동일하며 **Spring Boot 2.7.x가 필요합니다** ([README](fluxgate-spring-boot2-starter/README.md)) |
+| **fluxgate-spring-boot2-starter** | **0.6.0에서 deprecated, 0.7.0에서 제거.** Spring Boot 2.7.x 자동 설정 (Java 11+, `javax.servlet`). 기능은 동일하며 **Spring Boot 2.7.x가 필요합니다** ([이전 안내](fluxgate-spring-boot2-starter/README.md#deprecated-in-060)) |
 | **fluxgate-control-support** | 컨트롤 플레인 보조: `@NotifyRuleChange` / `@NotifyFullReload` 와 Redis 규칙 변경 통지기 |
 | **fluxgate-testkit** | 애플리케이션 시험용 라이브러리: 인메모리 핸들러, 규칙 빌더, JUnit 5 확장, HTTP 헤더 어서션, 장애 주입. 0.6.0부터 Maven Central에 게시하며 `fluxgate-core`에만 의존 ([README](fluxgate-testkit/README.md)) |
 | **fluxgate-integration-tests** | SDK의 MongoDB·Redis 종단 간 시험 (배포되지 않음) |
@@ -135,7 +135,7 @@ Limiter로, 첫 데모나 단일 인스턴스 서비스에 적합합니다. **�
 
 - Java 17+ 및 Maven 3.8+ (경로 A)
 - 기존 Spring Boot 웹 애플리케이션; 아래 예제에 `/api/hello` 컨트롤러를 포함합니다.
-- Java 11과 Spring Boot 2.7에서는 [Boot 2 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.0)를 사용합니다.
+- Java 11과 Spring Boot 2.7에서는 [Boot 2 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.0)를 사용합니다. 이 스타터는 0.6.0에서 deprecated되고 0.7.0에서 제거되며, 0.7.0부터 모든 FluxGate 모듈은 Java 17 이상이 필요합니다. [Boot 2 deprecation 안내](fluxgate-spring-boot2-starter/README.md#deprecated-in-060)를 참고하세요.
 - Spring Boot 4.0, 4.1, 4.2에서는 0.6.0부터 제공하는 Boot 4 스타터를 사용합니다. [Spring Boot 4](#spring-boot-4)를 참고하세요.
 - Docker (경로 B, Redis/MongoDB 시작용)
 
@@ -497,7 +497,7 @@ fluxgate:
 | 샘플 | 포트 | 설명 |
 |------|------|------|
 | **fluxgate-sample-standalone-java21** | 8085 | MongoDB + Redis 직접 통합 풀스택. `@RateLimit` 애스펙트 포함 |
-| **fluxgate-sample-standalone-java11** | 8085 | 동일한 스택의 Java 11 / Spring Boot 2.7 버전 |
+| **fluxgate-sample-standalone-java11** | 8085 | 동일한 스택의 Java 11 / Spring Boot 2.7 버전. 0.7.0에서 Boot 2 스타터와 함께 제거 |
 | **fluxgate-sample-redis** | 8082 | Redis 백엔드 Rate Limit 서비스 |
 | **fluxgate-sample-mongo** | 8081 | MongoDB 규칙 관리 |
 | **fluxgate-sample-filter** | 8083 | HTTP로 Rate Limit을 조회하는 자동 필터 클라이언트 앱 |

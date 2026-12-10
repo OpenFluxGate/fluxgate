@@ -16,7 +16,7 @@
     <packaging>jar</packaging>
 
     <name>FluxGate Spring Boot 2.x Starter</name>
-    <description>Spring Boot 2.x auto-configuration for FluxGate distributed rate limiting (Java 11+)</description>
+    <description>Deprecated since 0.6.0 and removed in 0.7.0: Spring Boot 2.7 auto-configuration for FluxGate distributed rate limiting. Move to fluxgate-spring-boot4-starter or fluxgate-spring-boot3-starter.</description>
 
     <properties>
         <java.version>11</java.version>
@@ -227,6 +227,11 @@
                     <release>11</release>
                     <!-- Keep parameter names, as the Boot 3 starter does -->
                     <parameters>true</parameters>
+                    <!-- The public annotations are deprecated for removal in 0.7.0. Applications see
+                         that warning, the starter does not need to report its own uses. -->
+                    <compilerArgs>
+                        <arg>-Xlint:-removal</arg>
+                    </compilerArgs>
                 </configuration>
             </plugin>
 
