@@ -1,6 +1,6 @@
 # FluxGate
 
-> [FluxGate 0.5.0](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.0)은 Spring Boot 2.7과 3용 스타터를 제공합니다. [릴리스 노트](docs/release-0.5.0.ko.md)와 [애플리케이션의 Spring 의존성 확인 방법](docs/release-0.5.0-readiness.ko.md#spring-의존성-안내)을 참고하세요.
+> [FluxGate 0.5.0](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.0)은 Spring Boot 2.7과 3용 스타터를 제공합니다. [릴리스 노트](docs/release-0.5.0.ko.md)와 [애플리케이션의 Spring 의존성 확인 방법](docs/release-0.5.0-readiness.ko.md#spring-의존성-안내)을 참고하세요. 다음 릴리스인 0.6.0은 Spring Boot 4 스타터를 추가하고 Boot 2 스타터를 deprecated로 표시합니다([로드맵](ROADMAP.md)).
 
 
 [![Java](https://img.shields.io/badge/Java-11%2B-blue.svg)](https://openjdk.org/)
@@ -12,12 +12,13 @@
 
 [English](README.md) | 한국어
 
+<!-- The Studio demo link moves to HTTPS in a separate change. -->
 > **🚀 라이브 데모** - 설치 없이 바로 체험:
 >
 > | 데모 | 설명 | 링크 |
 > |------|------|------|
 > | **FluxGate Studio** | Rate Limit 규칙 관리를 위한 어드민 UI | [데모 열기](http://13.124.192.116:3000/) |
-> | **FluxGate API** | Swagger UI가 포함된 Rate Limiting API | [Swagger 열기](http://13.124.192.116:8080/swagger-ui/index.html) |
+> | **FluxGate API** | Swagger UI가 포함된 Rate Limiting API | [Swagger 열기](https://demo.openfluxgate.org/swagger-ui/index.html) |
 
 **FluxGate**는 Java 애플리케이션을 위한 분산 Rate Limiting 프레임워크입니다. [Bucket4j](https://github.com/bucket4j/bucket4j)를 기반으로
 구축되었으며, Redis 기반 분산 Rate Limiting, MongoDB 규칙 관리, Spring Boot 통합을 제공합니다.
@@ -1107,22 +1108,9 @@ FluxGate가 아직 하지 못하는 것을 솔직히 적습니다:
 
 ## 로드맵
 
-- [x] Prometheus 메트릭 통합
-- [x] Redis Cluster 지원
-- [x] 상관관계 ID가 포함된 구조화된 JSON 로깅
-- [x] Rate Limit 쿼터 관리 UI ([FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio))
-- [x] 서킷 브레이커 / 재시도 통합 (`ResilientRateLimiter`로 배선 완료)
-- [x] 인메모리 Limiter와 Redis 장애 시 인메모리 폴백
-- [x] IETF 표준 `RateLimit-*` 응답 헤더와 RFC 9457 problem 응답
-- [x] 모듈화
-- [x] Sliding window와 fixed window 알고리즘
-- [x] 달력 기준 쿼터 (일 / 주 / 월)
-- [x] 경로 / 메서드 / 헤더 기반 규칙 매칭
-- [x] 스코프 키 접두사, `missing-key-behavior: REJECT`, 신뢰 프록시, `RateLimit-Policy`와 응답 본문 템플릿
-- [x] 가중치 `tryConsume(permits)`와 규칙 간 소비 (Lua 단일 호출, Redis Cluster에서는 보상 처리)
-- [ ] WebFlux / 리액티브 지원과 Spring Cloud Gateway 필터
-- [ ] gRPC API 지원
-- [ ] 버킷 조회 및 수동 초기화 API
+[ROADMAP.md](ROADMAP.md)에 0.4와 0.5.0에서 나온 기능, 0.6.0에 들어가는 일(Spring Boot 4 스타터, Boot 2
+스타터 deprecated, testkit 게시), 그 뒤의 계획(0.7.0의 Java 17 기준선과 Boot 2 제거, 이어서 WebFlux
+필터와 Spring Cloud Gateway 필터)을 정리했습니다.
 
 ## 라이선스
 
