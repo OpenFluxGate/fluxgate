@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796911322537,
+  "lastUpdate": 1796911896967,
   "repoUrl": "https://github.com/OpenFluxGate/fluxgate",
   "entries": {
     "FluxGate Standalone Benchmark": [
@@ -3866,6 +3866,102 @@ window.BENCHMARK_DATA = {
           {
             "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordRejectedEventSingleThread",
             "value": 0.0007384088365156855,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "41769568+rojae@users.noreply.github.com",
+            "name": "JaeSeong Oh",
+            "username": "rojae"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7c406719a56810aaae9326aebe0ea96150a9ba31",
+          "message": "build(deps): bump assertj-core from 3.26.3 to 3.27.7 (#135)\n\nFixes GHSA-rqfh-9r24-8c9r (Dependabot alert 7, test scope). Replaces Dependabot PR 72, which can no longer be recreated because the dependabot.yml entry that opened it was removed.",
+          "timestamp": "2026-12-10T22:52:50+09:00",
+          "tree_id": "1e5a951aad3aaa53783e7898d9296cf07be7be14",
+          "url": "https://github.com/OpenFluxGate/fluxgate/commit/7c406719a56810aaae9326aebe0ea96150a9ba31"
+        },
+        "date": 1796911896476,
+        "tool": "jmh",
+        "benches": [
+          {
+            "name": "org.fluxgate.benchmark.MongoRuleLoadingBenchmark.findAllRules",
+            "value": 3.3341613681584414,
+            "unit": "ops/ms",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoRuleLoadingBenchmark.loadRuleSetMultiThread",
+            "value": 3.3176937562844158,
+            "unit": "ops/ms",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoRuleLoadingBenchmark.loadRuleSetSingleThread",
+            "value": 1.4891493491851617,
+            "unit": "ops/ms",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoRuleLoadingBenchmark.findAllRules",
+            "value": 0.29722060085609325,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoRuleLoadingBenchmark.loadRuleSetMultiThread",
+            "value": 1.309150337303685,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoRuleLoadingBenchmark.loadRuleSetSingleThread",
+            "value": 0.674907217456534,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordAllowedEventSingleThread",
+            "value": 878.5449690364372,
+            "unit": "ops/ms",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordEventMultiThread",
+            "value": 1265.9657961178084,
+            "unit": "ops/ms",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordRejectedEventSingleThread",
+            "value": 932.3159460461923,
+            "unit": "ops/ms",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordAllowedEventSingleThread",
+            "value": 0.001131469215353872,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordEventMultiThread",
+            "value": 0.0028827281843690484,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordRejectedEventSingleThread",
+            "value": 0.0010595453075846512,
             "unit": "ms/op",
             "extra": "iterations: 5\nforks: 1\nthreads: 1"
           }
