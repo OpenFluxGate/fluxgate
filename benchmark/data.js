@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795135836567,
+  "lastUpdate": 1796911062299,
   "repoUrl": "https://github.com/OpenFluxGate/fluxgate",
   "entries": {
     "FluxGate Standalone Benchmark": [
@@ -1006,6 +1006,78 @@ window.BENCHMARK_DATA = {
           {
             "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeSingleThread",
             "value": 0.7934612032345031,
+            "unit": "us/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "41769568+rojae@users.noreply.github.com",
+            "name": "JaeSeong Oh",
+            "username": "rojae"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7c406719a56810aaae9326aebe0ea96150a9ba31",
+          "message": "build(deps): bump assertj-core from 3.26.3 to 3.27.7 (#135)\n\nFixes GHSA-rqfh-9r24-8c9r (Dependabot alert 7, test scope). Replaces Dependabot PR 72, which can no longer be recreated because the dependabot.yml entry that opened it was removed.",
+          "timestamp": "2026-12-10T22:52:50+09:00",
+          "tree_id": "1e5a951aad3aaa53783e7898d9296cf07be7be14",
+          "url": "https://github.com/OpenFluxGate/fluxgate/commit/7c406719a56810aaae9326aebe0ea96150a9ba31"
+        },
+        "date": 1796911061621,
+        "tool": "jmh",
+        "benches": [
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeBurst",
+            "value": 1.77369012935295,
+            "unit": "ops/us",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeMultiThread",
+            "value": 1.0101891323149386,
+            "unit": "ops/us",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeMultipleClients",
+            "value": 4.1517037716493785,
+            "unit": "ops/us",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeSingleThread",
+            "value": 1.5470570928887795,
+            "unit": "ops/us",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeBurst",
+            "value": 0.5813905791450362,
+            "unit": "us/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeMultiThread",
+            "value": 4.021376527885841,
+            "unit": "us/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeMultipleClients",
+            "value": 0.9602452321087387,
+            "unit": "us/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeSingleThread",
+            "value": 0.689894193867534,
             "unit": "us/op",
             "extra": "iterations: 5\nforks: 1\nthreads: 1"
           }
