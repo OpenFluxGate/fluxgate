@@ -12,13 +12,13 @@
 
 [English](README.md) | 한국어
 
-<!-- Replace these links with the HTTPS demo addresses before the 0.6.0 release. -->
+<!-- The Studio demo link moves to HTTPS in a separate change. -->
 > **🚀 라이브 데모** - 설치 없이 바로 체험:
 >
 > | 데모 | 설명 | 링크 |
 > |------|------|------|
 > | **FluxGate Studio** | Rate Limit 규칙 관리를 위한 어드민 UI | [데모 열기](http://13.124.192.116:3000/) |
-> | **FluxGate API** | Swagger UI가 포함된 Rate Limiting API | [Swagger 열기](http://13.124.192.116:8080/swagger-ui/index.html) |
+> | **FluxGate API** | Swagger UI가 포함된 Rate Limiting API | [Swagger 열기](https://demo.openfluxgate.org/swagger-ui/index.html) |
 
 **FluxGate**는 Java 애플리케이션을 위한 분산 Rate Limiting 프레임워크입니다. [Bucket4j](https://github.com/bucket4j/bucket4j)를 기반으로
 구축되었으며, Redis 기반 분산 Rate Limiting, MongoDB 규칙 관리, Spring Boot 통합을 제공합니다.
