@@ -63,7 +63,7 @@
         <!-- Public CVE-2026-40984 and CVE-2026-59296 fixes shared with Envoy. -->
         <micrometer.version>1.16.7</micrometer.version>
         <junit.jupiter.version>5.11.3</junit.jupiter.version>
-        <assertj.version>3.26.3</assertj.version>
+        <assertj.version>3.27.7</assertj.version>
         <mockito.version>5.14.2</mockito.version>
         <!-- Update together with Mockito: the Byte Buddy line Mockito ${mockito.version} requires.
              Pinned where a Spring Boot BOM would otherwise downgrade it. -->
