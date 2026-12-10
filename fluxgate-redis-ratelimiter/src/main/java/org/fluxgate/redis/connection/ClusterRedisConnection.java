@@ -42,9 +42,9 @@ import org.slf4j.LoggerFactory;
  * </ul>
  *
  * <p>The configured timeout is the command timeout as well as the connect timeout. Lettuce's
- * cluster client takes its command timeout from the node URIs and ignores {@code
- * setDefaultTimeout}, so the timeout is set on every node URI and enforced through {@link
- * TimeoutOptions}; without that, a stalled node blocks a caller for Lettuce's 60 second default.
+ * cluster client takes its command timeout from the node URIs. The timeout is set on every node URI
+ * and enforced through the client timeout options, because without them a stalled node blocks a
+ * caller for the 60 second default of Lettuce.
  */
 public class ClusterRedisConnection implements RedisConnectionProvider {
 
@@ -99,7 +99,6 @@ public class ClusterRedisConnection implements RedisConnectionProvider {
 
     this.clusterClient = RedisClusterClient.create(redisUris);
     this.clusterClient.setOptions(clientOptions(timeout, topologyRefreshPeriod));
-    this.clusterClient.setDefaultTimeout(timeout);
 
     try {
       this.connection = clusterClient.connect();

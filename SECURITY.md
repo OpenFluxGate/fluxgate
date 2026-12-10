@@ -7,6 +7,16 @@
 
 Security fixes are applied to the latest released FluxGate line. Projects should upgrade to the newest published version before reporting an issue against an older release.
 
+| Version | Supported | Spring Boot starters |
+|---|---|---|
+| 0.6.x | Yes, once published | Boot 2.7, Boot 3.5 and Boot 4.0 to 4.2 |
+| 0.5.x | Until 0.6.0 is published | Boot 2.7 and Boot 3.5 |
+| Older than 0.5.0 | No | |
+
+Upstream Spring maintenance differs by starter. Spring still maintains Boot 4 as open source;
+Boot 2.7 and 3.5 receive no further public Spring fixes. See the
+[support matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix).
+
 ### 0.5.0 source preparation
 
 `feature/lts-0.5.0` prepares the complete integrated release; it is not a published release or

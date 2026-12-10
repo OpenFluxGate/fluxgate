@@ -1,5 +1,7 @@
 # FluxGate Release Checklist
 
+For the 0.6.0 line the JDK 21 publishing build covers nine Maven POMs and eight binary JARs, together with sources, Javadoc and the aggregate SBOM. Run the independent applications from a clean local Maven installation before promotion. The Boot 4 advisory check resolves its own runtime tree and queries reviewed high/critical advisories. The existing scoped exceptions apply to the legacy starters. [Boot 4 consumer contract](fluxgate-spring-boot4-starter/README.md)
+
 > Verify both Boot 2 and Boot 3 on the release candidate. Dependency Review blocks every high or critical advisory except the Boot 2 HTTP Invoker record, and the release workflow checks that neither legacy starter declares Spring MVC before signing and uploading. The seven MVC test records accepted for 0.5.0 are closed. [Spring dependency notice](docs/release-0.5.0-readiness.md#closed-in-060)
 
 
@@ -32,10 +34,10 @@ Follow [Semantic Versioning 2.0.0](https://semver.org/).
 
 ### 2. Update CHANGELOG.md
 
-Move all items under `## [Unreleased]` to a new section:
+Move the changes belonging to the release into its dated CHANGELOG section. Preserve earlier version records.
 
 ```markdown
-## [0.5.0] – YYYY-MM-DD
+## [0.6.0] – YYYY-MM-DD
 ### Added
 ...
 ### Changed
@@ -50,12 +52,12 @@ Move all items under `## [Unreleased]` to a new section:
 ...
 ```
 
-Remove empty sections. At the bottom, point the `[Unreleased]` link at `v0.5.0...HEAD` and add
-`[0.5.0]: https://github.com/OpenFluxGate/fluxgate/compare/v0.3.7...v0.5.0`.
+Remove empty sections. At the bottom, point the `[Unreleased]` link at `v0.6.0...HEAD` and add
+`[0.6.0]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.0...v0.6.0`.
 Commit the CHANGELOG update to the release branch:
 
 ```bash
-git commit -am "chore: release 0.5.0 – update CHANGELOG"
+git commit -am "chore: release 0.6.0 – update CHANGELOG"
 ```
 
 ### 3. Bump the Version
@@ -63,8 +65,8 @@ git commit -am "chore: release 0.5.0 – update CHANGELOG"
 Use Maven Versions plugin — do **not** edit pom files manually:
 
 ```bash
-./mvnw versions:set -DnewVersion=0.5.0 -DgenerateBackupPoms=false
-git commit -am "chore(release): bump version to 0.5.0"
+./mvnw versions:set -DnewVersion=0.6.0 -DgenerateBackupPoms=false
+git commit -am "chore(release): bump version to 0.6.0"
 ```
 
 Verify the parent and all child modules show the new version:
@@ -88,6 +90,18 @@ All tests must pass. Resolve any failures before tagging. The Redis Cluster test
 `localhost:7100-7105` (`docker compose -f docker/infra/redis-cluster.yml up -d`); the release workflow
 starts one itself.
 
+For the packaged-consumer check, point `JAVA11_HOME`, `JAVA17_HOME`, `JAVA21_HOME` and `JAVA25_HOME` at the four test JVMs. Set `FLUXGATE_REDIS_URI`, `FLUXGATE_REDIS_CLUSTER_URI` and `FLUXGATE_MONGO_URI` to disposable services. Run from the Core checkout.
+
+```bash
+export JAVA_HOME="$JAVA21_HOME"
+CANDIDATE_M2=$(mktemp -d)
+CONSUMER_OUTPUT=$(mktemp -d)
+./mvnw -B -Dmaven.repo.local="$CANDIDATE_M2" clean install -DskipTests
+python3 .github/scripts/check-starter-packages.py
+bash .github/scripts/check-consumer-matrix.sh "$CANDIDATE_M2" "$CONSUMER_OUTPUT"
+python3 .github/scripts/check-packaged-apps.py "$CONSUMER_OUTPUT/samples-envoy" "$CANDIDATE_M2"
+```
+
 ### 5. Tag and Push the Release Branch
 
 Create a signed tag on the release branch, then push **both the branch and
@@ -97,13 +111,13 @@ triggers on pushes to branches matching `release/[0-9]+.[0-9]+.[0-9]+` or
 it.
 
 ```bash
-git tag -s v0.5.0 -m "Release 0.5.0"
-git push origin release/0.5.0 v0.5.0
+git tag -s v0.6.0 -m "Release 0.6.0"
+git push origin release/0.6.0 v0.6.0
 ```
 
 Pushing the branch triggers `.github/workflows/release.yml`, which:
 
-1. Derives the version from the branch name (`release/0.5.0` → `0.5.0`) and refuses anything
+1. Derives the version from the branch name (`release/0.6.0` → `0.6.0`) and refuses anything
    that is not `release/X.Y.Z[-qualifier]` (no `SNAPSHOT`).
 2. Verifies that the tag `v<version>` exists and points at the branch HEAD. If the tag is missing
    or points elsewhere, the job fails before anything is built or deployed. This is why the branch
@@ -115,20 +129,20 @@ Pushing the branch triggers `.github/workflows/release.yml`, which:
    fail rather than skip when the cluster is unreachable), and the coverage gates.
 4. Signs and deploys (`-Prelease`) to Maven Central via the Sonatype Central Publishing Plugin
    exactly these artifacts: the parent POM `fluxgate`, `fluxgate-core`, `fluxgate-redis-ratelimiter`,
-   `fluxgate-mongo-adapter`, `fluxgate-spring-boot2-starter`, `fluxgate-spring-boot3-starter` and
+   `fluxgate-mongo-adapter`, `fluxgate-spring-boot2-starter`, `fluxgate-spring-boot3-starter`, `fluxgate-spring-boot4-starter` and
    `fluxgate-control-support`, plus `fluxgate-envoy-extauth`. `fluxgate-testkit`, `fluxgate-benchmarks`, `fluxgate-samples` and
    every sample module set `maven.deploy.skip` (directly or through `fluxgate-samples`) and are
    listed in the plugin's `excludeArtifacts` in the root `pom.xml`.
 5. Creates a GitHub Release with auto-generated release notes and attaches the module jars
-   (core, redis-ratelimiter, mongo-adapter, boot2-starter, boot3-starter, control-support).
+   (core, redis-ratelimiter, mongo-adapter, boot2-starter, boot3-starter, boot4-starter, control-support, envoy-extauth).
 6. Generates the CycloneDX SBOM (`target/bom.json`) and attaches it to the GitHub Release.
 
 ### 6. Verify the GitHub Release
 
 After the workflow succeeds:
 
-* Open the GitHub Release page for `v0.5.0`.
-* Confirm all JARs (core, redis, mongo, boot2-starter, boot3-starter, control-support) are listed.
+* Open the GitHub Release page for `v0.6.0`.
+* Confirm all JARs (core, redis, mongo, boot2-starter, boot3-starter, boot4-starter, control-support, envoy-extauth) are listed.
 * Confirm `bom.json` is attached as a release asset.
 * Confirm the Maven Central listing shows the new version (allow up to 30 minutes
   for propagation).
@@ -143,7 +157,7 @@ python3 -c "import json; d=json.load(open('bom.json')); print(d['bomFormat'], d[
 
 ### 8. Post-Release
 
-* Merge the release branch back into `main` through a PR (`release/0.5.0` → `main`). Do not
+* Merge the release branch back into `main` through a PR (`release/0.6.0` → `main`). Do not
   push to `main` directly.
 * Reset the version to the next SNAPSHOT on a branch from the updated `main`, and merge it through
   a PR as well. In the same commit, re-add an empty `## [Unreleased]` heading at the top of
@@ -151,12 +165,12 @@ python3 -c "import json; d=json.load(open('bom.json')); print(d['bomFormat'], d[
 
 ```bash
 git checkout main && git pull
-git checkout -b chore/0.6.0-snapshot
-./mvnw versions:set -DnewVersion=0.6.0-SNAPSHOT -DgenerateBackupPoms=false
+git checkout -b chore/0.7.0-snapshot
+./mvnw versions:set -DnewVersion=0.7.0-SNAPSHOT -DgenerateBackupPoms=false
 # edit CHANGELOG.md: add an empty "## [Unreleased]" heading at the top
-git commit -am "chore: prepare for next development iteration 0.6.0-SNAPSHOT"
-git push origin chore/0.6.0-snapshot
-# open a PR from chore/0.6.0-snapshot into main and merge it
+git commit -am "chore: prepare for next development iteration 0.7.0-SNAPSHOT"
+git push origin chore/0.7.0-snapshot
+# open a PR from chore/0.7.0-snapshot into main and merge it
 ```
 
 * Merge the two PRs back-to-back: between them `main` is at the release version, so nothing else
@@ -171,7 +185,7 @@ git push origin chore/0.6.0-snapshot
 
 If you need to patch a released version while `main` already has unrelated in-progress work:
 
-1. Create a branch from the release tag: `git checkout -b release/0.5.1 v0.5.0`
+1. Create a branch from the release tag: `git checkout -b release/0.6.1 v0.6.0`
 2. Cherry-pick the fix(es): `git cherry-pick <sha>`
 3. Follow steps 2–7 above on that branch. Skip step 8: it resets `main` to the next SNAPSHOT,
    which a patch branch must not do.

@@ -10,7 +10,7 @@
 
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate</artifactId>
-    <version>0.5.0</version>
+    <version>0.6.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>FluxGate</name>
@@ -24,6 +24,7 @@
         <module>fluxgate-redis-ratelimiter</module>
         <module>fluxgate-spring-boot2-starter</module>
         <module>fluxgate-spring-boot3-starter</module>
+        <module>fluxgate-spring-boot4-starter</module>
         <module>fluxgate-control-support</module>
         <module>fluxgate-testkit</module>
         <module>fluxgate-benchmarks</module>
@@ -591,6 +592,20 @@
                     </execution>
                 </executions>
                 <configuration>
+                    <!-- The Central extension skips Maven's default deploy even for published
+                         modules. Select our release modules explicitly for the aggregate SBOM. -->
+                    <skipNotDeployed>false</skipNotDeployed>
+                    <excludeArtifactId>
+                        <artifactId>fluxgate-samples</artifactId>
+                        <artifactId>fluxgate-sample-mongo</artifactId>
+                        <artifactId>fluxgate-sample-redis</artifactId>
+                        <artifactId>fluxgate-sample-api</artifactId>
+                        <artifactId>fluxgate-sample-filter</artifactId>
+                        <artifactId>fluxgate-sample-standalone-java21</artifactId>
+                        <artifactId>fluxgate-sample-standalone-java11</artifactId>
+                        <artifactId>fluxgate-testkit</artifactId>
+                        <artifactId>fluxgate-benchmarks</artifactId>
+                    </excludeArtifactId>
                     <outputFormat>json</outputFormat>
                     <outputName>bom</outputName>
                     <schemaVersion>1.5</schemaVersion>

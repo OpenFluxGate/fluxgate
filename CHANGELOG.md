@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added a separate Java 17 Spring Boot 4 starter with Servlet filtering, MVC/AOP, Micrometer counters, Actuator health and a Jackson 3 signed reload reader. Applications choose the starter for their Boot generation. [Migration and Maven coordinates](fluxgate-spring-boot4-starter/README.md)
+- Added executable consumer checks for Boot 2.7.18, 3.5.16, 4.0.10, 4.1.3 and 4.2.0. Explicit configuration processors preserve the starter and Control Support metadata on newer compilers. Release artifacts are built on JDK 21.
+
+### Fixed
+
+- `fluxgate.redis.mode=cluster` now opens a cluster connection when `fluxgate.redis.uri` names a single seed node. The starters passed only the URI to the Redis module, which recognises a cluster only from a list of nodes, so a single seed URI opened a standalone connection and every key outside that node's slots failed with `MOVED`. Applies to the Boot 2 and Boot 3 starters and to the new Boot 4 starter.
+
 ### Security
 
 - The Boot 2 and Boot 3 starters test their Spring MVC exception mapping without Spring MVC on the test classpath. This closes the seven test-scope `spring-webmvc` advisory records accepted for 0.5.0, and the release workflow now fails if either starter declares `spring-webmvc` again. The sample applications run the same mapping through a real `DispatcherServlet`. [Closure record](docs/release-0.5.0-readiness.md#closed-in-060)

@@ -1,11 +1,18 @@
 package org.fluxgate.spring.autoconfigure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.core.env.StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import org.fluxgate.redis.config.RedisRateLimiterConfig;
+import org.fluxgate.redis.connection.RedisConnectionProvider;
 import org.fluxgate.redis.connection.RedisUriUtils;
 import org.fluxgate.spring.properties.FluxgateProperties;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedConstruction;
+import org.mockito.Mockito;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -123,13 +130,54 @@ class FluxgateRedisAutoConfigurationTest {
 
   @Test
   void shouldHaveCorrectDefaultValues() {
-    contextRunner.run(
-        context -> {
-          FluxgateProperties props = context.getBean(FluxgateProperties.class);
+    contextRunner
+        .withInitializer(
+            context ->
+                context
+                    .getEnvironment()
+                    .getPropertySources()
+                    .remove(SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
+        .run(
+            context -> {
+              FluxgateProperties props = context.getBean(FluxgateProperties.class);
+              assertThat(props.getRedis().isEnabled()).isFalse();
+              assertThat(props.getRedis().getUri()).isEqualTo("redis://localhost:6379");
+            });
+  }
 
-          // Verify defaults
-          assertThat(props.getRedis().isEnabled()).isFalse();
-          assertThat(props.getRedis().getUri()).isEqualTo("redis://localhost:6379");
-        });
+  @Test
+  void explicitClusterModeConnectsToTheClusterThroughASingleSeedUri() {
+    List<List<?>> arguments = constructorArguments("cluster", "redis://127.0.0.1:7100");
+
+    assertThat(arguments).hasSize(1);
+    assertThat(arguments.get(0).get(0)).isEqualTo(RedisConnectionProvider.RedisMode.CLUSTER);
+    assertThat(arguments.get(0).get(1)).isEqualTo(List.of("redis://127.0.0.1:7100"));
+  }
+
+  @Test
+  void autoModeKeepsDetectingTheModeFromTheUri() {
+    List<List<?>> single = constructorArguments("auto", "redis://127.0.0.1:6379");
+    List<List<?>> nodes =
+        constructorArguments("auto", "redis://127.0.0.1:7100,redis://127.0.0.1:7101");
+
+    assertThat(single.get(0).get(0)).isEqualTo("redis://127.0.0.1:6379");
+    assertThat(nodes.get(0).get(0)).isEqualTo(RedisConnectionProvider.RedisMode.CLUSTER);
+    assertThat(nodes.get(0).get(1))
+        .isEqualTo(List.of("redis://127.0.0.1:7100", "redis://127.0.0.1:7101"));
+  }
+
+  /** Builds the limiter configuration bean and returns the arguments of each constructor call. */
+  private static List<List<?>> constructorArguments(String mode, String uri) {
+    FluxgateProperties properties = new FluxgateProperties();
+    properties.getRedis().setMode(mode);
+    properties.getRedis().setUri(uri);
+    List<List<?>> arguments = new ArrayList<>();
+    try (MockedConstruction<RedisRateLimiterConfig> ignored =
+        Mockito.mockConstruction(
+            RedisRateLimiterConfig.class,
+            (config, context) -> arguments.add(context.arguments()))) {
+      new FluxgateRedisAutoConfiguration(properties).fluxgateRedisConfig();
+    }
+    return arguments;
   }
 }

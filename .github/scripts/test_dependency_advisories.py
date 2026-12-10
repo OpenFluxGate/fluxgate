@@ -188,19 +188,28 @@ class RepositoryPolicyTest(unittest.TestCase):
             {BOOT2_MANIFEST, BOOT3_MANIFEST}, {f"{starter}/pom.xml" for starter in LEGACY_STARTERS}
         )
 
-    def test_no_published_module_declares_spring_webmvc(self):
+    def test_only_the_boot4_starter_declares_spring_webmvc_and_only_for_tests(self):
         modules = repository_pom("pom.xml").findall("m:modules/m:module", MAVEN)
         published = ["pom.xml"] + [
             manifest for manifest in (f"{module.text}/pom.xml" for module in modules)
             if repository_pom(manifest).findtext("m:properties/m:maven.deploy.skip", namespaces=MAVEN) != "true"
         ]
-        # Parent, core, Mongo, Redis, both starters, control-support, and Envoy.
-        self.assertEqual(8, len(published))
-        self.assertIn(BOOT2_MANIFEST, published)
-        self.assertIn(BOOT3_MANIFEST, published)
+        boot4 = "fluxgate-spring-boot4-starter/pom.xml"
+        # Parent, core, Mongo, Redis, three starters, control support, and Envoy.
+        self.assertEqual(9, len(published))
+        for manifest in (BOOT2_MANIFEST, BOOT3_MANIFEST, boot4):
+            self.assertIn(manifest, published)
+        # Spring Framework 7 has no advisory on the MVC records that 0.6.0 closed in the legacy
+        # starters. The Boot 4 BOM manages the version, and only the tests see it.
+        declaration, = mvc_declarations(repository_pom(boot4))
+        self.assertEqual("test", declaration.findtext("m:scope", namespaces=MAVEN))
+        self.assertIsNone(declaration.find("m:version", namespaces=MAVEN))
+        with self.assertRaisesRegex(ValueError, "outside"):
+            check([mvc(boot4, "7.0.11", BOOT3_IDS)])
         for manifest in published:
-            with self.subTest(manifest=manifest):
-                self.assertEqual([], mvc_declarations(repository_pom(manifest)))
+            if manifest != boot4:
+                with self.subTest(manifest=manifest):
+                    self.assertEqual([], mvc_declarations(repository_pom(manifest)))
 
 
 CORE_PATH = "+- io.github.openfluxgate:fluxgate-core:jar:0.5.0:compile"
