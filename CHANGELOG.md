@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] – 2026-12-24
+
+A rolling restart is enough to upgrade from 0.5.0: the public API and the configuration properties are unchanged, and both versions can share one Redis. Two notes below need a check first: `DEL` for a Redis user with a list of single commands, and `fluxgate.redis.mode=cluster` for a standalone Redis.
+
 ### Changed
 
 - A rate limit decision issues 8 Redis commands instead of 18 for one token bucket band, and 22 instead of 52 for three. The script reads every key once and writes the policy metadata only when it changes. Keys, arguments and results stay the same.
@@ -23,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A request that crosses the end of a calendar quota (`DAILY`, `WEEKLY`, `MONTHLY`) is charged to the next period. It used to fail with `expired calendar window` when the application clock was slightly behind Redis at midnight.
 - Polling notices edits and deletions made between the first use of a rule set and the first poll, and edits of the allow and deny lists. Without a Pub/Sub secret polling is the default, and such an edit had no effect until the rule cache expired, five minutes by default. An edit of the lists alone does not reset the counters.
 - `Retry-After`, the `WAIT_FOR_REFILL` wait and the reset time of a token bucket count from the last refill. They used to add up to one refill interval: with one request per minute a client was told to wait 60 seconds even when the token was due in 3.
-- `fluxgate.redis.mode=cluster` opens a cluster connection when `fluxgate.redis.uri` names a single node. The starters used to pass only the URI to the Redis module, which recognises a cluster only from a list of nodes, so every key outside that node's slots failed with `MOVED`. An application that sets `cluster` for a standalone Redis, which 0.5.0 ignored, no longer connects and needs `auto` or `standalone`.
+- `fluxgate.redis.mode=cluster` opens a cluster connection when `fluxgate.redis.uri` names a single node. The starters used to pass only the URI to the Redis module, which recognises a cluster only from a list of nodes, so every key outside that node's slots failed with `MOVED`. An application that sets `cluster` although its Redis is standalone worked with 0.5.0. It no longer connects and needs `auto` or `standalone`.
 
 ### Security
 
@@ -1408,5 +1412,6 @@ See [docs/en/operations/migration-0.4.md](docs/en/operations/migration-0.4.md)
 for the full upgrade walkthrough
 ([한국어](docs/ko/operations/migration-0.4.ko.md)).
 
-[Unreleased]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/OpenFluxGate/fluxgate/compare/v0.3.7...v0.5.0
