@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A request that crosses the end of a calendar quota (`DAILY`, `WEEKLY`, `MONTHLY`) is charged to the next period. It used to fail with `expired calendar window` when the application clock was slightly behind Redis at midnight.
 - Polling notices edits and deletions made between the first use of a rule set and the first poll, and edits of the allow and deny lists. Without a Pub/Sub secret polling is the default, and such an edit had no effect until the rule cache expired, five minutes by default. An edit of the lists alone does not reset the counters.
 - `Retry-After`, the `WAIT_FOR_REFILL` wait and the reset time of a token bucket count from the last refill. They used to add up to one refill interval: with one request per minute a client was told to wait 60 seconds even when the token was due in 3.
+- `fluxgate.redis.mode=cluster` opens a cluster connection when `fluxgate.redis.uri` names a single node. The starters used to pass only the URI to the Redis module, which recognises a cluster only from a list of nodes, so every key outside that node's slots failed with `MOVED`. An application that sets `cluster` for a standalone Redis, which 0.5.0 ignored, no longer connects and needs `auto` or `standalone`.
 
 ### Security
 
