@@ -337,23 +337,14 @@ class MongoRedisRateLimitIntegrationTest {
       assertTrue(
           metadataKey.startsWith("fluxgate:policy:"), "Policy metadata has its own namespace");
       Map<String, String> metadata = connectionProvider.hgetall(metadataKey);
-      assertEquals(
-          "0", metadata.get("revision"), "Versionless Java calls are fenced at revision zero");
+      assertEquals("0", metadata.get("revision"), "Versionless Java calls use revision zero");
       assertEquals("10", metadata.get("capacity"));
       assertEquals("30000000", metadata.get("window_micros"));
       assertEquals("1", metadata.get("algorithm"));
       assertTrue(connectionProvider.ttl(metadataKey) >= ttl, "Metadata must outlive its bucket");
-      String fenceKey = RedisTokenBucketStore.revisionKey(key);
-      assertTrue(connectionProvider.exists(fenceKey), "Rule revision fence must exist");
-      List<Long> fence =
-          connectionProvider.eval(
-              "return {tonumber(redis.call('GET', KEYS[1]))}",
-              new String[] {fenceKey},
-              new String[0]);
-      assertEquals(List.of(0L), fence);
-      assertTrue(
-          connectionProvider.ttl(fenceKey) >= connectionProvider.ttl(metadataKey),
-          "Fence must outlive metadata");
+      assertFalse(
+          connectionProvider.exists(RedisTokenBucketStore.revisionKey(key)),
+          "Only published rules need a revision fence");
     }
 
     System.out.println("\n=== Redis Key Structure Test PASSED ===");

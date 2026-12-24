@@ -338,7 +338,11 @@ Three things to note:
 - **The band segment is `RateLimitBand.getKeyLabel()`**: the explicit label if the band has one,
   otherwise `<capacity>-per-<windowSeconds>s` (for example `100-per-60s`). Two unlabelled bands of one
   rule therefore no longer collide on a single key — they used to, which meant the second band was
-  never enforced. Renaming a label moves that band's bucket, resetting it once.
+  never enforced. Renaming a label moves that band's bucket, resetting it once. A band that keeps
+  its label but changes keeps its bucket: a new capacity, or a new window of a token bucket, applies
+  to the usage so far. Any other change of window, sub-bucket count or algorithm starts a counter of
+  its own, and nodes that do not know the change yet go on with the old one. A published rule needs a
+  new counter epoch for anything but a new capacity.
 
 A TOKEN_BUCKET key is a Redis hash with the fields below (SLIDING_WINDOW and FIXED_WINDOW keys are
 listed under [Hash fields](#hash-fields)):
@@ -492,6 +496,7 @@ window end instead and is not capped.
 | TOKEN_BUCKET | `tokens`, `last_refill_micros` | `string.format('%.0f', v)` |
 | SLIDING_WINDOW | `"<sub-bucket index>@<sub-bucket duration micros>"` → count | `HINCRBY`, index via `string.format('%.0f', v)` |
 | FIXED_WINDOW | `count`, `window_end_micros` | `string.format('%.0f', v)` |
+| any | `aside` → counters of the band's other configurations | present only after a change, until those counters have no effect any more |
 
 A 0.3.x bucket carries `last_refill_nanos`; that field is ignored, so the bucket is re-initialised
 full once on upgrade.

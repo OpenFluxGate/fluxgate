@@ -230,16 +230,28 @@ public class PollingReloadStrategy extends AbstractReloadStrategy {
     }
   }
 
-  /** 특정 규칙 세트 변경 확인 */
+  /**
+   * 특정 규칙 세트 변경 확인
+   *
+   * <p>처음 확인할 때는 이전 버전이 없으므로 이 노드가 쓰고 있는 캐시의 규칙 세트와 비교합니다.
+   * 저장소의 값을 기준으로 삼으면 캐시에 올린 뒤 첫 폴링 전에 생긴 수정을 놓칩니다.
+   */
   private void checkForChange(String ruleSetId) {
     try {
+      // Read before the store: an edit between the two reads is then seen once, not twice.
+      Optional<RateLimitRuleSet> served = cache.get(ruleSetId);
+      Integer previousVersion = versionMap.get(ruleSetId);
+      if (previousVersion == null) {
+        previousVersion = served.map(this::computeVersion).orElse(null);
+      }
       Optional<RateLimitRuleSet> currentOpt = provider.findById(ruleSetId);
 
       if (currentOpt.isEmpty()) {
         // Rule set was deleted
-        Integer previousVersion = versionMap.remove(ruleSetId);
+        versionMap.remove(ruleSetId);
         if (previousVersion != null) {
           log.info("Rule set deleted: {}", ruleSetId);
+          cache.invalidate(ruleSetId);
           notifyListeners(RuleReloadEvent.forRuleSet(ruleSetId, ReloadSource.POLLING));
         }
         return;
@@ -247,18 +259,21 @@ public class PollingReloadStrategy extends AbstractReloadStrategy {
 
       RateLimitRuleSet current = currentOpt.get();
       int currentVersion = computeVersion(current);
-      Integer previousVersion = versionMap.get(ruleSetId);
+      versionMap.put(ruleSetId, currentVersion);
 
       if (previousVersion == null) {
         // First time seeing this rule set
-        versionMap.put(ruleSetId, currentVersion);
         log.debug("Tracking new rule set: {} (version: {})", ruleSetId, currentVersion);
       } else if (!previousVersion.equals(currentVersion)) {
         // Rule set changed
-        versionMap.put(ruleSetId, currentVersion);
         log.info(
             "Rule set changed: {} (version: {} -> {})", ruleSetId, previousVersion, currentVersion);
         notifyListeners(RuleReloadEvent.forRuleSet(ruleSetId, ReloadSource.POLLING));
+      } else if (served.isPresent()
+          && !served.get().getAccessControl().equals(current.getAccessControl())) {
+        // Counters do not depend on these lists, and an event would reset them.
+        log.info("Access control changed: {}", ruleSetId);
+        cache.invalidate(ruleSetId);
       } else {
         log.trace("Rule set unchanged: {}", ruleSetId);
       }
@@ -298,7 +313,8 @@ public class PollingReloadStrategy extends AbstractReloadStrategy {
    * Clears the version map without firing any reload event.
    *
    * <p>Called by {@link CompositeReloadStrategy} after a full-reload event, so the next poll treats
-   * every rule set as a first observation and does not fire a second reset.
+   * every rule set as a first observation and does not fire a second reset - unless this node still
+   * serves a rule set from before the change.
    */
   public void markAllSeen() {
     versionMap.clear();
@@ -331,6 +347,10 @@ interval: 30s, 값 기반 equals 없음
 `RateLimitRuleSet.equals`를 쓰지 않은 것도 의도입니다. 그 구현은 `keyResolver`와
 `metricsRecorder`까지 비교하는데, 둘은 보통 그때그때 만들어진 람다이므로 **절대 같지 않습니다.**
 그래서 `Objects.hash(id, description, rules)`로 내용만 봅니다.
+
+허용·차단 목록은 해시에 넣지 않고 따로 비교합니다. 카운터와 무관한 값이라 이벤트를 내면 쓰고 있던
+카운터만 초기화됩니다. 목록만 바뀌었으면 캐시에서 그 규칙 세트를 지우고, 다음 요청이 새 목록을
+읽습니다.
 
 `checkForChange` 전체를 `try/catch`로 감싼 것도 0.4의 변경입니다. MongoDB 일시 장애가 폴링
 스레드를 죽이면 이후 변경을 영원히 감지하지 못합니다. 이제 WARN을 남기고 다음 주기에 다시
