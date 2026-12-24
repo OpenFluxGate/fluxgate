@@ -451,7 +451,11 @@ if extended then
                 'capacity', string.format('%.0f', capacities[i]), 'window_micros', string.format('%.0f', windows[i]),
                 'algorithm', algorithms[i], 'buckets', bucket_counts[i])
             redis.call('EXPIRE', KEYS[band_count + i], band_ttl(i))
-            redis.call('SET', KEYS[2 * band_count + i], string.format('%.0f', revisions[i]), 'EX', max_ttl_seconds)
+            -- No fence for an unpublished rule: a missing fence already reads as revision 0, and
+            -- one key per caller that lives for max_ttl_seconds would outlast the bucket by days.
+            if revisions[i] > 0 then
+                redis.call('SET', KEYS[2 * band_count + i], string.format('%.0f', revisions[i]), 'EX', max_ttl_seconds)
+            end
         end
     end
 end
