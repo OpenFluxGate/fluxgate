@@ -1,6 +1,6 @@
 # FluxGate
 
-> [FluxGate 0.5.0](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.0) includes starters for Spring Boot 2.7 and 3. See the [release notes](docs/release-0.5.0.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice).
+> [FluxGate 0.5.1](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.1) includes starters for Spring Boot 2.7 and 3. See the [changelog](CHANGELOG.md), the [0.5.0 release notes](docs/release-0.5.0.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice).
 
 
 [![Java](https://img.shields.io/badge/Java-11%2B-blue.svg)](https://openjdk.org/)
@@ -131,11 +131,11 @@ management without restarts.
 
 - Java 17+ and Maven 3.8+ (Path A)
 - An existing Spring Boot web application; the example below adds its `/api/hello` controller.
-- For Java 11 and Spring Boot 2.7, use the [Boot 2 starter](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.0).
+- For Java 11 and Spring Boot 2.7, use the [Boot 2 starter](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.1).
 - Docker (Path B, to start Redis/MongoDB)
 
-Add the [Boot 3 starter from Maven Central](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.5.0) to your application's `pom.xml` as shown below.
-Use group `io.github.openfluxgate` and version `0.5.0` for the starter and any FluxGate adapters.
+Add the [Boot 3 starter from Maven Central](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.5.1) to your application's `pom.xml` as shown below.
+Use group `io.github.openfluxgate` and version `0.5.1` for the starter and any FluxGate adapters.
 The Spring compatibility and pending LTS security boundary are documented in the
 [support matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix) and
 [security policy](SECURITY.md#050-source-preparation).
@@ -154,7 +154,7 @@ The running app needs no Redis or MongoDB and enforces a 5-requests-per-minute l
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot3-starter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 <dependency>
     <groupId>org.springframework.boot</groupId>
@@ -282,7 +282,7 @@ Content-Type: application/problem+json;charset=UTF-8
 #### B-1. Start Redis
 
 ```bash
-git clone --depth 1 --branch v0.5.0 https://github.com/OpenFluxGate/fluxgate.git
+git clone --depth 1 --branch v0.5.1 https://github.com/OpenFluxGate/fluxgate.git
 cd fluxgate
 # docker/infra/redis-standalone.yml ships with the project (ports bind to 127.0.0.1 only)
 docker compose -f docker/infra/redis-standalone.yml up -d
@@ -295,13 +295,13 @@ docker compose -f docker/infra/redis-standalone.yml up -d
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot3-starter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 <!-- Redis rate limiter (Lua-based, atomic) -->
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-redis-ratelimiter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
 
@@ -341,7 +341,7 @@ Add the MongoDB adapter:
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-mongo-adapter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
 

@@ -47,7 +47,7 @@ WSO2 documents a fork with remoting classes removed for its named products. Hero
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot2-starter</artifactId>
-    <version>0.4.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
 

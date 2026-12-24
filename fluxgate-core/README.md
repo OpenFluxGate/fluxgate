@@ -46,12 +46,9 @@ Any other store (Hazelcast, a database, ...) needs your own `RateLimiter` implem
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-core</artifactId>
-    <version>0.4.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
-
-`0.4.0` is the upcoming release (see `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md)); a build
-from this branch produces `0.5.0`.
 
 ### Basic Usage
 
