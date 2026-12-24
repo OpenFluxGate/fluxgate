@@ -93,12 +93,17 @@ class RuleChangeRolloutIntegrationTest {
     // 1000 requests are the usage of 1000 seconds under the new limit.
     spend("tb-lowered", band(DAY, 1000, TOKEN_BUCKET), 1000);
     RateLimitBand lowered = band(SECOND, 1, TOKEN_BUCKET);
-    assertThat(consume("tb-lowered", lowered).isAllowed()).isFalse();
+    RateLimitResult result = consume("tb-lowered", lowered);
+    assertThat(result.isAllowed()).isFalse();
 
     long start = System.nanoTime();
-    while (!consume("tb-lowered", lowered).isAllowed()) {
+    while (!result.isAllowed()) {
+      assertThat(Duration.ofNanos(result.getNanosToWaitForRefill()))
+          .as("what the caller is told")
+          .isLessThanOrEqualTo(Duration.ofSeconds(2));
       assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(10));
       Thread.sleep(50);
+      result = consume("tb-lowered", lowered);
     }
   }
 

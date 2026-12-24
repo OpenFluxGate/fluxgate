@@ -609,12 +609,24 @@ for i = 1, band_count do
         tb_refills[i] = next_refill
 
         if refilled < permits then
-            local tokens_needed = permits - refilled
-            local wait          = math.ceil(tokens_needed * win_micros / capacity)
-            local deficit       = capacity - refilled
-            local full_micros   = deficit > 0 and math.ceil(deficit * win_micros / capacity) or 0
-            local reset_millis  = math.floor((now_micros + full_micros) / 1000)
-            reject(i, math.max(0, refilled), wait, reset_millis)
+            -- Counted from the state the next request will find, not from now: a part of the next
+            -- token is already earned.
+            local from_tokens, from_micros = cur_tokens, last_refill
+            if changed_bands[i] then
+                from_tokens, from_micros = refilled, next_refill
+            end
+            local ready_micros = from_micros + math.ceil((permits - from_tokens) * win_micros / capacity)
+            local full_micros  = from_micros + math.ceil((capacity - from_tokens) * win_micros / capacity)
+            if refilled < 0 and revisions[i] == 0 then
+                -- The bucket expires, and is full again, before this much usage has drained (note 12).
+                local life = changed_bands[i] and not check_only and band_ttl(i) * 1000
+                    or redis.call('PTTL', KEYS[i])
+                if life > 0 then
+                    ready_micros = math.min(ready_micros, now_micros + life * 1000)
+                    full_micros  = math.min(full_micros, now_micros + life * 1000)
+                end
+            end
+            reject(i, math.max(0, refilled), math.max(1, ready_micros - now_micros), math.floor(full_micros / 1000))
         end
 
     -- ---- SLIDING_WINDOW ----
@@ -811,8 +823,8 @@ if binding_alg == ALG_TOKEN_BUCKET then
     -- Time until the binding bucket is completely full again (computed AFTER consumption).
     local remaining   = tb_tokens[binding]   -- already updated in pass 2
     local deficit     = binding_capacity - remaining
-    local full_micros = deficit > 0 and math.ceil(deficit * windows[binding] / binding_capacity) or 0
-    reset_millis = math.floor((now_micros + full_micros) / 1000)
+    local full_micros = tb_refills[binding] + math.ceil(deficit * windows[binding] / binding_capacity)
+    reset_millis = math.floor(math.max(now_micros, full_micros) / 1000)
 
 elseif binding_alg == ALG_SLIDING_WINDOW then
     -- End of the current sub-bucket cycle (when all requests in current sub expire), rounded UP

@@ -1,6 +1,7 @@
 package org.fluxgate.redis.script;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -38,7 +39,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  *   <li>the script admits a request exactly when every band of the model can serve it,
  *   <li>a rejected request changes no band,
  *   <li>check-only mode gives the same answer as the consumption that follows it, and
- *   <li>a client that waits for the reported time is admitted.
+ *   <li>a client that waits for the reported time is admitted, and was not told to wait longer than
+ *       it had to.
  * </ul>
  *
  * <p>Nothing sleeps. A failure names the seed; run that seed alone to reproduce it.
@@ -129,9 +131,12 @@ class ConsumeScriptPropertyIntegrationTest {
       } else {
         rejected++;
         assertThat(snapshot(keys)).as("a rejection is free at %s", where).isEqualTo(before);
-        assertThat(state.nanosToWaitForRefill()).as("wait at %s", where).isPositive();
-        InstrumentedScripts.setClock(
-            provider, CLOCK_KEY, now + state.nanosToWaitForRefill() / 1_000L);
+        long waitMicros = state.nanosToWaitForRefill() / 1_000L;
+        assertThat(waitMicros)
+            .as("wait at %s", where)
+            .isPositive()
+            .isCloseTo(expectedWait(models, now, permits), within(step + 2L));
+        InstrumentedScripts.setClock(provider, CLOCK_KEY, now + waitMicros);
         assertThat(store.check(keys, bands, permits).consumed())
             .as("a client that waited as told is admitted at %s", where)
             .isTrue();
@@ -141,6 +146,25 @@ class ConsumeScriptPropertyIntegrationTest {
     // Guards the generator itself: traffic that is always admitted would prove nothing.
     assertThat(admitted).as("admitted with seed %s", seed).isPositive();
     assertThat(rejected).as("rejected with seed %s", seed).isPositive();
+  }
+
+  @Test
+  @DisplayName("the wait counts the part of a token that is already earned")
+  void theWaitCountsThePartOfATokenThatIsAlreadyEarned() {
+    long start = CLOCK_START;
+    List<RateLimitBand> bands =
+        List.of(RateLimitBand.builder(Duration.ofMinutes(1), 1).label("example").build());
+    List<String> keys = List.of("fluxgate:bucket:{" + RUN_ID + ":example}:example");
+
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, start);
+    assertThat(store.tryConsume(keys, bands, 1).consumed()).isTrue();
+
+    // One token per minute, and 55 seconds have passed: the next one is due in five.
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, start + 55 * MICROS_PER_SECOND);
+    BucketState rejected = store.tryConsume(keys, bands, 1);
+
+    assertThat(rejected.consumed()).isFalse();
+    assertThat(Duration.ofNanos(rejected.nanosToWaitForRefill())).isEqualTo(Duration.ofSeconds(5));
   }
 
   @Test
@@ -206,6 +230,11 @@ class ConsumeScriptPropertyIntegrationTest {
     return admitted && uncertain ? null : Boolean.valueOf(admitted);
   }
 
+  /** The time until every band can serve the permits, if nothing else is consumed meanwhile. */
+  private static long expectedWait(List<Model> models, long now, long permits) {
+    return models.stream().mapToLong(model -> model.servesAt(now, permits)).max().orElse(now) - now;
+  }
+
   private static Map<String, Map<String, String>> snapshot(List<String> keys) {
     Map<String, Map<String, String>> state = new LinkedHashMap<>();
     for (String key : keys) {
@@ -230,6 +259,9 @@ class ConsumeScriptPropertyIntegrationTest {
 
     /** Whether the band can serve the permits, or null when it is a matter of rounding. */
     abstract Boolean canServe(long now, long permits);
+
+    /** The first moment from {@code now} on at which the band can serve the permits. */
+    abstract long servesAt(long now, long permits);
 
     abstract void consume(long now, long permits);
 
@@ -277,6 +309,12 @@ class ConsumeScriptPropertyIntegrationTest {
     }
 
     @Override
+    long servesAt(long now, long permits) {
+      long missing = Math.max(0, permits * window - credit);
+      return now + (missing + capacity - 1) / capacity;
+    }
+
+    @Override
     void consume(long now, long permits) {
       credit = Math.max(0, credit - permits * window);
     }
@@ -291,6 +329,15 @@ class ConsumeScriptPropertyIntegrationTest {
       super(band);
       buckets = band.getSlidingWindowBuckets();
       subBucket = window / buckets;
+    }
+
+    @Override
+    long servesAt(long now, long permits) {
+      long moment = now;
+      while (!canServe(moment, permits)) {
+        moment = (moment / subBucket + 1) * subBucket;
+      }
+      return moment;
     }
 
     @Override
@@ -316,6 +363,11 @@ class ConsumeScriptPropertyIntegrationTest {
 
     FixedWindow(RateLimitBand band) {
       super(band);
+    }
+
+    @Override
+    long servesAt(long now, long permits) {
+      return canServe(now, permits) ? now : now - now % window + window;
     }
 
     @Override
