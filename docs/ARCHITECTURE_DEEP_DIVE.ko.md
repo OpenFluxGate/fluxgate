@@ -1398,6 +1398,7 @@ ARGV[3 + 5 * n]     (선택) "1" = check-only, 아무것도 쓰지 않음
 해시 필드: TOKEN_BUCKET  'tokens', 'last_refill_micros'
           SLIDING_WINDOW '<서브 버킷 인덱스>@<서브 버킷 길이 micros>' → count
           FIXED_WINDOW   'count', 'window_end_micros'  (키 끝에 ':fw')
+          공통           'aside' → 같은 라벨의 다른 구성이 쓰던 카운터 (구성이 바뀐 뒤에만 있음)
           (모두 string.format('%.0f', v)로 기록)
 TTL: TOKEN_BUCKET·SLIDING_WINDOW  min(max_bucket_ttl, max(1, ceil(window_seconds * 1.1)))
      FIXED_WINDOW                 PEXPIREAT 윈도 끝 (상한 적용 안 함)

@@ -11,6 +11,7 @@ import org.fluxgate.redis.config.RedisRateLimiterConfig;
 import org.fluxgate.redis.connection.RedisConnectionProvider;
 import org.fluxgate.redis.connection.StandaloneRedisConnection;
 import org.fluxgate.redis.support.RedisContainerSupport;
+import org.fluxgate.redis.support.StoreWireFormat;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -476,7 +477,7 @@ class TokenBucketConsumeLuaIntegrationTest {
     args[1] = String.valueOf(DEFAULT_MAX_TTL_SECONDS);
     System.arraycopy(bandArgs, 0, args, 2, bandArgs.length);
     args[args.length - 1] = "1";
-    return eval(keys, args);
+    return StoreWireFormat.eval(redis, scripts.getTokenBucketConsumeScript(), keys, args);
   }
 
   private static List<Long> consume(
@@ -486,7 +487,7 @@ class TokenBucketConsumeLuaIntegrationTest {
     args[0] = String.valueOf(permits);
     args[1] = String.valueOf(maxBucketTtlSeconds);
     System.arraycopy(bandArgs, 0, args, 2, bandArgs.length);
-    return eval(keys, args);
+    return StoreWireFormat.eval(redis, scripts.getTokenBucketConsumeScript(), keys, args);
   }
 
   private static List<Long> eval(String[] keys, String[] args) {
@@ -502,6 +503,6 @@ class TokenBucketConsumeLuaIntegrationTest {
   }
 
   private static String keyPattern() {
-    return RedisContainerSupport.KEY_PREFIX + "bucket:{lua-" + RUN_ID + "}:*";
+    return RedisContainerSupport.KEY_PREFIX + "*{lua-" + RUN_ID + "}:*";
   }
 }

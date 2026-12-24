@@ -47,6 +47,18 @@ DESIGN NOTES:
     the first sub-bucket k after whose departure total - freed + permits <= capacity sets the
     wait to (k + buckets) * sub_duration - now. A burst inside one sub-bucket therefore waits
     almost a whole window, not just until the next sub-bucket starts.
+12. A band may keep its label, and so its bucket, while its configuration changes. A new capacity
+    applies to the usage counted so far: a caller above a lowered limit waits until enough of it has
+    drained. A published rule (revision > 0) may change its window or algorithm only together with a
+    new counter epoch; without one the call fails with POLICY_RESET_REQUIRED. A rule without a
+    published revision has no epochs, so it has to keep working, and until a change has reached every
+    node, nodes with the old and with the new configuration take turns on the bucket:
+      - TOKEN_BUCKET: the usage counts on, at the new rate from now on. Rejections do not extend the
+        life of a bucket whose usage exceeds its capacity, so nobody waits much longer than a window.
+      - Any other change of window, sub-bucket count or algorithm: each configuration has a counter
+        of its own. The bucket holds the counter used last; the field 'aside' keeps the others
+        until they have no effect any more, and a configuration takes its counter up again on its
+        next turn. Starting over on every turn would lift the limit while the nodes disagree.
 
 PRECISION: Redis runs Lua 5.1, which has no integer type — every number is an
 IEEE-754 double with an exact integer range of 2^53 (about 9.0e15). Microseconds
@@ -129,6 +141,9 @@ local ALG_TOKEN_BUCKET   = 1
 local ALG_SLIDING_WINDOW = 2
 local ALG_FIXED_WINDOW   = 3
 
+-- Lua 5.1 has global unpack(); Lua 5.4 moved it to table.unpack(); support both.
+local unpack_f = table.unpack or unpack
+
 -- ========================================================================
 -- Parse and validate arguments
 -- ========================================================================
@@ -147,6 +162,8 @@ end
 local check_only = extended and ARGV[#ARGV - 1] == '1'
     or (not extended and #ARGV == 3 + 5 * band_count and ARGV[#ARGV] == '1')
 local revisions, metadata = {}, {}
+-- What the bucket holds: {tokens, last_refill_micros, count, window_end_micros, aside}
+local bucket_states = {}
 local function key_type(key)
     return redis.call('TYPE', key).ok
 end
@@ -188,12 +205,13 @@ for i = 1, band_count do
             return redis.error_reply('INVALID_POLICY_STATE: metadata bounds')
         end
     end
-    local state = redis.call('HMGET', KEYS[i], 'tokens', 'last_refill_micros', 'count', 'window_end_micros')
+    local state = redis.call('HMGET', KEYS[i], 'tokens', 'last_refill_micros', 'count', 'window_end_micros', 'aside')
     for j = 1, 4 do
         if not numeric_field(state[j]) then
             return redis.error_reply('INVALID_POLICY_STATE: bucket numeric field')
         end
     end
+    bucket_states[i] = state
 end
 -- No write, including TTL refresh, occurs before ALL revision fences have passed.
 if extended then
@@ -220,6 +238,69 @@ end
 local max_ttl_seconds = tonumber(ARGV[2])
 if max_ttl_seconds == nil or max_ttl_seconds < 1 then
     return redis.error_reply("max bucket ttl must be >= 1 second")
+end
+
+-- ========================================================================
+-- Single clock for every node: Redis TIME, in microseconds
+-- ========================================================================
+local time_info  = redis.call('TIME')
+-- time_info[1] = seconds since epoch, time_info[2] = microseconds within the second
+local now_micros = tonumber(time_info[1]) * 1000000 + tonumber(time_info[2])
+
+-- ========================================================================
+-- Counters of other configurations (note 12)
+-- ========================================================================
+-- 'aside' is "<kept until, micros>" and one entry per configuration, separated by ';':
+-- "<algorithm> <window> <sub-buckets> <capacity> <kept until> <field> <value> <field> <value> ..."
+local turn_fields = {}   -- what the bucket holds after a change of turn, as {field, value, ...}
+local kept_until  = {}   -- when the last counter set aside has no effect any more, 0 without one
+
+local function same_counter(stored, alg, win_micros, buckets)
+    if stored.algorithm ~= alg then return false end
+    if alg == ALG_TOKEN_BUCKET then return true end
+    return stored.window == win_micros
+        and (alg == ALG_FIXED_WINDOW or stored.buckets == nil or stored.buckets == buckets)
+end
+
+-- Sets the counter in the bucket aside and takes up the one of this configuration. Nothing is
+-- written yet; from here on metadata and bucket_states describe the counter that was taken up.
+local function take_turn(i, alg, win_micros, buckets)
+    local replaced, state = metadata[i], bucket_states[i]
+    local fields, entries, last = {}, {}, 0
+    metadata[i], bucket_states[i] = {}, {}
+    for entry in string.gmatch(state[5] or '', '[^;]+') do
+        local a, w, b, capacity, ends, counter = string.match(entry, '^(%d+) (%d+) (%d+) (%d+) (%d+) (.*)$')
+        if a ~= nil and tonumber(ends) > now_micros then
+            local owner = {algorithm = tonumber(a), window = tonumber(w), buckets = tonumber(b), capacity = tonumber(capacity)}
+            if same_counter(owner, alg, win_micros, buckets) then
+                local value_of = {}
+                for field, value in string.gmatch(counter, '(%S+) (%S+)') do
+                    fields[#fields + 1], fields[#fields + 2], value_of[field] = field, value, value
+                end
+                metadata[i] = owner
+                bucket_states[i] = {value_of.tokens, value_of.last_refill_micros, value_of.count, value_of.window_end_micros}
+            else
+                entries[#entries + 1] = entry
+                last = math.max(last, tonumber(ends))
+            end
+        end
+    end
+    local ends = replaced.algorithm == ALG_FIXED_WINDOW and tonumber(state[4])
+        or now_micros + math.min(replaced.window or 0, max_ttl_seconds * 1000000)
+    if ends > now_micros then
+        local entry = {string.format('%.0f %.0f %.0f %.0f %.0f', replaced.algorithm or 0, replaced.window or 0,
+            replaced.buckets or 0, replaced.capacity, ends)}
+        local raw = redis.call('HGETALL', KEYS[i])
+        for j = 1, #raw, 2 do
+            if raw[j] ~= 'aside' then entry[#entry + 1] = raw[j] .. ' ' .. raw[j + 1] end
+        end
+        entries[#entries + 1] = table.concat(entry, ' ')
+        last = math.max(last, ends)
+    end
+    if #entries > 0 then
+        fields[#fields + 1], fields[#fields + 2] = 'aside', string.format('%.0f;', last) .. table.concat(entries, ';')
+    end
+    turn_fields[i], kept_until[i] = fields, last
 end
 
 local capacities    = {}
@@ -258,10 +339,13 @@ for i = 1, band_count do
     if alg ~= ALG_TOKEN_BUCKET and alg ~= ALG_SLIDING_WINDOW and alg ~= ALG_FIXED_WINDOW then
         return redis.error_reply('unknown algorithm code: ' .. tostring(alg))
     end
-    if extended and metadata[i].capacity ~= nil and redis.call('EXISTS', KEYS[i]) == 1
-        and (metadata[i].window ~= win_micros or metadata[i].algorithm ~= alg
-            or (alg == ALG_SLIDING_WINDOW and metadata[i].buckets ~= nil and metadata[i].buckets ~= buckets)) then
-        return redis.error_reply('POLICY_RESET_REQUIRED: algorithm/window change')
+    kept_until[i] = tonumber(string.match(bucket_states[i][5] or '', '^%d+')) or 0
+    if extended and metadata[i].capacity ~= nil and redis.call('EXISTS', KEYS[i]) == 1 then
+        local same = same_counter(metadata[i], alg, win_micros, buckets)
+        if revisions[i] > 0 and not (same and metadata[i].window == win_micros) then
+            return redis.error_reply('POLICY_RESET_REQUIRED: algorithm/window change')
+        end
+        if not same then take_turn(i, alg, win_micros, buckets) end
     end
 
     capacities[i]    = capacity
@@ -271,20 +355,13 @@ for i = 1, band_count do
     win_ends_in[i]   = win_end
 end
 
--- ========================================================================
--- Single clock for every node: Redis TIME, in microseconds
--- ========================================================================
-local time_info  = redis.call('TIME')
--- time_info[1] = seconds since epoch, time_info[2] = microseconds within the second
-local now_micros = tonumber(time_info[1]) * 1000000 + tonumber(time_info[2])
-
 -- A lagging Java clock must not recreate quota for an already ended calendar period.
 -- Validate every band before any migration, TTL repair or revision-fence write. A newer
 -- stored period is authoritative and can still be used by a lagging node.
 for i = 1, band_count do
     if algorithms[i] == ALG_FIXED_WINDOW and win_ends_in[i] ~= 0
         and win_ends_in[i] <= now_micros then
-        local stored_end = tonumber(redis.call('HGET', KEYS[i], 'window_end_micros'))
+        local stored_end = tonumber(bucket_states[i][4])
         if stored_end == nil or stored_end <= now_micros then
             return redis.error_reply('INVALID_POLICY_STATE: expired calendar window')
         end
@@ -300,8 +377,15 @@ end
 -- Absolute expiry of a FIXED_WINDOW counter in epoch milliseconds: the window end rounded
 -- UP (a sub-second window must not lose its TTL, and the counter must not expire before
 -- the window ends), and never earlier than 1 ms from now so PEXPIREAT never deletes the key.
-local function fixed_window_expire_millis(win_end_micros)
-    return math.max(math.ceil(win_end_micros / 1000), math.floor(now_micros / 1000) + 1)
+-- A counter set aside (note 12) may need the bucket for longer.
+local function fixed_window_expire_millis(i, win_end_micros)
+    return math.max(math.ceil(math.max(win_end_micros, kept_until[i]) / 1000), math.floor(now_micros / 1000) + 1)
+end
+
+-- End of the current window of a FIXED_WINDOW band: supplied, or aligned to window_micros since epoch.
+local function fixed_window_end(i)
+    if win_ends_in[i] ~= 0 then return win_ends_in[i] end
+    return (math.floor(now_micros / windows[i]) + 1) * windows[i]
 end
 
 -- Parses a SLIDING_WINDOW field "<index>@<sub_dur>" (note 7); nil for any other format.
@@ -347,7 +431,7 @@ for i = 1, band_count do
         local duration = math.floor(windows[i] / bucket_counts[i])
         local current = math.floor(now_micros / duration)
         local field = string.format('%.0f', current) .. '@' .. string.format('%.0f', duration)
-        local raw = redis.call('HGETALL', KEYS[i])
+        local raw = turn_fields[i] or redis.call('HGETALL', KEYS[i])
         for j = 1, #raw, 2 do
             local index, geometry = sw_field(raw[j])
             if index ~= nil and geometry ~= nil then
@@ -366,12 +450,19 @@ end
 -- EXPIRE is a no-op on keys that do not exist yet; FIXED_WINDOW keys are not touched
 -- because PEXPIREAT (an absolute timestamp) must not be overridden with a relative one.
 local debt_ttls = {}
+local changed_bands = {}   -- TOKEN_BUCKET bands whose tokens are converted to a new configuration
+local keep_ttl = {}        -- bands whose bucket keeps its expiry (note 12)
 local function band_ttl(i)
-    return math.max(ttl_for_window(windows[i]), debt_ttls[i] or 0)
+    local needed_until = kept_until[i]
+    if algorithms[i] == ALG_FIXED_WINDOW then
+        -- The counter is not capped, and without its metadata a changed band would go unnoticed.
+        needed_until = math.max(needed_until, fixed_window_end(i))
+    end
+    return math.max(ttl_for_window(windows[i]), debt_ttls[i] or 0, math.ceil((needed_until - now_micros) / 1000000))
 end
 local function refresh_ttls()
     for j = 1, band_count do
-        if algorithms[j] == ALG_TOKEN_BUCKET or algorithms[j] == ALG_SLIDING_WINDOW then
+        if (algorithms[j] == ALG_TOKEN_BUCKET or algorithms[j] == ALG_SLIDING_WINDOW) and not keep_ttl[j] then
             redis.call('EXPIRE', KEYS[j], band_ttl(j))
             if extended then redis.call('EXPIRE', KEYS[band_count + j], band_ttl(j)) end
         end
@@ -412,39 +503,58 @@ end
 if extended then
     -- Compute EVERY migration and its debt lifetime without writing. An invalid later
     -- transition must leave earlier bucket state, metadata, fences and TTLs unchanged.
-    local changed_bands = {}
     for i = 1, band_count do
         if algorithms[i] == ALG_TOKEN_BUCKET then
-            local raw = redis.call('HMGET', KEYS[i], 'tokens', 'last_refill_micros')
-            local tokens, timestamp = tonumber(raw[1]), tonumber(raw[2])
+            local tokens, timestamp = tonumber(bucket_states[i][1]), tonumber(bucket_states[i][2])
             local old_capacity = metadata[i].capacity or capacities[i]
             local old_window = metadata[i].window or windows[i]
             if tokens ~= nil and timestamp ~= nil then
                 local refilled, next_refill = refill(tokens, timestamp, old_capacity, old_window)
-                local changed = old_capacity ~= capacities[i]
+                local changed = old_capacity ~= capacities[i] or old_window ~= windows[i]
                 if changed then
                     refilled = refilled + capacities[i] - old_capacity
-                    next_refill = now_micros
+                    -- The part of a token earned so far is worth the same part at the new rate. Without
+                    -- it, nodes that take turns on the bucket (note 12) would never earn a whole one.
+                    local part = (now_micros - next_refill) * old_capacity / old_window
+                    next_refill = revisions[i] > 0 and now_micros
+                        or now_micros - math.floor(part * windows[i] / capacities[i])
                 end
                 tb_tokens[i], tb_refills[i] = refilled, next_refill
                 changed_bands[i] = changed
-                local recovery = math.max(0, capacities[i] - refilled) / capacities[i] * windows[i]
-                local required_ttl = math.max(1, math.ceil(recovery / 1000000 * 1.1))
-                if changed and required_ttl > max_ttl_seconds then
-                    return redis.error_reply('POLICY_RESET_REQUIRED: usage debt exceeds maximum bucket TTL')
+                if revisions[i] > 0 then
+                    local recovery = math.max(0, capacities[i] - refilled) / capacities[i] * windows[i]
+                    local required_ttl = math.max(1, math.ceil(recovery / 1000000 * 1.1))
+                    if changed and required_ttl > max_ttl_seconds then
+                        return redis.error_reply('POLICY_RESET_REQUIRED: usage debt exceeds maximum bucket TTL')
+                    end
+                    debt_ttls[i] = math.min(max_ttl_seconds, required_ttl)
+                elseif changed then
+                    -- A check must not cut short the life of usage that another configuration counts.
+                    keep_ttl[i] = check_only
+                elseif refilled < 0 and not turn_fields[i] then
+                    keep_ttl[i] = true
                 end
-                debt_ttls[i] = math.min(max_ttl_seconds, required_ttl)
             end
         end
     end
     if not check_only then
         for i = 1, band_count do
+            if turn_fields[i] then
+                redis.call('DEL', KEYS[i])
+                if #turn_fields[i] > 0 then redis.call('HMSET', KEYS[i], unpack_f(turn_fields[i])) end
+                if algorithms[i] == ALG_FIXED_WINDOW then
+                    redis.call('PEXPIREAT', KEYS[i], string.format('%.0f',
+                        fixed_window_expire_millis(i, tonumber(bucket_states[i][4]) or 0)))
+                end
+            elseif kept_until[i] > 0 and kept_until[i] <= now_micros then
+                redis.call('HDEL', KEYS[i], 'aside')
+            end
             if changed_bands[i] then
                 -- Configuration migration persists on quota denial, independently of consumption.
                 redis.call('HMSET', KEYS[i], 'tokens', string.format('%.0f', tb_tokens[i]),
                     'last_refill_micros', string.format('%.0f', tb_refills[i]))
             end
-            if algorithms[i] == ALG_TOKEN_BUCKET or algorithms[i] == ALG_SLIDING_WINDOW then
+            if (algorithms[i] == ALG_TOKEN_BUCKET or algorithms[i] == ALG_SLIDING_WINDOW) and not keep_ttl[i] then
                 redis.call('EXPIRE', KEYS[i], band_ttl(i))
             end
             redis.call('HMSET', KEYS[band_count + i], 'revision', string.format('%.0f', revisions[i]),
@@ -478,9 +588,8 @@ for i = 1, band_count do
 
     -- ---- TOKEN_BUCKET ----
     if alg == ALG_TOKEN_BUCKET then
-        local data       = redis.call('HMGET', KEYS[i], 'tokens', 'last_refill_micros')
-        local cur_tokens = tonumber(data[1])
-        local last_refill = tonumber(data[2])
+        local cur_tokens  = tonumber(bucket_states[i][1])
+        local last_refill = tonumber(bucket_states[i][2])
 
         -- Missing bucket (or a 0.3.x bucket whose 'last_refill_micros' is absent):
         -- start full, which allows the initial burst.
@@ -519,7 +628,7 @@ for i = 1, band_count do
         sw_cur_sub[i] = cur_sub
 
         -- Read all hash fields; reuse in pass 2 to avoid re-reading.
-        local raw = redis.call('HGETALL', KEYS[i])
+        local raw = turn_fields[i] or redis.call('HGETALL', KEYS[i])
         sw_raw[i] = raw
 
         local total   = 0
@@ -564,18 +673,12 @@ for i = 1, band_count do
 
     -- ---- FIXED_WINDOW ----
     elseif alg == ALG_FIXED_WINDOW then
-        local win_end = win_ends_in[i]
-        if win_end == nil or win_end == 0 then
-            -- Align to window_micros boundaries since epoch.
-            local win_idx = math.floor(now_micros / win_micros)
-            win_end = (win_idx + 1) * win_micros
-        end
+        local win_end = fixed_window_end(i)
 
         -- A missing key (expired or never written) is an empty window; see note 6 for how the
         -- stored window end decides whether the stored count still applies.
-        local stored    = redis.call('HMGET', KEYS[i], 'count', 'window_end_micros')
-        local count     = tonumber(stored[1]) or 0
-        local stored_end = tonumber(stored[2])
+        local count      = tonumber(bucket_states[i][3]) or 0
+        local stored_end = tonumber(bucket_states[i][4])
         if stored_end == nil or stored_end < win_end then
             count = 0
         elseif stored_end > win_end then
@@ -587,7 +690,7 @@ for i = 1, band_count do
         if count + permits > capacity then
             -- A counter must never be left without a TTL, or it would stay resident for good.
             if redis.call('PTTL', KEYS[i]) == -1 then
-                redis.call('PEXPIREAT', KEYS[i], string.format('%.0f', fixed_window_expire_millis(win_end)))
+                redis.call('PEXPIREAT', KEYS[i], string.format('%.0f', fixed_window_expire_millis(i, win_end)))
             end
             local remaining    = math.max(0, capacity - count)
             local wait         = math.max(0, win_end - now_micros)
@@ -627,9 +730,6 @@ end
 -- ========================================================================
 -- Pass 2: every band can serve the request — write state for all of them
 -- ========================================================================
--- Lua 5.1 has global unpack(); Lua 5.4 moved it to table.unpack(); support both.
-local unpack_f = table.unpack or unpack
-
 local binding           = 1
 local binding_remaining = nil
 
@@ -664,7 +764,7 @@ for i = 1, band_count do
         local to_del = {}
         for fi = 1, #raw, 2 do
             local idx, dur = sw_field(raw[fi])
-            if idx == nil or dur ~= sub_dur or idx < oldest_val or idx > cur_sub then
+            if raw[fi] ~= 'aside' and (idx == nil or dur ~= sub_dur or idx < oldest_val or idx > cur_sub) then
                 to_del[#to_del + 1] = raw[fi]
             end
         end
@@ -689,7 +789,7 @@ for i = 1, band_count do
         redis.call('HSET', KEYS[i],
             'count',             string.format('%.0f', fw_counts[i] + permits),
             'window_end_micros', string.format('%.0f', win_end))
-        redis.call('PEXPIREAT', KEYS[i], string.format('%.0f', fixed_window_expire_millis(win_end)))
+        redis.call('PEXPIREAT', KEYS[i], string.format('%.0f', fixed_window_expire_millis(i, win_end)))
 
         local remaining = capacity - fw_counts[i] - permits
 
