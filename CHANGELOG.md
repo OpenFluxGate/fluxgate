@@ -10,6 +10,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A rate limit decision issues 8 Redis commands instead of 18 for one token bucket band, and 22 instead of 52 for three. The script reads every key once and writes the policy metadata only when it changes. Keys, arguments and results stay the same.
+
+### Fixed
+
+- Rules without a published revision no longer leave a revision key behind for seven days per caller. Redis memory again follows the callers that are active in a window, not every caller of the last week.
+- A rule without a published revision keeps working when a band keeps its label but changes its window or algorithm. Every caller with an existing bucket used to get `POLICY_RESET_REQUIRED` until that bucket expired, and the errors could open the circuit breaker for unrelated rule sets. A token bucket now counts its usage on. Any other change starts a new counter, and nodes that do not know the change yet go on with the old one, so the limit holds during a rollout. Published rules still need a new counter epoch for such a change.
+- Lowering the limit of a token bucket no longer blocks a heavy caller for days, unless the rule is published. The caller waits for about one window at most. The wait used to grow with the usage, up to the maximum bucket TTL of seven days, and beyond that every request failed.
+- A request that crosses the end of a calendar quota (`DAILY`, `WEEKLY`, `MONTHLY`) is charged to the next period. It used to fail with `expired calendar window` when the application clock was slightly behind Redis at midnight.
+- Polling notices edits and deletions made between the first use of a rule set and the first poll, and edits of the allow and deny lists. Without a Pub/Sub secret polling is the default, and such an edit had no effect until the rule cache expired, five minutes by default. An edit of the lists alone does not reset the counters.
+- `Retry-After`, the `WAIT_FOR_REFILL` wait and the reset time of a token bucket count from the last refill. They used to add up to one refill interval: with one request per minute a client was told to wait 60 seconds even when the token was due in 3.
+
 ### Security
 
 - The Boot 2 and Boot 3 starters test their Spring MVC exception mapping without Spring MVC on the test classpath. This closes the seven test-scope `spring-webmvc` advisory records accepted for 0.5.0, and the release workflow now fails if either starter declares `spring-webmvc` again. The sample applications run the same mapping through a real `DispatcherServlet`. [Closure record](docs/release-0.5.0-readiness.md#closed-in-060)
