@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A rate limit decision issues 8 Redis commands instead of 18 for one token bucket band, and 22 instead of 52 for three. The script reads every key once and writes the policy metadata only when it changes. Keys, arguments and results stay the same.
+- The consume script also calls `DEL`, when a band keeps its label but changes its window or algorithm. The ACL in the README of the Redis module allows it. A Redis user with a list of single commands needs `+del`.
 
 ### Fixed
 
