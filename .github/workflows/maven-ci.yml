@@ -78,6 +78,9 @@ jobs:
       - name: Check code style
         run: ./mvnw -B spotless:check
 
+      - name: Check that the starters are still copies of each other
+        run: python3 tests/test_starter_mirror.py
+
       - name: Build & Install (skip tests first)
         run: ./mvnw -B install -DskipTests
 

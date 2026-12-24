@@ -1,0 +1,92 @@
+differs: main/resources/META-INF/spring.factories
+    -# Environment post-processors. Auto-configurations are registered in
+    -# META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports.
+    +# Legacy auto-configuration registration, kept for tooling and backward compatibility.
+    +#
+    +# This starter requires Spring Boot 2.7+ - it uses @AutoConfiguration, which is a 2.7 API - so the
+    +# authoritative registration is META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports.
+    +# This file is kept because spring.factories is what older tooling, IDE inspections and
+    +# documentation generators still read, and because Boot 2.7+ deduplicates entries that appear in
+    +# both files, so keeping it costs nothing. It does NOT make the starter work on Boot 2.0 - 2.6:
+    +# @AutoConfiguration does not exist there.
+    +#
+    +# Both files must list the same nine classes - AutoConfigurationRegistrationTest fails the build
+    +# otherwise.
+    +org.springframework.boot.autoconfigure.EnableAutoConfiguration=\
+    +org.fluxgate.spring.autoconfigure.FluxgateMongoAutoConfiguration,\
+    +org.fluxgate.spring.autoconfigure.FluxgateRedisAutoConfiguration,\
+    +org.fluxgate.spring.autoconfigure.FluxgateRateLimiterAutoConfiguration,\
+    +org.fluxgate.spring.autoconfigure.FluxgateReloadAutoConfiguration,\
+    +org.fluxgate.spring.autoconfigure.FluxgateMetricsAutoConfiguration,\
+    +org.fluxgate.spring.autoconfigure.FluxgateMetricsCompositeAutoConfiguration,\
+    +org.fluxgate.spring.autoconfigure.FluxgateActuatorAutoConfiguration,\
+    +org.fluxgate.spring.autoconfigure.FluxgateResilienceAutoConfiguration,\
+    +org.fluxgate.spring.autoconfigure.FluxgateAopExceptionHandlerAutoConfiguration
+    +
+    +# Environment post-processors.
+differs: test/java/org/fluxgate/spring/autoconfigure/AutoConfigurationRegistrationTest.java
+    +import java.io.InputStream;
+    +import java.util.Arrays;
+    +import java.util.Properties;
+    - * Tests the auto-configuration registration file of this starter.
+    + * Tests that both auto-configuration registration files of this starter stay in sync.
+    - * <p>Spring Boot 3 reads auto-configurations only from {@code
+    - * META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports}. An {@link
+    - * AutoConfiguration @AutoConfiguration} class missing from that file is silently never loaded, so
+    - * the file must list exactly the annotated classes of this package.
+    + * <p>This starter requires Spring Boot 2.7+ ({@code @AutoConfiguration} is a 2.7 API), so the
+    + * authoritative registration is {@code
+    + * META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports}. {@code
+    + * META-INF/spring.factories} is kept for tooling compatibility only - IDE inspections and
+    + * documentation generators still read it - and does not make the starter work on Boot 2.0 - 2.6.
+    + * The two files must still list the same classes so that tooling describes what Boot loads.
+    - * <p>The file is read from {@code src/main/resources} rather than from the classpath: the resource
+    - * path also exists in Spring Boot's own jars, so a classpath lookup would be ambiguous.
+    + * <p>The files are read from {@code src/main/resources} rather than from the classpath: both
+    + * resource paths also exist in Spring's own jars, so a classpath lookup would be ambiguous.
+    + *
+    + * <p>An {@link AutoConfiguration @AutoConfiguration} class missing from both files is silently
+    + * never loaded, so the imports file must also list exactly the annotated classes of this package.
+    +  private static final Path RESOURCES = Paths.get("src", "main", "resources");
+    +
+    -      Paths.get(
+    -          "src",
+    -          "main",
+    -          "resources",
+    -          "META-INF",
+    -          "spring",
+    -          "org.springframework.boot.autoconfigure.AutoConfiguration.imports");
+    +      RESOURCES.resolve(
+    +          Paths.get(
+    +              "META-INF",
+    +              "spring",
+    +              "org.springframework.boot.autoconfigure.AutoConfiguration.imports"));
+    +
+    +  private static final Path FACTORIES_FILE =
+    +      RESOURCES.resolve(Paths.get("META-INF", "spring.factories"));
+    +
+    +  private static final String ENABLE_AUTO_CONFIGURATION_KEY =
+    +      "org.springframework.boot.autoconfigure.EnableAutoConfiguration";
+    +
+    +  @Test
+    +  void shouldRegisterTheSameClassesInBothFiles() {
+    +    assertThat(readImports())
+    +        .as("spring.factories must list exactly the classes AutoConfiguration.imports lists")
+    +        .containsExactlyInAnyOrderElementsOf(readFactories());
+    +  }
+    +  }
+    +
+    +  private static List<String> readFactories() {
+    +    Properties properties = new Properties();
+    +    try (InputStream in = Files.newInputStream(FACTORIES_FILE)) {
+    +      properties.load(in);
+    +    } catch (IOException e) {
+    +      throw new UncheckedIOException("Cannot read " + FACTORIES_FILE.toAbsolutePath(), e);
+    +    }
+    +
+    +    String value = properties.getProperty(ENABLE_AUTO_CONFIGURATION_KEY, "");
+    +    return Arrays.stream(value.split(","))
+    +        .map(String::trim)
+    +        .filter(entry -> !entry.isEmpty())
+    +        .collect(Collectors.toList());
+only in boot2: test/resources/mockito-extensions/org.mockito.plugins.MockMaker
