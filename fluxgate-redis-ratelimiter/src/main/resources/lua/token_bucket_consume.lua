@@ -162,11 +162,13 @@ end
 local check_only = extended and ARGV[#ARGV - 1] == '1'
     or (not extended and #ARGV == 3 + 5 * band_count and ARGV[#ARGV] == '1')
 local revisions, metadata = {}, {}
--- What the bucket holds: {tokens, last_refill_micros, count, window_end_micros, aside}
-local bucket_states = {}
-local function key_type(key)
-    return redis.call('TYPE', key).ok
-end
+-- Every key is read once, here, and the values are reused below: nothing is written before the last
+-- validation has passed, so a second read could not see anything new. Commands are what a script
+-- costs Redis, and Redis runs one script at a time.
+local bucket_kinds  = {}   -- 'none' or 'hash'
+local bucket_states = {}   -- {tokens, last_refill_micros, count, window_end_micros, aside}
+local fences        = {}   -- stored revision fence, false when there is none
+local raw_metadata  = {}   -- {revision, capacity, window_micros, algorithm, buckets}
 local function numeric_field(value)
     if not value then return true end
     local number = tonumber(value)
@@ -174,26 +176,32 @@ local function numeric_field(value)
 end
 -- Redis does not roll scripts back. Validate the type and stored numeric state of EVERY
 -- bucket, metadata hash and fence before migration can mutate any earlier band.
+-- pcall returns a WRONGTYPE as a table with an err field, which saves asking for the type first.
+local function wrong_type(reply)
+    return type(reply) == 'table' and reply.err ~= nil and string.find(reply.err, 'WRONGTYPE', 1, true)
+end
 for i = 1, band_count do
-    local kind = key_type(KEYS[i])
+    local kind = redis.call('TYPE', KEYS[i]).ok
     if kind ~= 'none' and kind ~= 'hash' then
         return redis.error_reply('WRONGTYPE: bucket must be a hash')
     end
+    bucket_kinds[i] = kind
     if extended then
-        local meta_kind = key_type(KEYS[band_count + i])
-        local fence_kind = key_type(KEYS[2 * band_count + i])
-        if meta_kind ~= 'none' and meta_kind ~= 'hash' then
+        local fields = redis.pcall('HMGET', KEYS[band_count + i], 'revision', 'capacity', 'window_micros', 'algorithm', 'buckets')
+        local fence = redis.pcall('GET', KEYS[2 * band_count + i])
+        if wrong_type(fields) then
             return redis.error_reply('WRONGTYPE: metadata must be a hash')
         end
-        if fence_kind ~= 'none' and fence_kind ~= 'string' then
+        if wrong_type(fence) then
             return redis.error_reply('WRONGTYPE: revision fence must be a string')
         end
-        local fence = redis.call('GET', KEYS[2 * band_count + i])
+        if type(fields) == 'table' and fields.err then return fields end
+        if type(fence) == 'table' and fence.err then return fence end
+        fences[i], raw_metadata[i] = fence, fields
         if fence and (not numeric_field(fence) or tonumber(fence) < 0
             or tonumber(fence) ~= math.floor(tonumber(fence)) or tonumber(fence) > 9007199254740991) then
             return redis.error_reply('INVALID_POLICY_STATE: revision fence')
         end
-        local fields = redis.call('HMGET', KEYS[band_count + i], 'revision', 'capacity', 'window_micros', 'algorithm', 'buckets')
         for j = 1, 5 do
             if not numeric_field(fields[j]) then
                 return redis.error_reply('INVALID_POLICY_STATE: metadata numeric field')
@@ -221,8 +229,8 @@ if extended then
             return redis.error_reply('policy revision must be an exact nonnegative integer')
         end
         revisions[i] = revision
-        local fence = tonumber(redis.call('GET', KEYS[2 * band_count + i])) or 0
-        local raw = redis.call('HMGET', KEYS[band_count + i], 'revision', 'capacity', 'window_micros', 'algorithm', 'buckets')
+        local fence = tonumber(fences[i]) or 0
+        local raw = raw_metadata[i]
         if revision < fence or revision < (tonumber(raw[1]) or 0) then
             return redis.error_reply('STALE_POLICY: revision fence')
         end
@@ -340,7 +348,7 @@ for i = 1, band_count do
         return redis.error_reply('unknown algorithm code: ' .. tostring(alg))
     end
     kept_until[i] = tonumber(string.match(bucket_states[i][5] or '', '^%d+')) or 0
-    if extended and metadata[i].capacity ~= nil and redis.call('EXISTS', KEYS[i]) == 1 then
+    if extended and metadata[i].capacity ~= nil and bucket_kinds[i] == 'hash' then
         local same = same_counter(metadata[i], alg, win_micros, buckets)
         if revisions[i] > 0 and not (same and metadata[i].window == win_micros) then
             return redis.error_reply('POLICY_RESET_REQUIRED: algorithm/window change')
@@ -423,6 +431,7 @@ local function decimal_sum(left, right)
     end
     return result
 end
+local sw_raw = {}   -- HGETALL of every SLIDING_WINDOW bucket, reused in both passes
 for i = 1, band_count do
     if algorithms[i] == ALG_SLIDING_WINDOW then
         if not redis_nonnegative_integer(ARGV[1]) then
@@ -443,12 +452,14 @@ for i = 1, band_count do
                 end
             end
         end
+        sw_raw[i] = raw
     end
 end
 
 -- Refresh TTLs for TOKEN_BUCKET and SLIDING_WINDOW keys on the reject path.
 -- EXPIRE is a no-op on keys that do not exist yet; FIXED_WINDOW keys are not touched
 -- because PEXPIREAT (an absolute timestamp) must not be overridden with a relative one.
+-- The metadata of a consumption already got its TTL when it was written.
 local debt_ttls = {}
 local changed_bands = {}   -- TOKEN_BUCKET bands whose tokens are converted to a new configuration
 local keep_ttl = {}        -- bands whose bucket keeps its expiry (note 12)
@@ -464,7 +475,9 @@ local function refresh_ttls()
     for j = 1, band_count do
         if (algorithms[j] == ALG_TOKEN_BUCKET or algorithms[j] == ALG_SLIDING_WINDOW) and not keep_ttl[j] then
             redis.call('EXPIRE', KEYS[j], band_ttl(j))
-            if extended then redis.call('EXPIRE', KEYS[band_count + j], band_ttl(j)) end
+            if extended and check_only then
+                redis.call('EXPIRE', KEYS[band_count + j], band_ttl(j))
+            end
         end
     end
 end
@@ -480,7 +493,6 @@ local tb_refills = {}   -- next refill timestamp (micros)
 local sw_sub_dur = {}   -- sub-bucket duration (micros)
 local sw_cur_sub = {}   -- current sub-bucket index
 local sw_sums    = {}   -- sum of active request counts
-local sw_raw     = {}   -- raw HGETALL output, reused in pass 2 to avoid a second round-trip
 
 -- FIXED_WINDOW
 local fw_counts  = {}   -- current counter value
@@ -554,12 +566,16 @@ if extended then
                 redis.call('HMSET', KEYS[i], 'tokens', string.format('%.0f', tb_tokens[i]),
                     'last_refill_micros', string.format('%.0f', tb_refills[i]))
             end
-            if (algorithms[i] == ALG_TOKEN_BUCKET or algorithms[i] == ALG_SLIDING_WINDOW) and not keep_ttl[i] then
-                redis.call('EXPIRE', KEYS[i], band_ttl(i))
+            -- The bucket gets its TTL below: in pass 2 when the request is admitted, else in
+            -- refresh_ttls. The metadata only changes with the rule, so it is rarely written.
+            local stored = raw_metadata[i]
+            if tonumber(stored[1]) ~= revisions[i] or tonumber(stored[2]) ~= capacities[i]
+                or tonumber(stored[3]) ~= windows[i] or tonumber(stored[4]) ~= algorithms[i]
+                or tonumber(stored[5]) ~= bucket_counts[i] then
+                redis.call('HMSET', KEYS[band_count + i], 'revision', string.format('%.0f', revisions[i]),
+                    'capacity', string.format('%.0f', capacities[i]), 'window_micros', string.format('%.0f', windows[i]),
+                    'algorithm', algorithms[i], 'buckets', bucket_counts[i])
             end
-            redis.call('HMSET', KEYS[band_count + i], 'revision', string.format('%.0f', revisions[i]),
-                'capacity', string.format('%.0f', capacities[i]), 'window_micros', string.format('%.0f', windows[i]),
-                'algorithm', algorithms[i], 'buckets', bucket_counts[i])
             redis.call('EXPIRE', KEYS[band_count + i], band_ttl(i))
             -- No fence for an unpublished rule: a missing fence already reads as revision 0, and
             -- one key per caller that lives for max_ttl_seconds would outlast the bucket by days.
@@ -639,10 +655,7 @@ for i = 1, band_count do
         sw_sub_dur[i] = sub_dur
         sw_cur_sub[i] = cur_sub
 
-        -- Read all hash fields; reuse in pass 2 to avoid re-reading.
-        local raw = turn_fields[i] or redis.call('HGETALL', KEYS[i])
-        sw_raw[i] = raw
-
+        local raw     = sw_raw[i]
         local total   = 0
         local counted = {}   -- {index, count} of every sub-bucket that counts
 

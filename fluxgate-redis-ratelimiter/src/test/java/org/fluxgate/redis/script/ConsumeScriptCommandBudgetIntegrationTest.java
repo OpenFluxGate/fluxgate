@@ -57,9 +57,9 @@ class ConsumeScriptCommandBudgetIntegrationTest {
   @DisplayName("a decision stays within its command budget")
   @CsvSource({
     // commands per band for: the first request of a caller, an admitted one, a rejected one
-    "TOKEN_BUCKET,   16, 17, 17",
-    "SLIDING_WINDOW, 16, 17, 17",
-    "FIXED_WINDOW,   14, 15, 14",
+    "TOKEN_BUCKET,   8, 7, 6",
+    "SLIDING_WINDOW, 9, 8, 7",
+    "FIXED_WINDOW,   8, 7, 6",
   })
   void decisionStaysWithinItsCommandBudget(
       RateLimitAlgorithm algorithm, long firstPerBand, long admittedPerBand, long rejectedPerBand) {
