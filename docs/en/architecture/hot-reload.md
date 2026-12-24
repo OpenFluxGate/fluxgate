@@ -67,6 +67,11 @@ every cycle** — rate limiting was effectively disabled.
 It must not use `RateLimitRuleSet.equals`, which also compares `keyResolver` and `metricsRecorder`,
 usually freshly created lambdas.
 
+The first check of a rule set has no earlier hash and compares with the rule set in the cache, which
+is the one the node serves. The allow and deny lists are not part of the hash: when only they
+differ, the node drops its cached rule set and raises no event, because an event would reset the
+counters.
+
 ### RedisPubSubReloadStrategy
 
 Real-time propagation over Lettuce Pub/Sub (not Jedis).

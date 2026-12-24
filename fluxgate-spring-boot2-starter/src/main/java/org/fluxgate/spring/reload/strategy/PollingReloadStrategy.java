@@ -141,17 +141,28 @@ public class PollingReloadStrategy extends AbstractReloadStrategy {
   /**
    * Checks if a specific rule set has changed.
    *
+   * <p>The first check of a rule set has no earlier version, so it compares with the cached rule
+   * set, which is the one this node serves. Taking the store as the starting point would lose an
+   * edit made between the load and the first poll.
+   *
    * @param ruleSetId the rule set ID to check
    */
   private void checkForChange(String ruleSetId) {
     try {
+      // Read before the store: an edit between the two reads is then seen once, not twice.
+      Optional<RateLimitRuleSet> served = cache.get(ruleSetId);
+      Integer previousVersion = versionMap.get(ruleSetId);
+      if (previousVersion == null) {
+        previousVersion = served.map(this::computeVersion).orElse(null);
+      }
       Optional<RateLimitRuleSet> currentOpt = provider.findById(ruleSetId);
 
       if (currentOpt.isEmpty()) {
         // Rule set was deleted
-        Integer previousVersion = versionMap.remove(ruleSetId);
+        versionMap.remove(ruleSetId);
         if (previousVersion != null) {
           log.info("Rule set deleted: {}", ruleSetId);
+          cache.invalidate(ruleSetId);
           notifyListeners(RuleReloadEvent.forRuleSet(ruleSetId, ReloadSource.POLLING));
         }
         return;
@@ -159,18 +170,21 @@ public class PollingReloadStrategy extends AbstractReloadStrategy {
 
       RateLimitRuleSet current = currentOpt.get();
       int currentVersion = computeVersion(current);
-      Integer previousVersion = versionMap.get(ruleSetId);
+      versionMap.put(ruleSetId, currentVersion);
 
       if (previousVersion == null) {
         // First time seeing this rule set
-        versionMap.put(ruleSetId, currentVersion);
         log.debug("Tracking new rule set: {} (version: {})", ruleSetId, currentVersion);
       } else if (!previousVersion.equals(currentVersion)) {
         // Rule set changed
-        versionMap.put(ruleSetId, currentVersion);
         log.info(
             "Rule set changed: {} (version: {} -> {})", ruleSetId, previousVersion, currentVersion);
         notifyListeners(RuleReloadEvent.forRuleSet(ruleSetId, ReloadSource.POLLING));
+      } else if (served.isPresent()
+          && !served.get().getAccessControl().equals(current.getAccessControl())) {
+        // Counters do not depend on these lists, and an event would reset them.
+        log.info("Access control changed: {}", ruleSetId);
+        cache.invalidate(ruleSetId);
       } else {
         log.trace("Rule set unchanged: {}", ruleSetId);
       }
@@ -224,7 +238,8 @@ public class PollingReloadStrategy extends AbstractReloadStrategy {
    * Clears the version map without firing any reload event.
    *
    * <p>Called by {@link CompositeReloadStrategy} after a full-reload event, so the next poll treats
-   * every rule set as a first observation and does not fire a second reset.
+   * every rule set as a first observation and does not fire a second reset - unless this node still
+   * serves a rule set from before the change.
    */
   public void markAllSeen() {
     versionMap.clear();

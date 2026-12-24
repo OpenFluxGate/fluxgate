@@ -1673,12 +1673,19 @@ public class PollingReloadStrategy extends AbstractReloadStrategy {
   // pollForChanges(): 캐시에 있는 룰셋 ID마다 checkForChange()를 호출합니다.
   private void checkForChange(String ruleSetId) {
     try {
+      // 처음 확인할 때는 이 노드가 쓰고 있는 캐시의 룰셋과 비교합니다.
+      Optional<RateLimitRuleSet> served = cache.get(ruleSetId);
+      Integer previousVersion = versionMap.get(ruleSetId);
+      if (previousVersion == null) {
+        previousVersion = served.map(this::computeVersion).orElse(null);
+      }
       Optional<RateLimitRuleSet> currentOpt = provider.findById(ruleSetId);
       if (currentOpt.isEmpty()) {
         // Rule set was deleted
-        Integer previousVersion = versionMap.remove(ruleSetId);
+        versionMap.remove(ruleSetId);
         if (previousVersion != null) {
           log.info("Rule set deleted: {}", ruleSetId);
+          cache.invalidate(ruleSetId);
           notifyListeners(RuleReloadEvent.forRuleSet(ruleSetId, ReloadSource.POLLING));
         }
         return;
@@ -1686,15 +1693,15 @@ public class PollingReloadStrategy extends AbstractReloadStrategy {
 
       RateLimitRuleSet current = currentOpt.get();
       int currentVersion = computeVersion(current);
-      Integer previousVersion = versionMap.get(ruleSetId);
+      versionMap.put(ruleSetId, currentVersion);
 
-      if (previousVersion == null) {
-        // First time seeing this rule set
-        versionMap.put(ruleSetId, currentVersion);
-      } else if (!previousVersion.equals(currentVersion)) {
+      if (previousVersion != null && !previousVersion.equals(currentVersion)) {
         // Rule set changed → 리스너를 순서대로 호출
-        versionMap.put(ruleSetId, currentVersion);
         notifyListeners(RuleReloadEvent.forRuleSet(ruleSetId, ReloadSource.POLLING));
+      } else if (served.isPresent()
+          && !served.get().getAccessControl().equals(current.getAccessControl())) {
+        // 허용·차단 목록만 바뀜 → 이벤트 없이 캐시만 비움 (이벤트는 카운터를 초기화합니다)
+        cache.invalidate(ruleSetId);
       }
     } catch (Exception e) {
       log.warn("Error checking rule set for changes: {}", ruleSetId, e);
