@@ -9,9 +9,9 @@ Boot 2 Java 11 sample, reactor entries, and Java 11 / Boot 2 CI were restored fr
 
 ## Spring dependency notice
 
-> **Closed in 0.6.0.** Neither starter declares `spring-webmvc` any more, so the seven MVC test
+> **Closed in 0.5.1.** Neither starter declares `spring-webmvc` any more, so the seven MVC test
 > records below no longer apply to the build. The HTTP Invoker record for Boot 2 stays until the
-> Boot 2 starter is removed. See [Closed in 0.6.0](#closed-in-060).
+> Boot 2 starter is removed. See [Closed in 0.5.1](#closed-in-051).
 
 Dependency Review reported seven MVC records across the two starter POMs. Both starters
 declare `spring-webmvc` with Maven `test` scope for MockMvc coverage of the rate-limit
@@ -92,9 +92,9 @@ These checks hold the acceptance to that scope:
 - The release workflow rechecks test scope and expiry in the effective POMs just before
   publishing.
 
-<a id="closed-in-060"></a>
+<a id="closed-in-051"></a>
 
-### Closed in 0.6.0
+### Closed in 0.5.1
 
 The Boot 2 and Boot 3 starters no longer declare `spring-webmvc` in any scope. Their tests of
 `RateLimitExceededExceptionHandler` call the handler directly inside a mock servlet request and

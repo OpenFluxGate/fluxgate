@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.5.1] – 2026-12-24
+## [0.5.1] – 2026-12-25
 
 A rolling restart is enough to upgrade from 0.5.0: the public API and the configuration properties are unchanged, and both versions can share one Redis. Two notes below need a check first: `DEL` for a Redis user with a list of single commands, and `fluxgate.redis.mode=cluster` for a standalone Redis.
 
@@ -31,7 +31,8 @@ A rolling restart is enough to upgrade from 0.5.0: the public API and the config
 
 ### Security
 
-- The Boot 2 and Boot 3 starters test their Spring MVC exception mapping without Spring MVC on the test classpath. This closes the seven test-scope `spring-webmvc` advisory records accepted for 0.5.0, and the release workflow now fails if either starter declares `spring-webmvc` again. The sample applications run the same mapping through a real `DispatcherServlet`. [Closure record](docs/release-0.5.0-readiness.md#closed-in-060)
+- The Boot 2 and Boot 3 starters test their Spring MVC exception mapping without Spring MVC on the test classpath. This closes the seven test-scope `spring-webmvc` advisory records accepted for 0.5.0, and the release workflow now fails if either starter declares `spring-webmvc` again. The sample applications run the same mapping through a real `DispatcherServlet`. [Closure record](docs/release-0.5.0-readiness.md#closed-in-051)
+- The Boot 3 starter compiles against Spring Security 6.5.10 instead of 6.3.4. The dependency is `provided`, so applications keep their own version.
 - AssertJ moves to 3.27.7, which fixes the test-scope advisory GHSA-rqfh-9r24-8c9r. Applications keep the AssertJ version they choose, because the testkit declares AssertJ as `provided`.
 
 ## [0.5.0] – 2026-11-20
