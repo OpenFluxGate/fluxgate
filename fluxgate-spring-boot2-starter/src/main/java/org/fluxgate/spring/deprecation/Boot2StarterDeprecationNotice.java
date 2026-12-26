@@ -24,10 +24,10 @@ public final class Boot2StarterDeprecationNotice
           + " Spring Boot 2.7 no longer receives open source fixes. Move to"
           + " fluxgate-spring-boot4-starter on Spring Boot 4, or to fluxgate-spring-boot3-starter"
           + " on Spring Boot 3.5. From 0.8.0 every FluxGate module requires Java 17. Migration:"
-          + " https://github.com/OpenFluxGate/fluxgate/blob/main/fluxgate-spring-boot2-starter/README.md#deprecated-in-070."
-          + " Set logging.level."
+          + " https://github.com/OpenFluxGate/fluxgate/blob/v0.7.0/fluxgate-spring-boot2-starter/README.md#deprecated-in-070"
+          + " (set logging.level."
           + LOGGER_NAME
-          + "=ERROR to hide this warning.";
+          + "=ERROR to hide this warning)";
 
   private static final AtomicBoolean LOGGED = new AtomicBoolean();
 

@@ -41,6 +41,14 @@ class Boot2StarterDeprecationNoticeTest {
         .contains("logging.level.org.fluxgate.spring.deprecation=ERROR");
   }
 
+  /** The module leaves the main branch with 0.8.0, and a published jar keeps its link forever. */
+  @Test
+  void theLinkStaysValidAfterTheModuleIsRemoved() {
+    assertThat(Boot2StarterDeprecationNotice.MESSAGE)
+        .contains("/blob/v0.7.0/fluxgate-spring-boot2-starter/README.md#deprecated-in-070 ")
+        .doesNotContain("/main/");
+  }
+
   @Test
   void springBootRegistersTheListenerFromSpringFactories() {
     assertThat(
