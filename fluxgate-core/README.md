@@ -527,7 +527,7 @@ This README makes no throughput or latency claims; measure with the JMH benchmar
 
 ## Roadmap
 
-This module follows the project-wide version (currently the **0.4.0** development line). The
+This module follows the project-wide version (currently the **0.5.x** line). The
 authoritative history is [CHANGELOG.md](../CHANGELOG.md); release steps are in
 [RELEASING.md](../RELEASING.md); planned work is in [ROADMAP.md](../ROADMAP.md).
 

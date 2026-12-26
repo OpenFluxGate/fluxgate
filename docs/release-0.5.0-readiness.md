@@ -2,7 +2,7 @@
 
 [한국어](release-0.5.0-readiness.ko.md)
 
-0.5.0 is in source preparation. Its scope includes Spring Boot 2 and 3, replacing Redis
+This page records the preparation of 0.5.0, published on 20 November 2026. Its scope includes Spring Boot 2 and 3, replacing Redis
 `KEYS` with `SCAN`, and separately released Studio UI fixes. Both starter sources, the
 Boot 2 Java 11 sample, reactor entries, and Java 11 / Boot 2 CI were restored from
 `2423129`.

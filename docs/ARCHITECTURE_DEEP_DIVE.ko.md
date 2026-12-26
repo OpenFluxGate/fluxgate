@@ -1396,6 +1396,7 @@ ARGV[3 + 5 * n]     (선택) "1" = check-only, 아무것도 쓰지 않음
       'buckets must be >= 2 for SLIDING_WINDOW', 'unknown algorithm code: N'
 
 해시 필드: TOKEN_BUCKET  'tokens', 'last_refill_micros'
+                         'debt_until' → 낮춘 한도를 넘는 사용량을 용서하는 시각 (다음 허용 때 지움)
           SLIDING_WINDOW '<서브 버킷 인덱스>@<서브 버킷 길이 micros>' → count
           FIXED_WINDOW   'count', 'window_end_micros'  (키 끝에 ':fw')
           공통           'aside' → 같은 라벨의 다른 구성이 쓰던 카운터 (구성이 바뀐 뒤에만 있음)
@@ -1675,11 +1676,13 @@ public class PollingReloadStrategy extends AbstractReloadStrategy {
     try {
       // 처음 확인할 때는 이 노드가 쓰고 있는 캐시의 룰셋과 비교합니다.
       Optional<RateLimitRuleSet> served = cache.get(ruleSetId);
+      boolean firstCheck = !versionMap.containsKey(ruleSetId);
+      Optional<RateLimitRuleSet> currentOpt = provider.findById(ruleSetId);
+      // 읽는 동안 Pub/Sub이 같은 수정을 기록했을 수 있으므로 저장소를 읽은 뒤에 봅니다.
       Integer previousVersion = versionMap.get(ruleSetId);
-      if (previousVersion == null) {
+      if (previousVersion == null && firstCheck) {
         previousVersion = served.map(this::computeVersion).orElse(null);
       }
-      Optional<RateLimitRuleSet> currentOpt = provider.findById(ruleSetId);
       if (currentOpt.isEmpty()) {
         // Rule set was deleted
         versionMap.remove(ruleSetId);
