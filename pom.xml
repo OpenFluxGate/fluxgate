@@ -49,10 +49,10 @@
         <caffeine.version>3.1.8</caffeine.version>
         <slf4j.version>2.0.18</slf4j.version>
         <!--
-          logback-classic for the tests of fluxgate-core and fluxgate-control-support: the version of
-          the public security-patched 1.6.x line (Java 11 runtime). A property, not a dependencyManagement entry, on purpose: managing
-          it here would override the Logback 1.2.x of the Spring Boot 2.7 BOM in the boot2 starter and
-          the Java 11 sample.
+          Logback for the tests of the modules without Spring Boot. This public line gets security
+          fixes and runs on Java 11. It is a property and not a managed dependency, because a managed
+          version would replace the older Logback of Spring Boot 2.7 in the Boot 2 starter and in the
+          Java 11 sample.
         -->
         <logback.version>1.6.5</logback.version>
         <lettuce.version>6.8.2.RELEASE</lettuce.version>

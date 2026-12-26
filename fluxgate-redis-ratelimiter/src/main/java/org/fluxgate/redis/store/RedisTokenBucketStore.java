@@ -415,7 +415,7 @@ public class RedisTokenBucketStore {
       if (log.isDebugEnabled() && !checkOnly) {
         log.debug(
             "Token bucket {}: consumed {} permits, {} remaining on band {}, reset at {}",
-            keys[0],
+            withoutCaller(keys[0]),
             permits,
             remainingTokens,
             bandIndex,
@@ -428,7 +428,7 @@ public class RedisTokenBucketStore {
     if (log.isDebugEnabled()) {
       log.debug(
           "Token bucket {}: rejected by band {}, {} remaining, wait {} ns, reset at {}",
-          keys[0],
+          withoutCaller(keys[0]),
           bandIndex,
           remainingTokens,
           nanosToWait,
@@ -436,6 +436,20 @@ public class RedisTokenBucketStore {
     }
     return new BucketState(
         false, remainingTokens, nanosToWait, resetTimeMillis, limit, bandIndex, redisTimeMicros);
+  }
+
+  /**
+   * Names a bucket in a log line by its rule set and rule only.
+   *
+   * <p>What follows them in the key is the caller, and that can be an API key or a user id.
+   */
+  private static String withoutCaller(String bucketKey) {
+    int ruleSet = bucketKey.indexOf('{');
+    int rule = bucketKey.indexOf(':', ruleSet);
+    int caller = bucketKey.indexOf(':', rule + 1);
+    return ruleSet < 0 || rule < 0 || caller < 0
+        ? "***"
+        : bucketKey.substring(0, caller + 1) + "***}";
   }
 
   /**
@@ -538,7 +552,7 @@ public class RedisTokenBucketStore {
           "Lua refund script returned invalid result: " + result, REFUND_SCRIPT_NAME, null);
     }
     if (log.isDebugEnabled()) {
-      log.debug("Refunded {} permits to {}: {}", permits, bucketKeys.get(0), result);
+      log.debug("Refunded {} permits to {}: {}", permits, withoutCaller(bucketKeys.get(0)), result);
     }
     return result;
   }
