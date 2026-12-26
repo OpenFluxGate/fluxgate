@@ -43,6 +43,7 @@ FluxGate 문서에 오신 것을 환영합니다.
 ## 빠른 링크
 
 - [메인 README](../README.ko.md) - 시작 가이드
+- [0.7.0 릴리스 노트](release-0.7.0.ko.md) - Maven 모듈, 올리는 방법, 함께 쓰는 Studio 버전
 - [CHANGELOG](../CHANGELOG.md) - 변경 내역과 Breaking 목록
 - [보안 정책](../SECURITY.md) - 신고 절차, 보안 기본값, 테넌트 격리
 - [기여 가이드](../CONTRIBUTING.ko.md)

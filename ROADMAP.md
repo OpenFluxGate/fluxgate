@@ -1,11 +1,29 @@
 # FluxGate Roadmap
 
 This roadmap lists what has shipped, what the next minor release contains and what follows it.
-Items after 0.7.0 are not dated; they state intent, not commitments. Propose or discuss an item in
+Items that have not shipped are not dated; they state intent, not commitments. Propose or discuss an item in
 [GitHub Discussions](https://github.com/OpenFluxGate/fluxgate/discussions) or with the feature
 request issue template. [CHANGELOG.md](CHANGELOG.md) is the record of what each release changed.
 
 ## Shipped
+
+### 0.7.0 (2026-12-28)
+
+0.7.0 is the release line for applications on a Spring Boot version that Spring still maintains.
+From this version on, FluxGate and [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio)
+share the first two numbers, so matching versions belong together. FluxGate has no 0.6.0, because
+Studio had already used that number.
+
+* **Spring Boot 4 starter** (`fluxgate-spring-boot4-starter`), tested with Boot 4.0, 4.1 and 4.2
+  on Java 17, 21 and 25. Same annotations, properties, filter, aspect, health and metrics as the
+  Boot 3 starter. [Guide](fluxgate-spring-boot4-starter/README.md)
+* **Boot 2 starter deprecated**, with removal in 0.8.0 and a Java 17 baseline for every module
+  announced. [Timeline and migration](fluxgate-spring-boot2-starter/README.md#deprecated-in-070)
+* **Testkit on Maven Central**, depending only on `fluxgate-core`, with HTTP header assertions and
+  a failing handler for store outages. [Testkit](fluxgate-testkit/README.md)
+* Release integrity: the release workflow verifies the signed tag, and attaches build provenance
+  and SBOM attestations next to the signed Maven Central artifacts.
+* HTTPS address for the live API demo.
 
 ### 0.5.1 (2026-12-27)
 
@@ -47,30 +65,12 @@ There was no 0.4 release. This work was developed as the 0.4 line and is part of
 * Separate Boot 2 and Boot 3 starters, and a CycloneDX SBOM on every release.
 * Rule management UI in [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio).
 
-## Next: 0.7.0
-
-0.7.0 is the release line for applications on a Spring Boot version that Spring still maintains.
-From this version on, FluxGate and [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio)
-share the first two numbers, so matching versions belong together. FluxGate has no 0.6.0, because
-Studio had already used that number.
-
-* **Spring Boot 4 starter** (`fluxgate-spring-boot4-starter`), tested with Boot 4.0, 4.1 and 4.2
-  on Java 17, 21 and 25. Same annotations, properties, filter, aspect, health and metrics as the
-  Boot 3 starter. [Guide](fluxgate-spring-boot4-starter/README.md)
-* **Boot 2 starter deprecated**, with removal in 0.8.0 and a Java 17 baseline for every module
-  announced. [Timeline and migration](fluxgate-spring-boot2-starter/README.md#deprecated-in-070)
-* **Testkit on Maven Central**, depending only on `fluxgate-core`, with HTTP header assertions and
-  a failing handler for store outages. [Testkit](fluxgate-testkit/README.md)
-* Release integrity: the release workflow verifies the signed tag, and attaches build provenance
-  and SBOM attestations next to the signed Maven Central artifacts.
-* HTTPS address for the live API demo.
-
-## After 0.7.0
-
-### 0.8.0
+## Next: 0.8.0
 
 * Remove the Boot 2 starter and the Java 11 sample.
 * Raise every FluxGate module, including the core SDKs and the testkit, to Java 17.
+
+## After 0.8.0
 
 ### Reactive stack
 

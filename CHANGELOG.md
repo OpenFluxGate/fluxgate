@@ -1,6 +1,6 @@
 # Changelog
 
-> **0.5.x** includes starters for Boot 2 and Boot 3. See the [release readiness checks](docs/release-0.5.0-readiness.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice). `[Unreleased]` collects the changes for 0.7.0; [ROADMAP.md](ROADMAP.md) lists what 0.7.0 is planned to contain. There is no 0.6.0: from 0.7.0 on, FluxGate and FluxGate Studio share the first two numbers, and Studio had already used 0.6.0.
+> **0.7.x** includes starters for Spring Boot 4, 3.5 and 2.7. See the [0.7.0 release notes](docs/release-0.7.0.md), the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice) and the [roadmap](ROADMAP.md) for what comes next.
 
 
 All notable changes to FluxGate are documented in this file.
@@ -8,7 +8,11 @@ All notable changes to FluxGate are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.0] – 2026-12-28
+
+FluxGate and FluxGate Studio share the first two numbers from this release on. There is no 0.6.0, because Studio had already used 0.6.0 and 0.6.1. For Maven coordinates and upgrade steps, see the [Core 0.7.0 release notes](docs/release-0.7.0.md) ([한국어](docs/release-0.7.0.ko.md)).
+
+A rolling restart is enough to upgrade from 0.5.1: the public API, the configuration properties and the data in Redis and MongoDB are unchanged. Check three things first. A custom API key header is no longer in the request context, so a rule whose matcher names it no longer applies. Patterns that end with `/*` or `/` also apply to a path with a slash at the end. The Envoy service refuses a route whose host names a port, and an encoded exclude pattern also needs the readable form. The [release notes](docs/release-0.7.0.md#upgrading) describe each of them. An upgrade from 0.5.0 also needs the three checks of 0.5.1 below.
 
 ### Added
 
@@ -23,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The MongoDB and Redis end-to-end tests moved from `fluxgate-testkit` to the new, unpublished `fluxgate-integration-tests` module, without the duplicate copy that was kept there. New tests check that three limiter instances share one Redis bucket. `-Dfluxgate.it.require=true`, which CI and the release workflow set, makes these tests fail instead of skip when Redis or MongoDB is missing.
 - CI runs the testkit on Java 11 and on JUnit 6.0.3, and a snapshot test fails the build when a public testkit signature changes.
-- `ROADMAP.md` now lists what 0.5.0 and the 0.4 development line shipped, what 0.7.0 contains, the 0.8.0 removals, and the reactive stack (WebFlux and Spring Cloud Gateway filters) as the next feature work. `SECURITY.md`, `GOVERNANCE.md` and this file no longer describe 0.5.0 as a release candidate. `SECURITY.md` also no longer says that the filter reads identity headers by default; since 0.4 it uses the authenticated principal.
+- `ROADMAP.md` now lists what each release shipped, the 0.8.0 removals, and the reactive stack (WebFlux and Spring Cloud Gateway filters) as the next feature work. `SECURITY.md`, `GOVERNANCE.md` and this file no longer describe 0.5.0 as a release candidate. `SECURITY.md` also no longer says that the filter reads identity headers by default; since 0.4 it uses the authenticated principal.
 - `fluxgate-redis-ratelimiter` works with Lettuce 7, which Spring Boot 4.1 and 4.2 manage. 0.5.x does not: it calls a method that Lettuce 7 removed. Use the same FluxGate version for the starter and the Redis module.
 - The README names three more limitations: requests wait for MongoDB when rules must be loaded during an outage, they wait up to `fluxgate.redis.timeout-ms` when an established Redis connection breaks, and a broken Redis connection can charge a request twice. The 0.4 migration guide promised otherwise. [Limitations](README.md#limitations)
 - The guides name what a limit needs to apply: AspectJ for `@RateLimit`, header collection for rules with a header condition, and `keyStrategyId` in a MongoDB rule. The MongoDB example of the README lacked it, and every request was answered with 503. The address of a Redis Cluster needs a scheme for every node. The READMEs asked for hosts separated by commas, and with such an address the limiter never connected. The error now says what is missing. On Spring Boot 2.7 the MongoDB module needs a newer driver than Boot manages. [Override](fluxgate-spring-boot2-starter/README.md#mongodb-driver) If you declared `mongodb-driver-sync` 5.2.1 as the README of the MongoDB module used to ask, remove it before you move to Spring Boot 4, which does not start with it.
@@ -1483,6 +1487,7 @@ See [docs/en/operations/migration-0.4.md](docs/en/operations/migration-0.4.md)
 for the full upgrade walkthrough
 ([한국어](docs/ko/operations/migration-0.4.ko.md)).
 
-[Unreleased]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/OpenFluxGate/fluxgate/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.1...v0.7.0
 [0.5.1]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/OpenFluxGate/fluxgate/compare/v0.3.7...v0.5.0

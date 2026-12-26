@@ -49,6 +49,7 @@ layer that has no English equivalent:
 ## Quick Links
 
 - [Main README](../README.md) - Getting started guide
+- [0.7.0 release notes](release-0.7.0.md) - Maven modules, upgrade steps, matching Studio version
 - [Changelog](../CHANGELOG.md) - What changed, with the breaking list
 - [Security Policy](../SECURITY.md) - Reporting, secure defaults, tenant isolation
 - [Contributing Guide](../CONTRIBUTING.md)

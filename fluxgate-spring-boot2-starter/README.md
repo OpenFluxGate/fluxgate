@@ -17,7 +17,7 @@ receives open source fixes, and 0.8.0 raises every FluxGate module to Java 17.
 
 | Release | What happens |
 |---|---|
-| 0.7.0 | The starter is deprecated. `@RateLimit`, `@EnableFluxgateFilter` and `@EnableFluxgateAspect` are marked `@Deprecated(forRemoval = true)`, and the application logs one warning at startup. Everything else works as in 0.5.1. |
+| 0.7.0 | The starter is deprecated. `@RateLimit`, `@EnableFluxgateFilter` and `@EnableFluxgateAspect` are marked `@Deprecated(forRemoval = true)`, and the application logs one warning at startup. Everything else works as in 0.5.1, apart from the changes in the [upgrade notes](../docs/release-0.7.0.md#upgrading). |
 | 0.7.x | Security and bug fixes for FluxGate's own code in this starter continue for at least 90 days after the 0.7.0 release, as the [end-of-life policy](../GOVERNANCE.md#end-of-life) requires, even if 0.8.0 ships earlier. |
 | 0.8.0 | The starter and the Java 11 sample are removed. Core, the MongoDB and Redis adapters, Control Support and the testkit require Java 17. |
 
