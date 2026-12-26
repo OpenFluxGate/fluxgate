@@ -46,7 +46,7 @@ Any other store (Hazelcast, a database, ...) needs your own `RateLimiter` implem
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-core</artifactId>
-    <version>0.5.1</version>
+    <version>0.7.0</version>
 </dependency>
 ```
 

@@ -135,12 +135,12 @@ Limiter로, 첫 데모나 단일 인스턴스 서비스에 적합합니다. **�
 
 - Java 17+ 및 Maven 3.8+ (경로 A)
 - 기존 Spring Boot 웹 애플리케이션; 아래 예제에 `/api/hello` 컨트롤러를 포함합니다.
-- Java 11과 Spring Boot 2.7에서는 [Boot 2 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.1)를 사용합니다. 이 스타터는 deprecated이며 0.8.0에서 제거됩니다. 0.8.0부터 모든 FluxGate 모듈은 Java 17 이상이 필요합니다. [Boot 2 deprecation 안내](fluxgate-spring-boot2-starter/README.md#deprecated-in-070)를 참고하세요.
+- Java 11과 Spring Boot 2.7에서는 [Boot 2 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.7.0)를 사용합니다. 이 스타터는 deprecated이며 0.8.0에서 제거됩니다. 0.8.0부터 모든 FluxGate 모듈은 Java 17 이상이 필요합니다. [Boot 2 deprecation 안내](fluxgate-spring-boot2-starter/README.md#deprecated-in-070)를 참고하세요.
 - Spring Boot 4.0, 4.1, 4.2에서는 Boot 4 스타터를 사용합니다. [Spring Boot 4](#spring-boot-4)를 참고하세요.
 - Docker (경로 B, Redis/MongoDB 시작용)
 
-아래 예제처럼 애플리케이션의 `pom.xml`에 [Maven Central의 Boot 3 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.5.1)를 추가하세요.
-스타터와 함께 사용하는 FluxGate 어댑터에는 같은 그룹 `io.github.openfluxgate`와 버전 `0.5.1`을 지정합니다.
+아래 예제처럼 애플리케이션의 `pom.xml`에 [Maven Central의 Boot 3 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.7.0)를 추가하세요.
+스타터와 함께 사용하는 FluxGate 어댑터에는 같은 그룹 `io.github.openfluxgate`와 버전 `0.7.0`을 지정합니다.
 Spring 호환 범위와 아직 확정하지 않은 LTS 보안 지원 범위는
 [지원 표](GOVERNANCE.md#supported-spring-boot-and-java-matrix)와
 [보안 정책](SECURITY.md#support-scope-of-07x)에 명시했습니다.
@@ -184,7 +184,7 @@ Redis와 MongoDB 모듈은 모든 스타터에서 선택(optional) 의존성이�
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot3-starter</artifactId>
-    <version>0.5.1</version>
+    <version>0.7.0</version>
 </dependency>
 <dependency>
     <groupId>org.springframework.boot</groupId>
@@ -311,7 +311,7 @@ Content-Type: application/problem+json;charset=UTF-8
 #### B-1. Redis 시작
 
 ```bash
-git clone --depth 1 --branch v0.5.1 https://github.com/OpenFluxGate/fluxgate.git
+git clone --depth 1 --branch v0.7.0 https://github.com/OpenFluxGate/fluxgate.git
 cd fluxgate
 # docker/infra/redis-standalone.yml이 프로젝트에 포함되어 있습니다 (포트는 127.0.0.1에만 바인딩)
 docker compose -f docker/infra/redis-standalone.yml up -d
@@ -324,13 +324,13 @@ docker compose -f docker/infra/redis-standalone.yml up -d
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot3-starter</artifactId>
-    <version>0.5.1</version>
+    <version>0.7.0</version>
 </dependency>
 <!-- Redis Rate Limiter (Lua 기반, 원자적) -->
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-redis-ratelimiter</artifactId>
-    <version>0.5.1</version>
+    <version>0.7.0</version>
 </dependency>
 ```
 
@@ -371,7 +371,7 @@ Maven 의존성 추가:
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-mongo-adapter</artifactId>
-    <version>0.5.1</version>
+    <version>0.7.0</version>
 </dependency>
 ```
 
@@ -652,7 +652,7 @@ curl http://localhost:8083/api/hello
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-control-support</artifactId>
-    <version>0.5.1</version>
+    <version>0.7.0</version>
 </dependency>
 ```
 
