@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - The release workflow refuses to publish unless the release tag is an annotated tag signed by the pinned release key, and the Maven signing key is that same key. Each release now carries build provenance for every released file and an SBOM attestation for the binary JARs (`actions/attest` v4.2.2), plus a `SHA256SUMS` asset. `gh attestation verify` checks a JAR downloaded from Maven Central. RELEASING.md records when the only maintainer may approve the release environment through the administrator bypass, and how to return to two-person approval. [Release checklist](RELEASING.md#approving-the-release-environment-as-the-only-maintainer)
+- The warning about several addresses in standalone mode no longer shows the Redis password. Only applications that choose `RedisMode.STANDALONE` in code and pass more than one URI were affected; the starters never do that.
 
 ## [0.5.1] – 2026-12-27
 

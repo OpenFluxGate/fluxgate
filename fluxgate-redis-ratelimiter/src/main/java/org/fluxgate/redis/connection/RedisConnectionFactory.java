@@ -72,7 +72,9 @@ public final class RedisConnectionFactory {
     switch (mode) {
       case STANDALONE:
         if (uris.size() > 1) {
-          log.warn("Multiple URIs provided for standalone mode, using first: {}", uris.get(0));
+          log.warn(
+              "Multiple URIs provided for standalone mode, using first: {}",
+              RedisUriUtils.mask(uris.get(0)));
         }
         return new StandaloneRedisConnection(uris.get(0), timeout);
       case CLUSTER:
