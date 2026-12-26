@@ -12,13 +12,13 @@
 
 English | [한국어](README.ko.md)
 
-<!-- Replace these links with the HTTPS demo addresses before the 0.6.0 release. -->
+<!-- The Studio demo link moves to HTTPS in a separate change. -->
 > **🚀 Live Demo** - Try FluxGate without installation:
 >
 > | Demo | Description | Link |
 > |------|-------------|------|
 > | **FluxGate Studio** | Admin UI for rate limit rule management | [Open Demo](http://13.124.192.116:3000/) |
-> | **FluxGate API** | Rate limiting API with Swagger UI | [Open Swagger](http://13.124.192.116:8080/swagger-ui/index.html) |
+> | **FluxGate API** | Rate limiting API with Swagger UI | [Open Swagger](https://demo.openfluxgate.org/swagger-ui/index.html) |
 
 **FluxGate** is a distributed rate limiting framework for Java applications. Built on top of [Bucket4j](https://github.com/bucket4j/bucket4j), it provides Redis-backed distributed rate limiting, MongoDB rule management, and Spring Boot integration.
 

@@ -55,7 +55,7 @@ There was no 0.4 release. This work was developed as the 0.4 line and is part of
   classpath, which closes the seven test-scope advisory records accepted for 0.5.0.
 * Release integrity: the release workflow verifies the signed tag, and attaches build provenance
   and SBOM attestations next to the signed Maven Central artifacts.
-* HTTPS addresses for the live demo.
+* HTTPS address for the live API demo.
 
 ## After 0.6.0
 
