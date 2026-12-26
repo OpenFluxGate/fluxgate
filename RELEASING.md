@@ -2,7 +2,7 @@
 
 For the 0.6.0 line the JDK 21 publishing build covers ten Maven POMs and nine binary JARs (the testkit is published for the first time), together with sources, Javadoc and the aggregate SBOM. Run the independent applications from a clean local Maven installation before promotion. The Boot 4 advisory check resolves its own runtime tree and queries reviewed high/critical advisories. The existing scoped exceptions apply to the legacy starters. [Boot 4 consumer contract](fluxgate-spring-boot4-starter/README.md)
 
-> Verify both Boot 2 and Boot 3 on the release candidate. Dependency Review blocks every high or critical advisory except the Boot 2 HTTP Invoker record, and the release workflow checks that neither legacy starter declares Spring MVC before signing and uploading. The seven MVC test records accepted for 0.5.0 are closed. [Spring dependency notice](docs/release-0.5.0-readiness.md#closed-in-060)
+> Verify both Boot 2 and Boot 3 on the release candidate. Dependency Review blocks every high or critical advisory except the Boot 2 HTTP Invoker record, and the release workflow checks that neither legacy starter declares Spring MVC before signing and uploading. The seven MVC test records accepted for 0.5.0 are closed. [Spring dependency notice](docs/release-0.5.0-readiness.md#closed-in-051)
 
 
 This document is for maintainers who are cutting a release.
@@ -12,7 +12,8 @@ This document is for maintainers who are cutting a release.
 * Signing key configured: `~/.gnupg` with the key registered in Maven Central.
 * `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD` available (or stored in
   the GitHub Actions environment named `release`).
-* You are on a dedicated `release/x.y.z` branch (created from `main`) with a
+* You are on a dedicated `release/x.y.z` branch (created from `main`, or from
+  `maintenance/X.Y.x` for a patch) with a
   clean working tree. The release workflow triggers only on pushes to
   version-shaped branches (`release/X.Y.Z` or `release/X.Y.Z-qualifier`), so a
   release branch is required, and a branch such as `release/0.4-hardening`
@@ -277,15 +278,19 @@ pin only together with its tag comment.
 
 If you need to patch a released version while `main` already has unrelated in-progress work:
 
-1. Create a branch from the release tag: `git checkout -b release/0.6.1 v0.6.0`
-2. Cherry-pick the fix(es): `git cherry-pick <sha>`
-3. Follow steps 2–7 above on that branch, including the approval conditions below. Skip step 8: it resets `main` to the next SNAPSHOT,
+1. Create `maintenance/X.Y.x` from the release tag, or use the existing one.
+2. Bring in the fixes, the changelog and the version (steps 2–4) through PRs against that branch, so CI runs on them.
+3. Create `release/X.Y.Z` from it and follow steps 5–7, including the [approval conditions](#approving-the-release-environment-as-the-only-maintainer). Skip step 8: it resets `main` to the next SNAPSHOT,
    which a patch branch must not do.
 4. Backport the CHANGELOG entry and fix to `main` via a separate PR.
 
 ---
 
 ## Rollback
+
+If the workflow fails before "Publish to Maven Central", nothing is published and the job can run
+again. If it fails in or after that step, look the version up in the Central portal first. When it
+is there, do not run the job again; create the GitHub Release by hand with the jars and `bom.json`.
 
 Maven Central deployments cannot be deleted. If a broken release reaches Central:
 

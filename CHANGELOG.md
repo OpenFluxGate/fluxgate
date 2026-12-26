@@ -1,6 +1,6 @@
 # Changelog
 
-> **0.5.0** (2026-11-20) is the latest release. `[Unreleased]` collects the changes for 0.6.0; [ROADMAP.md](ROADMAP.md) lists what 0.6.0 is planned to contain. For 0.5.0 applications, see the [Spring dependency notice](docs/release-0.5.0-readiness.md#spring-dependency-notice).
+> **0.5.x** includes starters for Boot 2 and Boot 3. See the [release readiness checks](docs/release-0.5.0-readiness.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice). `[Unreleased]` collects the changes for 0.6.0; [ROADMAP.md](ROADMAP.md) lists what 0.6.0 is planned to contain.
 
 
 All notable changes to FluxGate are documented in this file.
@@ -29,14 +29,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `fluxgate-spring-boot2-starter` is deprecated and will be removed in 0.7.0. Spring Boot 2.7 no longer receives open source fixes. Its `@RateLimit`, `@EnableFluxgateFilter` and `@EnableFluxgateAspect` are marked `@Deprecated(since = "0.6.0", forRemoval = true)`, and applications log one warning at startup on the `org.fluxgate.spring.deprecation` logger. Fixes for the starter continue on 0.6.x for at least 90 days after this release. Move to `fluxgate-spring-boot4-starter`. [Migration](fluxgate-spring-boot2-starter/README.md#deprecated-in-060)
 - Java 11 support is deprecated. From 0.7.0 every FluxGate module, including the core, MongoDB and Redis SDKs, Control Support and the testkit, requires Java 17. [Java 17 baseline](GOVERNANCE.md#java-17-baseline-from-070)
 
-### Fixed
-
-- `fluxgate.redis.mode=cluster` now opens a cluster connection when `fluxgate.redis.uri` names a single seed node. The starters passed only the URI to the Redis module, which recognises a cluster only from a list of nodes, so a single seed URI opened a standalone connection and every key outside that node's slots failed with `MOVED`. Applies to the Boot 2 and Boot 3 starters and to the new Boot 4 starter.
-
 ### Security
 
 - The release workflow refuses to publish unless the release tag is an annotated tag signed by the pinned release key, and the Maven signing key is that same key. Each release now carries build provenance for every released file and an SBOM attestation for the binary JARs (`actions/attest` v4.2.2), plus a `SHA256SUMS` asset. `gh attestation verify` checks a JAR downloaded from Maven Central. RELEASING.md records when the only maintainer may approve the release environment through the administrator bypass, and how to return to two-person approval. [Release checklist](RELEASING.md#approving-the-release-environment-as-the-only-maintainer)
-- The Boot 2 and Boot 3 starters test their Spring MVC exception mapping without Spring MVC on the test classpath. This closes the seven test-scope `spring-webmvc` advisory records accepted for 0.5.0, and the release workflow now fails if either starter declares `spring-webmvc` again. The sample applications run the same mapping through a real `DispatcherServlet`. [Closure record](docs/release-0.5.0-readiness.md#closed-in-060)
+
+## [0.5.1] – 2026-12-27
+
+A rolling restart is enough to upgrade from 0.5.0: the public API and the configuration properties are unchanged, and both versions can share one Redis. Check three things:
+
+- A Redis user with a list of single commands needs `+del`.
+- `fluxgate.redis.mode=cluster` with one node in the URI now needs a Redis Cluster whose announced addresses the application can reach. Everything else needs `auto` or `standalone`. With a wrong setting the application still starts by default, but every limited request is answered with 503, or passes without a limit under `failure-behavior=ALLOW`.
+- Finish the restart before you change the limit, window or algorithm of a band that keeps its label. Nodes on 0.5.0 answer a new window or algorithm with `POLICY_RESET_REQUIRED`.
+
+### Changed
+
+- An admitted request on an existing token bucket issues 8 Redis commands instead of 18 with one band, and 22 instead of 52 with three. Published rules need one more per band. The script reads every key once and writes the policy metadata only when it changes. Keys, arguments and results stay the same.
+- The consume script also calls `DEL`, when a band keeps its label but changes its window or algorithm. The ACL in the README of the Redis module allows it. A Redis user with a list of single commands needs `+del`.
+
+### Fixed
+
+- Rules without a published revision no longer leave a revision key behind for seven days per caller. Redis memory again follows the callers that are active in a window, not every caller of the last week. The keys that 0.5.0 left behind expire within that time.
+- A rule without a published revision keeps working when a band keeps its label but changes its window or algorithm. Every caller with an existing bucket used to get `POLICY_RESET_REQUIRED` until that bucket expired, and the errors could open the circuit breaker for unrelated rule sets. A token bucket now counts its usage on. Any other change starts a new counter, and nodes that do not know the change yet go on with the old one. Until every node knows such a change, each of the two limits applies on its own. Published rules still need a new counter epoch for such a change.
+- Lowering the limit of a token bucket no longer blocks a heavy caller for days, unless the rule is published. The caller waits for about one window at most. The wait used to grow with the usage, up to the maximum bucket TTL of seven days, and beyond that every request failed. Callers that 0.5.0 already blocked are let in about one window after their first request to 0.5.1.
+- A request that crosses the end of a calendar quota (`DAILY`, `WEEKLY`, `MONTHLY`) is charged to the next period. It used to fail with `expired calendar window` when the application clock was slightly behind Redis at midnight.
+- Polling notices edits and deletions made between the first use of a rule set and the first poll, and edits of the allow and deny lists. Without a Pub/Sub secret polling is the default, and such an edit had no effect until the rule cache expired, five minutes by default. An edit of the lists alone does not reset the counters. Each poll reads the rule set from the `RuleCache`, which a custom implementation sees as extra `get` calls and the statistics as hits.
+- `Retry-After`, the `WAIT_FOR_REFILL` wait and the reset time of a token bucket count from the last refill. They used to add up to one refill interval: with one request per minute a client was told to wait 60 seconds even when the token was due in 3.
+- `fluxgate.redis.mode=cluster` opens a cluster connection when `fluxgate.redis.uri` names a single node. The starters used to pass only the URI to the Redis module, which recognises a cluster only from a list of nodes, so every key outside that node's slots failed with `MOVED`. An application that sets `cluster` for one standalone Redis worked with 0.5.0 and no longer connects; the log names the setting.
+
+### Security
+
+- The Boot 2 and Boot 3 starters test their Spring MVC exception mapping without Spring MVC on the test classpath. This closes the seven test-scope `spring-webmvc` advisory records of the starters accepted for 0.5.0, and the release workflow now fails if either starter declares `spring-webmvc` again. The sample applications run the same mapping through a real `DispatcherServlet`. [Closure record](docs/release-0.5.0-readiness.md#closed-in-051)
+- `fluxgate-envoy-extauth` bundles Tomcat 10.1.63 instead of 10.1.61. The service does not use the features behind the severe fixes, such as RewriteValve, HTTP/2, AJP, clustering and asynchronous dispatch. CVE-2026-136767, which Apache rates low, concerns the default HTTP connector.
+- `fluxgate-envoy-extauth` still bundles Spring Boot 3.5.16 and Spring Framework 6.2.19. These lines get no public fixes any more, and scanners report advisories for them, among others GHSA-pc63-qcmh-9cmg, GHSA-j9f9-w8pj-32f8, GHSA-qrf8-rpgm-gx6r and GHSA-53cv-4frm-9p27. The service uses none of the features these four concern: `XsltView`, server-sent view fragments, `EndpointRequest` and `PathRequest`, WebFlux on Jetty.
+- The Boot 3 starter compiles against Spring Security 6.5.10 instead of 6.3.4. The dependency is `provided`, so applications keep their own version.
 - AssertJ moves to 3.27.7, which fixes the test-scope advisory GHSA-rqfh-9r24-8c9r. Applications keep the AssertJ version they choose, because the testkit declares AssertJ as `provided`.
 
 ## [0.5.0] – 2026-11-20
@@ -1417,5 +1442,6 @@ See [docs/en/operations/migration-0.4.md](docs/en/operations/migration-0.4.md)
 for the full upgrade walkthrough
 ([한국어](docs/ko/operations/migration-0.4.ko.md)).
 
-[Unreleased]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/OpenFluxGate/fluxgate/compare/v0.3.7...v0.5.0

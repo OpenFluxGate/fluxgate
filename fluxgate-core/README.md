@@ -46,12 +46,9 @@ Any other store (Hazelcast, a database, ...) needs your own `RateLimiter` implem
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-core</artifactId>
-    <version>0.4.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
-
-`0.4.0` is the upcoming release (see `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md)); a build
-from this branch produces `0.5.0`.
 
 ### Basic Usage
 
@@ -530,7 +527,7 @@ This README makes no throughput or latency claims; measure with the JMH benchmar
 
 ## Roadmap
 
-This module follows the project-wide version (currently the **0.4.0** development line). The
+This module follows the project-wide version (currently the **0.5.x** line). The
 authoritative history is [CHANGELOG.md](../CHANGELOG.md); release steps are in
 [RELEASING.md](../RELEASING.md); planned work is in [ROADMAP.md](../ROADMAP.md).
 

@@ -328,8 +328,8 @@ class MongoRedisIsolationAndKeysIntegrationTest {
       assertTrue(ttl > 0, "Key should have TTL set");
       System.out.println("      TTL: " + ttl + " seconds");
 
-      // Policy metadata and revision fences share the run's namespace but are not buckets.
-      // Check those through each bucket's actual companion keys below.
+      // Policy metadata shares the run's namespace but is not a bucket.
+      // Check it through each bucket's actual companion key below.
       if (key.startsWith("fluxgate:policy:")) {
         continue;
       }
@@ -347,9 +347,9 @@ class MongoRedisIsolationAndKeysIntegrationTest {
       assertEquals("0", metadata.get("revision"));
       assertEquals("10", metadata.get("capacity"));
       assertEquals("30000000", metadata.get("window_micros"));
-      assertTrue(
+      assertFalse(
           keys.contains(RedisTokenBucketStore.revisionKey(key)),
-          "Rule revision fence should exist");
+          "Only published rules need a revision fence");
     }
     assertEquals(1, bucketCount, "One rule and one band should create exactly one bucket");
 

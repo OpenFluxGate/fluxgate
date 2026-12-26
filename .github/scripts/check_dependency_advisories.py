@@ -34,7 +34,7 @@ RUNTIME_EXCEPTION = {
     "scope": "runtime",
 }
 
-# Release 0.6.0 closed the seven temporary test exceptions that 0.5.0 accepted for Spring MVC
+# Release 0.5.1 closed the seven temporary test exceptions that 0.5.0 accepted for Spring MVC
 # 5.3.39 in the Boot 2 starter and 6.2.19 in the Boot 3 starter. Both starters test their MVC
 # exception mapping without Spring MVC now, and the sample applications run it through a real
 # DispatcherServlet. No advisory is waived for test scope any more. The release check proves on

@@ -1,6 +1,6 @@
 # Security Policy
 
-> **0.5.0** (2026-11-20) is the latest release and includes the Boot 2 and Boot 3 starters. See the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice). The next release, 0.6.0, adds a Boot 4 starter and deprecates the Boot 2 starter ([roadmap](ROADMAP.md)).
+> **0.5.x** includes starters for Boot 2 and Boot 3. See the [release readiness checks](docs/release-0.5.0-readiness.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice). The next release, 0.6.0, adds a Boot 4 starter and deprecates the Boot 2 starter ([roadmap](ROADMAP.md)).
 
 
 ## Supported Versions
@@ -24,9 +24,9 @@ From 0.7.0 every FluxGate module requires Java 17.
 
 <a id="050-source-preparation"></a>
 
-### 0.5.x and the legacy support boundary
+### Support scope of 0.5.x
 
-0.5.0 was published on 2026-11-20. It is not an LTS line: no LTS maintenance period, backport scope
+0.5.x is a published release line, not an LTS support commitment: no LTS maintenance period, backport scope
 or end-of-life date has been committed ([end-of-life policy](GOVERNANCE.md#end-of-life)). See the
 [compatibility matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix).
 Java 11-compatible transport dependencies receive public security patches. Upstream security

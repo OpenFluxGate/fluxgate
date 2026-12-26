@@ -67,7 +67,7 @@ class CompositeMarkSeenTest {
             provider,
             ruleCache,
             Duration.ofMillis(50), // fast poll for test
-            Duration.ZERO);
+            Duration.ofMillis(100)); // the first poll comes after the event of the primary
 
     // Collect events
     List<RuleReloadEvent> events = new ArrayList<>();

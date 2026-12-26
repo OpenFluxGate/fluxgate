@@ -10,6 +10,7 @@ import java.util.Map;
 import org.fluxgate.redis.config.RedisRateLimiterConfig;
 import org.fluxgate.redis.connection.RedisConnectionProvider;
 import org.fluxgate.redis.support.RedisContainerSupport;
+import org.fluxgate.redis.support.StoreWireFormat;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -298,8 +299,8 @@ class MultiAlgorithmLuaIntegrationTest {
 
       assertThat(result.get(ALLOWED)).as("old-geometry counts must not be summed").isEqualTo(1L);
       assertThat(result.get(MIN_REMAINING)).isEqualTo(2L);
-      // and they were removed, so they cannot come back into range later
-      assertThat(redis.hgetall(key)).hasSize(1).containsValue("1");
+      // and they left the sub-bucket fields, so they cannot come back into range later
+      assertThat(redis.hgetall(key).keySet()).filteredOn(name -> name.contains("@")).hasSize(1);
     }
 
     @Test
@@ -842,7 +843,7 @@ class MultiAlgorithmLuaIntegrationTest {
     args[0] = String.valueOf(permits);
     args[1] = String.valueOf(maxTtlSeconds);
     System.arraycopy(bandArgs, 0, args, 2, bandArgs.length);
-    return redis.eval(scripts.getTokenBucketConsumeScript(), keys, args);
+    return StoreWireFormat.eval(redis, scripts.getTokenBucketConsumeScript(), keys, args);
   }
 
   private static List<Long> consumeFenced(String[] bandArgs, long revision, String... buckets) {
@@ -927,6 +928,6 @@ class MultiAlgorithmLuaIntegrationTest {
   }
 
   private static String keyPattern() {
-    return RedisContainerSupport.KEY_PREFIX + "bucket:{multi-alg-" + RUN_ID + "}:*";
+    return RedisContainerSupport.KEY_PREFIX + "*{multi-alg-" + RUN_ID + "}:*";
   }
 }

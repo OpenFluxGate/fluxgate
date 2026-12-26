@@ -142,18 +142,18 @@ patches are expected to work but are not tested. The upstream support dates come
 is the only FluxGate Spring integration on a line that Spring still maintains as open source.
 [Boot 4 application guide](fluxgate-spring-boot4-starter/README.md)
 
-### 0.5.0 Spring Boot and Java matrix
+### 0.5.x Spring Boot and Java matrix
 
-This table describes the published **0.5.0** release, which is not an LTS line.
+This table describes the **0.5.x** releases, not an LTS contract.
 Compatibility and upstream security maintenance are separate. Server support scope remains
-pending; the [security policy](SECURITY.md#050-source-preparation) records the remaining boundary.
+pending; the [security policy](SECURITY.md#support-scope-of-05x) records the remaining boundary.
 
 | FluxGate scope | Spring Boot | Java minimum | Status |
 |---|---|---|---|
 | Core, Mongo and Redis SDK | Not required | 11 | Java 11-compatible library line; the full build uses Java 21 |
 | Boot 2 starter | 2.7.18 / Spring 5.3.39 | 11 | Legacy compatibility; upstream OSS EOL, conditional advisories remain |
 | Boot 3 starter and Spring control integration | 3.5.16 / Spring 6.2.19 | 17 | Legacy compatibility; upstream OSS EOL |
-| Current Envoy authorization server | 3.5.16 / Spring 6.2.19 | 17 | Published in 0.5.0; maintained server baseline and residual advisories unresolved |
+| Current Envoy authorization server | 3.5.16 / Spring 6.2.19 | 17 | Upstream OSS EOL; residual advisories are listed in the [changelog](CHANGELOG.md) |
 
 Java 11 is required to compile the core library and the boot2 starter. Java 17
 is required to run the boot3 starter. Java 21 is required for the sample
