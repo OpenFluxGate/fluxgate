@@ -144,6 +144,9 @@ Ant-style include/exclude patterns then decide which of those it checks. A patte
 from checking the two dedicated endpoints a second time. Patterns are matched against the literal
 request path.
 
+All three filters follow `fluxgate.ratelimit.failure-behavior`, and `fluxgate.ratelimit.enabled: false`
+removes them.
+
 ## RequestContext Customization
 
 `MultipleFiltersConfig` registers a `RequestContextCustomizer` bean that builds the composite

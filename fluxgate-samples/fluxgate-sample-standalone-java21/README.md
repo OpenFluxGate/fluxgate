@@ -203,7 +203,8 @@ curl http://localhost:8085/api/test/info | jq
 Each registration also sets a servlet URL pattern (`/api/test/composite/*`,
 `/api/test/multi-filter/*`, `/api/test/*`); the include/exclude patterns above decide which of those
 requests the filter actually limits. All three filters share the `StandaloneRateLimitHandler` bean and
-the `RequestContextCustomizer`.
+the `RequestContextFactory`, which hands them the identity, proxy and header settings of `fluxgate.ratelimit`.
+They also follow its `failure-behavior`, and `enabled: false` removes them.
 
 ### Important: Excluding Overlapping URL Patterns
 

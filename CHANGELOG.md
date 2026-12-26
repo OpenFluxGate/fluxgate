@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `fluxgate-spring-boot2-starter` is deprecated and will be removed in 0.8.0. Spring Boot 2.7 no longer receives open source fixes. Its `@RateLimit`, `@EnableFluxgateFilter` and `@EnableFluxgateAspect` are marked `@Deprecated(since = "0.7.0", forRemoval = true)`, and applications log one warning at startup on the `org.fluxgate.spring.deprecation` logger. Fixes for the starter continue on 0.7.x for at least 90 days after this release. Move to `fluxgate-spring-boot4-starter`. [Migration](fluxgate-spring-boot2-starter/README.md#deprecated-in-070)
 - Java 11 support is deprecated. From 0.8.0 every FluxGate module, including the core, MongoDB and Redis SDKs, Control Support and the testkit, requires Java 17. [Java 17 baseline](GOVERNANCE.md#java-17-baseline-from-080)
 
+### Fixed
+
+- The filters that the standalone samples build themselves follow the settings of `fluxgate.ratelimit` for the identity, the proxies, the request headers, `failure-behavior` and `enabled`. With `FLUXGATE_IDENTITY_SOURCE=HEADERS`, as their READMEs ask, both users used to share one bucket. With `failure-behavior=ALLOW` a request was still answered with 503 while MongoDB was down.
+
 ### Security
 
 - The release workflow refuses to publish unless the release tag is an annotated tag signed by the pinned release key, and the Maven signing key is that same key. Each release now carries build provenance for every released file and an SBOM attestation for the binary JARs (`actions/attest` v4.2.2), plus a `SHA256SUMS` asset. `gh attestation verify` checks a JAR downloaded from Maven Central. RELEASING.md records when the only maintainer may approve the release environment through the administrator bypass, and how to return to two-person approval. [Release checklist](RELEASING.md#approving-the-release-environment-as-the-only-maintainer)

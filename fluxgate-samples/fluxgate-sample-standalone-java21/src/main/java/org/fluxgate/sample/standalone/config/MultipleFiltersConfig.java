@@ -2,9 +2,17 @@ package org.fluxgate.sample.standalone.config;
 
 import org.fluxgate.core.handler.FluxgateRateLimitHandler;
 import org.fluxgate.spring.filter.FluxgateRateLimitFilter;
+import org.fluxgate.spring.filter.ProblemDetailRateLimitResponseWriter;
+import org.fluxgate.spring.filter.RateLimitHeaderWriter;
 import org.fluxgate.spring.filter.RequestContextCustomizer;
+import org.fluxgate.spring.filter.RequestContextFactory;
+import org.fluxgate.spring.properties.FluxgateProperties;
+import org.fluxgate.spring.properties.FluxgateProperties.IdentityProperties;
+import org.fluxgate.spring.properties.FluxgateProperties.RateLimitProperties;
+import org.fluxgate.spring.util.TrustedProxies;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,6 +45,7 @@ import org.springframework.context.annotation.Configuration;
  * </ul>
  */
 @Configuration
+@ConditionalOnProperty(name = "fluxgate.ratelimit.enabled", matchIfMissing = true)
 public class MultipleFiltersConfig {
 
   private static final Logger log = LoggerFactory.getLogger(MultipleFiltersConfig.class);
@@ -81,6 +90,24 @@ public class MultipleFiltersConfig {
     };
   }
 
+  /** Filters built by hand do not read application.yml, so hand them the bound settings. */
+  @Bean
+  public RequestContextFactory sampleRequestContextFactory(
+      FluxgateProperties properties, RequestContextCustomizer customizer) {
+    RateLimitProperties rateLimit = properties.getRatelimit();
+    IdentityProperties identity = rateLimit.getIdentity();
+    return new RequestContextFactory(
+        rateLimit.getClientIpHeader(),
+        rateLimit.isTrustClientIpHeader(),
+        TrustedProxies.of(rateLimit.getTrustedProxies()),
+        rateLimit.isCollectHeaders(),
+        rateLimit.getHeaderAllowlist(),
+        customizer,
+        identity.getSource(),
+        identity.getUserIdHeader(),
+        identity.getApiKeyHeader());
+  }
+
   /**
    * Filter 1: Composite key API rate limiter (highest priority).
    *
@@ -103,19 +130,19 @@ public class MultipleFiltersConfig {
    */
   @Bean
   public FilterRegistrationBean<FluxgateRateLimitFilter> compositeKeyApiFilter(
-      FluxgateRateLimitHandler handler, RequestContextCustomizer customizer) {
+      FluxgateRateLimitHandler handler,
+      RequestContextFactory contextFactory,
+      FluxgateProperties properties) {
     log.info("Registering compositeKeyApiFilter with order=1 for /api/test/composite/**");
 
     FluxgateRateLimitFilter filter =
-        new FluxgateRateLimitFilter(
+        rateLimitFilter(
             handler,
+            contextFactory,
+            properties,
             "composite-key-rules", // ruleSetId with CUSTOM scope
             new String[] {"/api/test/composite/**"}, // includePatterns
-            new String[] {}, // excludePatterns
-            false, // waitForRefillEnabled
-            5000, // maxWaitTimeMs
-            100, // maxConcurrentWaits
-            customizer);
+            new String[] {}); // excludePatterns
 
     FilterRegistrationBean<FluxgateRateLimitFilter> registration =
         new FilterRegistrationBean<>(filter);
@@ -139,19 +166,19 @@ public class MultipleFiltersConfig {
    */
   @Bean
   public FilterRegistrationBean<FluxgateRateLimitFilter> multiFilterApiFilter(
-      FluxgateRateLimitHandler handler, RequestContextCustomizer customizer) {
+      FluxgateRateLimitHandler handler,
+      RequestContextFactory contextFactory,
+      FluxgateProperties properties) {
     log.info("Registering multiFilterApiFilter with order=2 for /api/test/multi-filter/**");
 
     FluxgateRateLimitFilter filter =
-        new FluxgateRateLimitFilter(
+        rateLimitFilter(
             handler,
+            contextFactory,
+            properties,
             "multi-filter-rules", // ruleSetId - different from standalone-rules
             new String[] {"/api/test/multi-filter/**"}, // includePatterns
-            new String[] {}, // excludePatterns
-            false, // waitForRefillEnabled
-            5000, // maxWaitTimeMs
-            100, // maxConcurrentWaits
-            customizer);
+            new String[] {}); // excludePatterns
 
     FilterRegistrationBean<FluxgateRateLimitFilter> registration =
         new FilterRegistrationBean<>(filter);
@@ -178,22 +205,22 @@ public class MultipleFiltersConfig {
    */
   @Bean
   public FilterRegistrationBean<FluxgateRateLimitFilter> apiFilter(
-      FluxgateRateLimitHandler handler, RequestContextCustomizer customizer) {
+      FluxgateRateLimitHandler handler,
+      RequestContextFactory contextFactory,
+      FluxgateProperties properties) {
     log.info(
         "Registering apiFilter with order=3 for /api/test/** (excluding composite, multi-filter)");
 
     FluxgateRateLimitFilter filter =
-        new FluxgateRateLimitFilter(
+        rateLimitFilter(
             handler,
+            contextFactory,
+            properties,
             "standalone-rules", // ruleSetId
             new String[] {"/api/test/**"}, // includePatterns
             new String[] {
               "/api/test/composite/**", "/api/test/multi-filter/**"
-            }, // excludePatterns - Exclude specific endpoints
-            false, // waitForRefillEnabled
-            5000, // maxWaitTimeMs
-            100, // maxConcurrentWaits
-            customizer);
+            }); // excludePatterns - Exclude specific endpoints
 
     FilterRegistrationBean<FluxgateRateLimitFilter> registration =
         new FilterRegistrationBean<>(filter);
@@ -201,5 +228,32 @@ public class MultipleFiltersConfig {
     registration.setName("apiRateLimitFilter");
     registration.addUrlPatterns("/api/test/*");
     return registration;
+  }
+
+  private static FluxgateRateLimitFilter rateLimitFilter(
+      FluxgateRateLimitHandler handler,
+      RequestContextFactory contextFactory,
+      FluxgateProperties properties,
+      String ruleSetId,
+      String[] includePatterns,
+      String[] excludePatterns) {
+    return new FluxgateRateLimitFilter(
+        handler,
+        ruleSetId,
+        includePatterns,
+        excludePatterns,
+        false, // waitForRefillEnabled
+        5000, // maxWaitTimeMs
+        100, // maxConcurrentWaits
+        properties.getRatelimit().isAllowWhenLimiterFails(), // failOpenOnError
+        false, // denyWhenRuleMissing
+        true, // caseSensitivePatterns
+        false, // logQueryString
+        null, // costHeader
+        0L, // maxCost
+        contextFactory,
+        new RateLimitHeaderWriter(true, true),
+        new ProblemDetailRateLimitResponseWriter(),
+        null); // durationRecorder
   }
 }
