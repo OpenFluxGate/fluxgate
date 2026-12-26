@@ -461,7 +461,7 @@ public class FluxgateProperties implements Validator {
     private boolean enabled = false;
 
     /**
-     * Redis connection mode. Options: "standalone" (default), "cluster", or "auto" (auto-detect).
+     * Redis connection mode. Options: "standalone", "cluster", or "auto" (auto-detect).
      *
      * <p>When set to "auto" (default), the mode is detected from the URI:
      *
@@ -469,6 +469,9 @@ public class FluxgateProperties implements Validator {
      *   <li>Single URI → Standalone
      *   <li>Comma-separated URIs → Cluster
      * </ul>
+     *
+     * <p>"cluster" also applies to a single URI. It needs a Redis Cluster whose announced node
+     * addresses the application can reach; a standalone Redis refuses the connection.
      */
     private String mode = "auto";
 
