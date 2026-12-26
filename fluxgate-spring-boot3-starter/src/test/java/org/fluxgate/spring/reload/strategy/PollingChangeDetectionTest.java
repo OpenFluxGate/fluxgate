@@ -34,6 +34,7 @@ class PollingChangeDetectionTest {
 
   private final AtomicReference<RateLimitRuleSet> store = new AtomicReference<>();
   private final List<RuleReloadEvent> events = new ArrayList<>();
+  private Runnable duringNextRead = () -> {};
 
   private PollingReloadStrategy strategy;
   private CachingRuleSetProvider node;
@@ -42,7 +43,7 @@ class PollingChangeDetectionTest {
   void startNode() {
     store.set(ruleSet(100, AccessControl.EMPTY));
     CaffeineRuleCache cache = new CaffeineRuleCache(Duration.ofMinutes(5), 100);
-    node = new CachingRuleSetProvider(id -> Optional.ofNullable(store.get()), cache);
+    node = new CachingRuleSetProvider(this::read, cache);
     strategy =
         new PollingReloadStrategy(
             node.getDelegate(), cache, Duration.ofHours(1), Duration.ofHours(1));
@@ -120,6 +121,28 @@ class PollingChangeDetectionTest {
 
     assertThat(events).isEmpty();
     assertThat(served()).isSameAs(cached);
+  }
+
+  @Test
+  @DisplayName("an edit that Pub/Sub reports during a poll raises no second event")
+  void anEditThatPubSubReportsDuringAPollRaisesNoSecondEvent() {
+    node.findById(ID);
+    poll();
+    store.set(ruleSet(5, AccessControl.EMPTY));
+    duringNextRead = () -> strategy.markSeen(ID);
+    poll();
+    store.set(ruleSet(6, AccessControl.EMPTY));
+    duringNextRead = strategy::markAllSeen;
+    poll();
+
+    assertThat(events).isEmpty();
+  }
+
+  private Optional<RateLimitRuleSet> read(String id) {
+    Runnable action = duringNextRead;
+    duringNextRead = () -> {};
+    action.run();
+    return Optional.ofNullable(store.get());
   }
 
   private void poll() {
