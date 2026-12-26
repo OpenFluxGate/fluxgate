@@ -53,8 +53,10 @@ DESIGN NOTES:
     new counter epoch; without one the call fails with POLICY_RESET_REQUIRED. A rule without a
     published revision has no epochs, so it has to keep working, and until a change has reached every
     node, nodes with the old and with the new configuration take turns on the bucket:
-      - TOKEN_BUCKET: the usage counts on, at the new rate from now on. Rejections do not extend the
-        life of a bucket whose usage exceeds its capacity, so nobody waits much longer than a window.
+      - TOKEN_BUCKET: the usage counts on, at the new rate from now on. Usage above the capacity can
+        take many windows to drain, so the field 'debt_until' says when it is forgiven: about a
+        window after the change, or after the first call that finds such a bucket without the field,
+        as 0.5.0 left them. The expiry of the key cannot say it, because 'aside' may need the key.
       - Any other change of window, sub-bucket count or algorithm: each configuration has a counter
         of its own. The bucket holds the counter used last; the field 'aside' keeps the others
         until they have no effect any more, and a configuration takes its counter up again on its
@@ -166,7 +168,7 @@ local revisions, metadata = {}, {}
 -- validation has passed, so a second read could not see anything new. Commands are what a script
 -- costs Redis, and Redis runs one script at a time.
 local bucket_kinds  = {}   -- 'none' or 'hash'
-local bucket_states = {}   -- {tokens, last_refill_micros, count, window_end_micros, aside}
+local bucket_states = {}   -- {tokens, last_refill_micros, count, window_end_micros, aside, debt_until}
 local fences        = {}   -- stored revision fence, false when there is none
 local raw_metadata  = {}   -- {revision, capacity, window_micros, algorithm, buckets}
 local function numeric_field(value)
@@ -213,9 +215,9 @@ for i = 1, band_count do
             return redis.error_reply('INVALID_POLICY_STATE: metadata bounds')
         end
     end
-    local state = redis.call('HMGET', KEYS[i], 'tokens', 'last_refill_micros', 'count', 'window_end_micros', 'aside')
-    for j = 1, 4 do
-        if not numeric_field(state[j]) then
+    local state = redis.call('HMGET', KEYS[i], 'tokens', 'last_refill_micros', 'count', 'window_end_micros', 'aside', 'debt_until')
+    for j = 1, 6 do
+        if j ~= 5 and not numeric_field(state[j]) then
             return redis.error_reply('INVALID_POLICY_STATE: bucket numeric field')
         end
     end
@@ -286,7 +288,8 @@ local function take_turn(i, alg, win_micros, buckets)
                     fields[#fields + 1], fields[#fields + 2], value_of[field] = field, value, value
                 end
                 metadata[i] = owner
-                bucket_states[i] = {value_of.tokens, value_of.last_refill_micros, value_of.count, value_of.window_end_micros}
+                bucket_states[i] = {value_of.tokens, value_of.last_refill_micros, value_of.count,
+                    value_of.window_end_micros, false, value_of.debt_until}
             else
                 entries[#entries + 1] = entry
                 last = math.max(last, tonumber(ends))
@@ -463,6 +466,8 @@ end
 local debt_ttls = {}
 local changed_bands = {}   -- TOKEN_BUCKET bands whose tokens are converted to a new configuration
 local keep_ttl = {}        -- bands whose bucket keeps its expiry (note 12)
+local debt_ends = {}       -- when usage above the capacity is forgiven (micros)
+local new_debts = {}       -- bands whose debt_ends value is not stored yet
 local function band_ttl(i)
     local needed_until = kept_until[i]
     if algorithms[i] == ALG_FIXED_WINDOW then
@@ -523,6 +528,13 @@ if extended then
             if tokens ~= nil and timestamp ~= nil then
                 local refilled, next_refill = refill(tokens, timestamp, old_capacity, old_window)
                 local changed = old_capacity ~= capacities[i] or old_window ~= windows[i]
+                local debt_until = tokens < 0 and tonumber(bucket_states[i][6]) or nil
+                -- Rejections do not write the refill time, so a later one belongs to a later debt, from
+                -- a node on 0.5.0 that does not know the field.
+                if debt_until ~= nil and timestamp >= debt_until then debt_until = nil end
+                if revisions[i] == 0 and debt_until ~= nil and debt_until <= now_micros then
+                    refilled, next_refill, debt_until = old_capacity, now_micros, nil
+                end
                 if changed then
                     refilled = refilled + capacities[i] - old_capacity
                     -- The part of a token earned so far is worth the same part at the new rate. Without
@@ -540,11 +552,15 @@ if extended then
                         return redis.error_reply('POLICY_RESET_REQUIRED: usage debt exceeds maximum bucket TTL')
                     end
                     debt_ttls[i] = math.min(max_ttl_seconds, required_ttl)
-                elseif changed then
+                else
+                    if debt_until ~= nil and (not changed or refilled < 0 and old_window == windows[i]) then
+                        debt_ends[i] = debt_until
+                    elseif refilled < 0 then
+                        new_debts[i] = true
+                        debt_ends[i] = now_micros + ttl_for_window(windows[i]) * 1000000
+                    end
                     -- A check must not cut short the life of usage that another configuration counts.
-                    keep_ttl[i] = check_only
-                elseif refilled < 0 and not turn_fields[i] then
-                    keep_ttl[i] = true
+                    keep_ttl[i] = check_only and (changed or new_debts[i])
                 end
             end
         end
@@ -565,6 +581,9 @@ if extended then
                 -- Configuration migration persists on quota denial, independently of consumption.
                 redis.call('HMSET', KEYS[i], 'tokens', string.format('%.0f', tb_tokens[i]),
                     'last_refill_micros', string.format('%.0f', tb_refills[i]))
+            end
+            if new_debts[i] then
+                redis.call('HSET', KEYS[i], 'debt_until', string.format('%.0f', debt_ends[i]))
             end
             -- The bucket gets its TTL below: in pass 2 when the request is admitted, else in
             -- refresh_ttls. The metadata only changes with the rule, so it is rarely written.
@@ -633,14 +652,9 @@ for i = 1, band_count do
             end
             local ready_micros = from_micros + math.ceil((permits - from_tokens) * win_micros / capacity)
             local full_micros  = from_micros + math.ceil((capacity - from_tokens) * win_micros / capacity)
-            if refilled < 0 and revisions[i] == 0 then
-                -- The bucket expires, and is full again, before this much usage has drained (note 12).
-                local life = changed_bands[i] and not check_only and band_ttl(i) * 1000
-                    or redis.call('PTTL', KEYS[i])
-                if life > 0 then
-                    ready_micros = math.min(ready_micros, now_micros + life * 1000)
-                    full_micros  = math.min(full_micros, now_micros + life * 1000)
-                end
+            if debt_ends[i] then
+                ready_micros = math.min(ready_micros, debt_ends[i])
+                full_micros  = math.min(full_micros, debt_ends[i])
             end
             reject(i, math.max(0, refilled), math.max(1, ready_micros - now_micros), math.floor(full_micros / 1000))
         end
@@ -769,6 +783,7 @@ for i = 1, band_count do
         redis.call('HMSET', KEYS[i],
             'tokens',             string.format('%.0f', remaining),
             'last_refill_micros', string.format('%.0f', tb_refills[i]))
+        if bucket_states[i][6] then redis.call('HDEL', KEYS[i], 'debt_until') end
         redis.call('EXPIRE', KEYS[i], band_ttl(i))
         tb_tokens[i] = remaining   -- updated for reset_time_millis calculation below
 
