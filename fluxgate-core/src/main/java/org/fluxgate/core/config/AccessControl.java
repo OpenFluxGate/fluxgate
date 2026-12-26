@@ -22,10 +22,10 @@ import org.slf4j.LoggerFactory;
  * keys are normalised with {@link LimitScopeKeyResolver#normalizeResolvedKey(String)}, so an entry
  * containing characters the resolver rewrites (e.g. {@code "user:a+1"}) still matches the resolved
  * key of that identity; a {@code WARN} is logged for every entry that changes. An entry already in
- * encoded form (for example {@code user:h:a_1:<16 hex>}, copied from a log or metric) is kept as
- * is, so normalising is idempotent. Only the built-in prefixes ({@code ip:}, {@code user:}, {@code
- * key:}, {@code custom:}) are recognised: for a custom prefix such as {@code tenant:}, write an
- * entry whose value needs rewriting in encoded form ({@code tenant:h:a_1:<16 hex>}).
+ * encoded form, for example {@code user:h:a_1:<16 hex>} copied from a Redis key, is kept as is, so
+ * normalising is idempotent. Only the built in prefixes {@code ip:}, {@code user:}, {@code key:}
+ * and {@code custom:} are recognised. For a custom prefix such as {@code tenant:}, write an entry
+ * whose value needs rewriting in encoded form, such as {@code tenant:h:a_1:<16 hex>}.
  *
  * <p>The engine uses {@link #evaluate(String, RateLimitKey, Collection)}, which checks the IP lists
  * against the request's actual client IP regardless of the rule scope, so a denied IP is blocked
@@ -365,10 +365,11 @@ public final class AccessControl {
     private static String normalize(String key) {
       String normalized = LimitScopeKeyResolver.normalizeResolvedKey(key);
       if (!normalized.equals(key)) {
+        // An entry can be an API key, and its normalised form still shows nearly all of it.
         log.warn(
-            "Access control key contains characters that resolved keys never carry; "
-                + "matching it in normalised form '{}'",
-            normalized);
+            "Access control key '{}***' contains characters that resolved keys never carry; "
+                + "it is matched in normalised form",
+            key.substring(0, Math.min(4, key.length())));
       }
       return normalized;
     }

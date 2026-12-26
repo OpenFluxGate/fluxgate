@@ -2,6 +2,10 @@ package org.fluxgate.core.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
@@ -13,6 +17,7 @@ import org.fluxgate.core.match.CidrSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 @DisplayName("AccessControl Tests")
 @SuppressWarnings("deprecation") // also covers the legacy single-key evaluate(RateLimitKey)
@@ -254,6 +259,35 @@ class AccessControlTest {
           .isEqualTo(Decision.DENY);
       assertThat(ac.evaluate("192.0.2.1", hashed, Collections.singletonList(hashed)))
           .isEqualTo(Decision.DENY);
+    }
+
+    /** An entry of a list can be an API key, and warnings are printed by default. */
+    @Test
+    @DisplayName("the warning about a rewritten key does not show the key")
+    void rewrittenKeyIsMaskedInTheWarning() {
+      Logger logger = (Logger) LoggerFactory.getLogger(AccessControl.class);
+      ListAppender<ILoggingEvent> appender = new ListAppender<>();
+      appender.start();
+      logger.addAppender(appender);
+      logger.setLevel(Level.WARN);
+      try {
+        AccessControl.builder()
+            .addDeniedKey("key:c2VjcmV0+LWtleQ==")
+            .addDeniedKey("tenant:c2VjcmV0+LWtleQ==")
+            .addDeniedKey("a+")
+            .build();
+      } finally {
+        logger.detachAppender(appender);
+        logger.setLevel(null);
+      }
+
+      assertThat(appender.list)
+          .extracting(ILoggingEvent::getFormattedMessage)
+          .hasSize(3)
+          .noneMatch(message -> message.contains("c2V") || message.contains("LWtleQ"))
+          .anyMatch(message -> message.contains("'key:***'"))
+          .anyMatch(message -> message.contains("'tena***'"))
+          .anyMatch(message -> message.contains("'a+***'"));
     }
 
     @Test
