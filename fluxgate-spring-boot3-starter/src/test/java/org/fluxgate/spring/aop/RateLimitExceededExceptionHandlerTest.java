@@ -377,7 +377,7 @@ class RateLimitExceededExceptionHandlerTest {
 
   /**
    * Guards the advisory policy. Adding Spring MVC back as a test dependency would bring back the
-   * advisories that release 0.6.0 closed, so this starter must keep its tests free of it.
+   * advisories that release 0.5.1 closed, so this starter must keep its tests free of it.
    */
   @Test
   void starterTestsRunWithoutSpringMvc() {

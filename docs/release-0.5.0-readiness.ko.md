@@ -8,9 +8,9 @@ Boot 2 Java 11 샘플, Maven 리액터 항목, Java 11 / Boot 2 CI를 `2423129`�
 
 ## Spring 의존성 안내
 
-> **0.6.0에서 해소했습니다.** 두 스타터 모두 `spring-webmvc`를 더 이상 선언하지 않으므로 아래
+> **0.5.1에서 해소했습니다.** 두 스타터 모두 `spring-webmvc`를 더 이상 선언하지 않으므로 아래
 > MVC 테스트 항목 7건은 빌드에 해당하지 않습니다. Boot 2의 HTTP Invoker 항목은 Boot 2 스타터를
-> 제거할 때까지 남습니다. [0.6.0에서 해소한 기록](#closed-in-060)을 참고하세요.
+> 제거할 때까지 남습니다. [0.5.1에서 해소한 기록](#closed-in-051)을 참고하세요.
 
 Dependency Review는 두 스타터의 POM에서 MVC 항목 7건을 보고했습니다. 두 스타터 모두
 요청 제한 예외 매핑을 MockMvc로 검증하기 위해 `spring-webmvc`를 Maven `test` 스코프로
@@ -85,9 +85,9 @@ HTTP Invoker를 제거한 6.0.0 그대로입니다.
   전이로 들어오면 실패합니다.
 - 릴리스 워크플로는 게시 직전에 effective POM의 테스트 스코프와 만료일을 다시 확인합니다.
 
-<a id="closed-in-060"></a>
+<a id="closed-in-051"></a>
 
-### 0.6.0에서 해소한 기록
+### 0.5.1에서 해소한 기록
 
 Boot 2와 Boot 3 스타터는 이제 어떤 스코프로도 `spring-webmvc`를 선언하지 않습니다.
 `RateLimitExceededExceptionHandler` 시험은 모의 서블릿 요청 안에서 처리기를 직접 호출하고,
