@@ -67,6 +67,17 @@ class ApiKeyIdentityWarningTest {
   }
 
   @Test
+  void staysQuietWhenLimitingIsSwitchedOff() {
+    runner
+        .withPropertyValues("fluxgate.ratelimit.enabled=false")
+        .run(
+            context -> {
+              assertThat(context).hasNotFailed();
+              assertThat(warnings()).isEmpty();
+            });
+  }
+
+  @Test
   void staysQuietWhenTheApiKeyHeaderIsRead() {
     runner
         .withPropertyValues("fluxgate.ratelimit.identity.source=HEADERS")

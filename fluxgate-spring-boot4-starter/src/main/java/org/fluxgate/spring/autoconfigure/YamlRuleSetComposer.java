@@ -82,6 +82,8 @@ final class YamlRuleSetComposer implements BeanPostProcessor {
     PropertiesRuleSetProvider yaml =
         new PropertiesRuleSetProvider(
             ruleSets, keyResolver.getObject(), metricsRecorder::getIfUnique);
+    FluxgateRateLimiterAutoConfiguration.warnAboutHeaderConditionsWithoutCollection(
+        properties.getObject());
     log.info(
         "Composing {} YAML rule set(s) {} with '{}' ({}) as fallback. Bean '{}' is now a {}; inject"
             + " it as RateLimitRuleSetProvider, not as {}",

@@ -15,7 +15,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -123,6 +125,54 @@ class FluxgateAopAutoConfigurationTest {
     }
   }
 
+  /** Without AspectJ the application starts, and no {@code @RateLimit} limits anything. */
+  @Nested
+  @DisplayName("AspectJ is not on the class path")
+  @ExtendWith(OutputCaptureExtension.class)
+  class WithoutAspectJTests {
+
+    private final WebApplicationContextRunner withoutAspectJ =
+        webContextRunner
+            .withClassLoader(new FilteredClassLoader("org.aspectj"))
+            .withUserConfiguration(EnabledConfig.class)
+            .withBean(TestHandler.class);
+
+    @Test
+    @DisplayName("should name the missing dependency at startup")
+    void shouldNameTheMissingDependency(CapturedOutput output) {
+      withoutAspectJ.run(
+          context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean(RateLimitAspect.class);
+            assertThat(output).contains("limits nothing").contains(":spring-boot-starter-aspectj.");
+          });
+    }
+
+    @Test
+    @DisplayName("should name it with lazy initialization too")
+    void shouldNameTheMissingDependencyWithLazyInitialization(CapturedOutput output) {
+      withoutAspectJ
+          .withInitializer(
+              context ->
+                  context.addBeanFactoryPostProcessor(
+                      new LazyInitializationBeanFactoryPostProcessor()))
+          .run(context -> assertThat(output).contains("limits nothing"));
+    }
+
+    @Test
+    @DisplayName("should stay quiet when limiting is switched off or AspectJ is there")
+    void shouldStayQuietWhenNothingIsMissing(CapturedOutput output) {
+      withoutAspectJ
+          .withPropertyValues("fluxgate.ratelimit.enabled=false")
+          .run(context -> assertThat(context).hasNotFailed());
+      webContextRunner
+          .withUserConfiguration(EnabledConfig.class)
+          .withBean(TestHandler.class)
+          .run(context -> assertThat(context).hasSingleBean(RateLimitAspect.class));
+      assertThat(output).doesNotContain("limits nothing");
+    }
+  }
+
   // ===== N4: resolveHandler diagnostic message tests =====
 
   /** No-op {@link RateLimiter} used to prove a RateLimiter bean exists. */
@@ -220,7 +270,8 @@ class FluxgateAopAutoConfigurationTest {
                     .hasMessageContaining("fluxgate.ratelimit.fail-on-missing-handler")
                     .hasMessageContaining("no RateLimitRuleSetProvider")
                     .hasMessageContaining(
-                        "Enable fluxgate.mongo, declare fluxgate.ratelimit.rule-sets, define a"
+                        "Declare fluxgate.ratelimit.rule-sets, enable fluxgate.mongo (needs the"
+                            + " fluxgate-mongo-adapter dependency), define a"
                             + " RateLimitRuleSetProvider bean, or supply your own"
                             + " FluxgateRateLimitHandler")
                     .hasMessageNotContaining("delegateRuleSetProvider");

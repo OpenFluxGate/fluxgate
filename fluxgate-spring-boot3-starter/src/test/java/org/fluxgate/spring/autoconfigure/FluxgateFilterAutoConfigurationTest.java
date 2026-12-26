@@ -969,7 +969,8 @@ class FluxgateFilterAutoConfigurationTest {
                     .hasMessageContaining("fluxgate.ratelimit.fail-on-missing-handler")
                     .hasMessageContaining("no RateLimitRuleSetProvider")
                     .hasMessageContaining(
-                        "Enable fluxgate.mongo, declare fluxgate.ratelimit.rule-sets, define a"
+                        "Declare fluxgate.ratelimit.rule-sets, enable fluxgate.mongo (needs the"
+                            + " fluxgate-mongo-adapter dependency), define a"
                             + " RateLimitRuleSetProvider bean, or supply your own"
                             + " FluxgateRateLimitHandler")
                     .hasMessageNotContaining("delegateRuleSetProvider");

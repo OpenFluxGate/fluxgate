@@ -356,8 +356,9 @@ public class FluxgateFilterAutoConfiguration implements ImportAware {
       remedy =
           "FluxgateRateLimiterAutoConfiguration registers a RateLimiter unless it is excluded:"
               + " re-enable it or define a RateLimiter bean, and supply a RateLimitRuleSetProvider"
-              + " (e.g. enable fluxgate.mongo or declare fluxgate.ratelimit.rule-sets), or define"
-              + " a FluxgateRateLimitHandler bean directly.";
+              + " (e.g. declare fluxgate.ratelimit.rule-sets, or enable fluxgate.mongo with the"
+              + " fluxgate-mongo-adapter dependency), or define a FluxgateRateLimitHandler bean"
+              + " directly.";
     } else if (!hasLimiter) {
       cause = "no RateLimiter bean exists";
       remedy =
@@ -367,8 +368,9 @@ public class FluxgateFilterAutoConfiguration implements ImportAware {
     } else {
       cause = "a RateLimiter bean exists but no RateLimitRuleSetProvider";
       remedy =
-          "Enable fluxgate.mongo, declare fluxgate.ratelimit.rule-sets, define a"
-              + " RateLimitRuleSetProvider bean, or supply your own FluxgateRateLimitHandler.";
+          "Declare fluxgate.ratelimit.rule-sets, enable fluxgate.mongo (needs the"
+              + " fluxgate-mongo-adapter dependency), define a RateLimitRuleSetProvider bean, or"
+              + " supply your own FluxgateRateLimitHandler.";
     }
 
     if (properties.getRatelimit().isFailOnMissingHandler()) {

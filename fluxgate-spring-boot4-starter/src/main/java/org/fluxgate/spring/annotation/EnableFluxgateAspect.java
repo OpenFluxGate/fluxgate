@@ -6,6 +6,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import org.fluxgate.spring.autoconfigure.FluxgateAopAutoConfiguration;
+import org.fluxgate.spring.autoconfigure.MissingAspectJNotice;
 import org.springframework.context.annotation.Import;
 
 /**
@@ -38,6 +39,7 @@ import org.springframework.context.annotation.Import;
  * <p>Prerequisites:
  *
  * <ul>
+ *   <li>AspectJ must be on the class path, for example through {@code spring-boot-starter-aspectj}
  *   <li>A {@link org.fluxgate.core.handler.FluxgateRateLimitHandler} bean must be registered
  *   <li>Optionally, a {@link org.fluxgate.spring.filter.RequestContextCustomizer} bean for context
  *       customization
@@ -50,5 +52,5 @@ import org.springframework.context.annotation.Import;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
-@Import(FluxgateAopAutoConfiguration.class)
+@Import({FluxgateAopAutoConfiguration.class, MissingAspectJNotice.class})
 public @interface EnableFluxgateAspect {}

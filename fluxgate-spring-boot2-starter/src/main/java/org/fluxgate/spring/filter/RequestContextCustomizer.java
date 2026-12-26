@@ -9,34 +9,28 @@ import org.fluxgate.core.context.RequestContext;
  * <p>Implement this interface to customize:
  *
  * <ul>
- *   <li>Client IP extraction (e.g., custom proxy headers)
  *   <li>User identification (e.g., from JWT tokens)
  *   <li>Custom attributes (e.g., tenant ID, region)
  *   <li>Any other RequestContext fields
  * </ul>
  *
- * <p>Example implementation:
+ * <p>A customizer runs last and wins over everything the filter has checked. Do not copy a request
+ * header that a caller can set into the client IP, the user or an attribute that a rule counts by,
+ * or the caller gets a new bucket with every value it sends. Behind a proxy, set the client IP with
+ * the properties for it, which check the sender first.
+ *
+ * <p>An example for an application in which a filter has already verified the tenant of the user.
  *
  * <pre>
- * // Example: Custom RequestContextCustomizer
- * public class MyRequestContextCustomizer implements RequestContextCustomizer {
+ * public class TenantCustomizer implements RequestContextCustomizer {
  *
  *     public RequestContext.Builder customize(RequestContext.Builder builder,
  *                                              HttpServletRequest request) {
- *         // Extract tenant from header
- *         String tenantId = request.getHeader("X-Tenant-Id");
- *         builder.attribute("tenantId", tenantId);
- *
- *         // Override client IP extraction
- *         String clientIp = extractFromCloudflare(request);
- *         builder.clientIp(clientIp);
- *
+ *         Object tenant = request.getAttribute("verifiedTenantId");
+ *         if (tenant instanceof String) {
+ *             builder.attribute("tenantId", tenant);
+ *         }
  *         return builder;
- *     }
- *
- *     private String extractFromCloudflare(HttpServletRequest request) {
- *         String cfIp = request.getHeader("CF-Connecting-IP");
- *         return cfIp != null ? cfIp : request.getRemoteAddr();
  *     }
  * }
  * </pre>

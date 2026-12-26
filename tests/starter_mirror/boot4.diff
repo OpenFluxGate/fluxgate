@@ -6,6 +6,9 @@ differs: main/java/org/fluxgate/spring/actuator/FluxgateHealthIndicator.java
 differs: main/java/org/fluxgate/spring/actuator/FluxgateHealthStatusEnvironmentPostProcessor.java
     +import org.springframework.boot.EnvironmentPostProcessor;
     -import org.springframework.boot.env.EnvironmentPostProcessor;
+differs: main/java/org/fluxgate/spring/annotation/EnableFluxgateAspect.java
+    - *   <li>AspectJ must be on the class path, for example through {@code spring-boot-starter-aop}
+    + *   <li>AspectJ must be on the class path, for example through {@code spring-boot-starter-aspectj}
 differs: main/java/org/fluxgate/spring/autoconfigure/FluxgateActuatorAutoConfiguration.java
     -import org.fluxgate.spring.filter.FluxgateRateLimitFilter;
     -import org.springframework.boot.actuate.health.HealthIndicator;
@@ -31,6 +34,9 @@ differs: main/java/org/fluxgate/spring/autoconfigure/FluxgateRedisAutoConfigurat
     -@ConditionalOnClass(name = "io.lettuce.core.RedisClient")
     +@ConditionalOnClass(
     +    name = {"io.lettuce.core.RedisClient", "org.fluxgate.redis.config.RedisRateLimiterConfig"})
+differs: main/java/org/fluxgate/spring/autoconfigure/MissingAspectJNotice.java
+    -            + " on the class path. Add the dependency org.springframework.boot:spring-boot-starter-aop.");
+    +            + " on the class path. Add the dependency org.springframework.boot:spring-boot-starter-aspectj.");
 differs: main/java/org/fluxgate/spring/properties/FluxgateProperties.java
     -       * HTTP status code returned when the {@link org.springframework.boot.actuate.health.Status}
     -       * is {@code DEGRADED}.
@@ -360,6 +366,9 @@ differs: test/java/org/fluxgate/spring/autoconfigure/FluxgateActuatorAutoConfigu
     +import org.springframework.boot.health.actuate.endpoint.HttpCodeStatusMapper;
     -                              new org.springframework.boot.actuate.health.Status("DEGRADED")))
     +                              new org.springframework.boot.health.contributor.Status("DEGRADED")))
+differs: test/java/org/fluxgate/spring/autoconfigure/FluxgateAopAutoConfigurationTest.java
+    -            assertThat(output).contains("limits nothing").contains(":spring-boot-starter-aop.");
+    +            assertThat(output).contains("limits nothing").contains(":spring-boot-starter-aspectj.");
 differs: test/java/org/fluxgate/spring/autoconfigure/FluxgateHealthStatusMappingTest.java
     -import org.springframework.boot.actuate.autoconfigure.availability.AvailabilityProbesAutoConfiguration;
     -import org.springframework.boot.actuate.autoconfigure.health.HealthContributorAutoConfiguration;

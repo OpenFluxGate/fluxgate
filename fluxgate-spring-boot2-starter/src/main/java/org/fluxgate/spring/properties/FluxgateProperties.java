@@ -2182,16 +2182,18 @@ public class FluxgateProperties implements Validator {
     private List<String> excludePathPatterns = new java.util.ArrayList<>();
 
     /**
-     * Header equality constraints (lower-cased header name → expected exact value).
+     * Headers that must have an exact value, as header name in lower case and value. Needs {@code
+     * collect-headers} and the header in {@code header-allowlist}, or the rule never applies.
      *
-     * <p>Example: {@code {"x-tier": "premium"}}
+     * <p>An example is {@code {"x-tier": "premium"}}.
      */
     private java.util.Map<String, String> headerEquals = new java.util.LinkedHashMap<>();
 
     /**
-     * Header names (lower-cased) that must be present in the request.
+     * Header names in lower case that must be present in the request. Needs {@code collect-headers}
+     * and the header in {@code header-allowlist}, or the rule never applies.
      *
-     * <p>Example: {@code [x-api-key]}
+     * <p>An example is {@code [x-tier]}.
      */
     private List<String> headerPresent = new java.util.ArrayList<>();
 

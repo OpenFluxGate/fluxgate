@@ -236,6 +236,7 @@ class RateLimitRuleTest {
           assertThrows(
               IllegalArgumentException.class, () -> RateLimitRule.builder("rule-1").build());
       assertTrue(exception.getMessage().contains("At least one RateLimitBand must be configured"));
+      assertTrue(exception.getMessage().contains("rule-1"));
     }
 
     @Test

@@ -38,10 +38,11 @@ public class MissingRuleSetProviderRateLimitHandler implements FluxgateRateLimit
   public MissingRuleSetProviderRateLimitHandler(boolean allowRequests) {
     this.allowRequests = allowRequests;
     log.error(
-        "A RateLimiter bean exists but no RateLimitRuleSetProvider: enable fluxgate.mongo, define "
-            + "a RateLimitRuleSetProvider bean, or supply a FluxgateRateLimitHandler. Requests are "
-            + "{} per failure-behavior. Set fluxgate.ratelimit.fail-on-missing-handler=true to "
-            + "fail startup instead.",
+        "A RateLimiter bean exists but no RateLimitRuleSetProvider: declare "
+            + "fluxgate.ratelimit.rule-sets, enable fluxgate.mongo (needs the "
+            + "fluxgate-mongo-adapter dependency), define a RateLimitRuleSetProvider bean, or "
+            + "supply a FluxgateRateLimitHandler. Requests are {} per failure-behavior. Set "
+            + "fluxgate.ratelimit.fail-on-missing-handler=true to fail startup instead.",
         allowRequests ? "allowed" : "rejected");
   }
 

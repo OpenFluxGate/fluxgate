@@ -102,7 +102,8 @@ public final class RateLimitRule {
     this.ruleSetId = builder.ruleSetId; // nullable
 
     if (builder.bands.isEmpty()) {
-      throw new IllegalArgumentException("At least one RateLimitBand must be configured");
+      throw new IllegalArgumentException(
+          "At least one RateLimitBand must be configured for rule '" + this.id + "'");
     }
     this.bands = List.copyOf(builder.bands);
     verifyDistinctBandKeyLabels(this.id, this.bands);

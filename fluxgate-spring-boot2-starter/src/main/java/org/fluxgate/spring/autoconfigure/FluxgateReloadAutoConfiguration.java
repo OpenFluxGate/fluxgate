@@ -426,7 +426,8 @@ public class FluxgateReloadAutoConfiguration {
    * orderedStream()}.
    */
   @Bean
-  @ConditionalOnBean(RedisTokenBucketStore.class)
+  // Named as text, because Spring Framework 7 logs a warning for a class that is not there.
+  @ConditionalOnBean(type = "org.fluxgate.redis.store.RedisTokenBucketStore")
   @Conditional(FluxgateRateLimiterAutoConfiguration.NotInMemoryModeCondition.class)
   public BucketResetHandler bucketResetHandler(
       ObjectProvider<RedisTokenBucketStore> tokenBucketStoreProvider) {

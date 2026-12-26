@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The log names limits that do not apply. A rule in the configuration with a condition on a header that FluxGate does not collect gets a warning at startup, and `@EnableFluxgateAspect` without AspectJ on the class path an error. The requests used to pass without the limit and without a message. A rule without bands still stops the start, now with a message that names the rule.
+- An application with `fluxgate.redis.enabled=true` whose limits stay in memory gets a warning that names the cause: the Redis module is not a dependency, or `fluxgate.ratelimit.mode` is `IN_MEMORY`. The log used to advise enabling Redis.
 - On Spring Boot 2.7 the log shows why Redis could not be reached at startup. The Redis module called a method that Lettuce 6.1, the version Boot 2.7 manages, does not have. The log therefore named a `NoSuchMethodError` instead of the refused connection or the wrong `fluxgate.redis.mode`, and every attempt left threads behind until Redis was back.
 - The filters that the standalone samples build themselves follow the settings of `fluxgate.ratelimit` for the identity, the proxies, the request headers, `failure-behavior` and `enabled`. With `FLUXGATE_IDENTITY_SOURCE=HEADERS`, as their READMEs ask, both users used to share one bucket. With `failure-behavior=ALLOW` a request was still answered with 503 while MongoDB was down.
 

@@ -303,6 +303,33 @@ public class RequestContextFactory {
     return identitySource == IdentitySource.PRINCIPAL ? null : request.getHeader(apiKeyHeader);
   }
 
+  /**
+   * Whether a request header reaches the context, where the header conditions of a rule look for
+   * it. Credentials never do, whatever the allow list says.
+   *
+   * @param headerName the header, in any case
+   * @param collectHeaders whether request headers on the allow list are copied into the context
+   * @param headerAllowlist header names that may be copied, in any case, or null for none
+   * @param apiKeyHeader header carrying the API key, or null for {@code X-API-Key}
+   * @return true when the header is copied into the context
+   */
+  public static boolean collectsHeader(
+      String headerName,
+      boolean collectHeaders,
+      Collection<String> headerAllowlist,
+      String apiKeyHeader) {
+    return collectHeaders && isCollected(headerName, toLowerCaseSet(headerAllowlist), apiKeyHeader);
+  }
+
+  private static boolean isCollected(
+      String headerName, Set<String> headerAllowlist, String apiKeyHeader) {
+    String lower = headerName.toLowerCase(Locale.ROOT);
+    // A custom API key header stays a credential, whichever source the identity comes from.
+    return headerAllowlist.contains(lower)
+        && !NEVER_COLLECTED.contains(lower)
+        && !headerName.equalsIgnoreCase(apiKeyHeader);
+  }
+
   private void collectHeaders(RequestContext.Builder builder, HttpServletRequest request) {
     Enumeration<String> headerNames = request.getHeaderNames();
     if (headerNames != null) {
@@ -311,14 +338,9 @@ public class RequestContextFactory {
         if (headerName == null) {
           continue;
         }
-        String lower = headerName.toLowerCase(Locale.ROOT);
-        // A custom API key header stays a credential, whichever source the identity comes from.
-        if (NEVER_COLLECTED.contains(lower)
-            || apiKeyHeader.equalsIgnoreCase(headerName)
-            || !headerAllowlist.contains(lower)) {
-          continue;
+        if (isCollected(headerName, headerAllowlist, apiKeyHeader)) {
+          builder.header(headerName, request.getHeader(headerName));
         }
-        builder.header(headerName, request.getHeader(headerName));
       }
     }
 
