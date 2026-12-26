@@ -312,7 +312,10 @@ public class RequestContextFactory {
           continue;
         }
         String lower = headerName.toLowerCase(Locale.ROOT);
-        if (NEVER_COLLECTED.contains(lower) || !headerAllowlist.contains(lower)) {
+        // A custom API key header stays a credential, whichever source the identity comes from.
+        if (NEVER_COLLECTED.contains(lower)
+            || apiKeyHeader.equalsIgnoreCase(headerName)
+            || !headerAllowlist.contains(lower)) {
           continue;
         }
         builder.header(headerName, request.getHeader(headerName));

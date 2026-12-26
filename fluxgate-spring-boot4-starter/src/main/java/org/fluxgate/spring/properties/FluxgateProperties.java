@@ -738,8 +738,8 @@ public class FluxgateProperties implements Validator {
      * whatever the allow list says: {@code Authorization}, {@code Authentication}, {@code
      * WWW-Authenticate}, {@code Proxy-Authenticate}, {@code Proxy-Authorization}, {@code Cookie},
      * {@code Set-Cookie}, {@code X-API-Key}, {@code X-Auth-Token}, {@code X-CSRF-Token}, {@code
-     * X-XSRF-Token} and {@code X-Amz-Security-Token}. The requested session id is never collected
-     * either.
+     * X-XSRF-Token} and {@code X-Amz-Security-Token}. A custom API key header and the requested
+     * session id are never collected either.
      */
     private boolean collectHeaders = false;
 

@@ -81,6 +81,33 @@ class RequestContextFactoryTest {
     }
 
     @Test
+    void shouldNeverCollectACustomApiKeyHeader() {
+      MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users");
+      request.addHeader("X-Partner-Key", "partner-secret");
+      request.addHeader("X-Tenant-Id", "acme");
+
+      for (IdentitySource source : IdentitySource.values()) {
+        RequestContext context =
+            new RequestContextFactory(
+                    "X-Forwarded-For",
+                    false,
+                    null,
+                    true,
+                    Arrays.asList("x-partner-key", "x-tenant-id"),
+                    null,
+                    source,
+                    null,
+                    "x-PARTNER-key")
+                .create(request, "/api/users");
+
+        assertThat(context.getHeaders()).as(source.name()).containsOnlyKeys("X-Tenant-Id");
+        assertThat(context.getApiKey())
+            .as(source.name())
+            .isEqualTo(source == IdentitySource.PRINCIPAL ? null : "partner-secret");
+      }
+    }
+
+    @Test
     void shouldStillPopulateTheApiKeyFieldFromTheDenyListedHeader() {
       // X-API-Key is never copied into the headers map, but it is what identifies the caller.
       MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users");

@@ -240,7 +240,7 @@ Also prefer `exclude-patterns` that cannot be widened by a path trick — exclud
 
 Two paths take request data out of the request and into storage. Both are opt-in, and both need a decision from you.
 
-**`collect-headers` feeds a persistent store.** When it is on, allow-listed headers are copied into `RequestContext`, and `RequestContext` is handed to every `RateLimitMetricsRecorder`. `MongoRateLimitMetricsRecorder` writes it to MongoDB. So a header you allow-list is a header you have chosen to **store**. `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization` and `X-API-Key` are never copied whatever the allow list says, but anything else you list will be.
+**`collect-headers` feeds a persistent store.** When it is on, allow-listed headers are copied into `RequestContext`, and `RequestContext` is handed to every `RateLimitMetricsRecorder`. `MongoRateLimitMetricsRecorder` writes it to MongoDB. So a header you allow-list is a header you have chosen to **store**. `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`, `X-API-Key` and the header named by `identity.api-key-header` are never copied whatever the allow list says, but anything else you list will be.
 
 **`fluxgate.mongo.event-collection` stores one document per decision.** Each carries `clientIp`, `userId` and an API key fingerprint — personal data and credential material. Two consequences:
 

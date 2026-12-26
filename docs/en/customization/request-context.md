@@ -171,7 +171,8 @@ Matching is case-insensitive. These headers are **never** copied, whatever the a
 `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`, `X-API-Key`
 
 `X-API-Key` populates `RequestContext.getApiKey()` only when identity headers are explicitly enabled;
-it never enters the header map.
+it never enters the header map. The same holds for the header that
+`fluxgate.ratelimit.identity.api-key-header` names instead.
 
 Collection is off by default because the context is handed to metrics recorders that may **persist**
 it — `MongoRateLimitMetricsRecorder` writes it to MongoDB. Treat anything you allow-list as data you

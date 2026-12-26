@@ -172,7 +172,7 @@ fluxgate:
 `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`, `X-API-Key`
 
 `X-API-Key`는 신원 헤더를 명시적으로 켰을 때만 `RequestContext.getApiKey()`를 채웁니다.
-헤더 맵에는 들어가지 않습니다.
+헤더 맵에는 들어가지 않습니다. `fluxgate.ratelimit.identity.api-key-header`로 바꾼 헤더도 마찬가지입니다.
 
 기본값이 꺼짐인 이유는 컨텍스트가 메트릭 레코더로 넘어가 **영속화**될 수 있기 때문입니다 —
 `MongoRateLimitMetricsRecorder`는 이를 MongoDB에 씁니다. 허용 목록에 넣는 헤더는 "저장하기로
