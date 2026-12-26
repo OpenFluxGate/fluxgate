@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.5.1] – 2026-12-25
+## [0.5.1] – 2026-12-26
 
 A rolling restart is enough to upgrade from 0.5.0: the public API and the configuration properties are unchanged, and both versions can share one Redis. Two notes below need a check first: `DEL` for a Redis user with a list of single commands, and `fluxgate.redis.mode=cluster` for a standalone Redis.
 
