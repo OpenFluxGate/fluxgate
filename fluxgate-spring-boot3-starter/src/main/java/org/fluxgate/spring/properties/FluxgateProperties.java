@@ -750,8 +750,10 @@ public class FluxgateProperties implements Validator {
     private List<String> headerAllowlist = new ArrayList<>();
 
     /**
-     * Whether the raw query string is put into the logging MDC. Default false, because query
-     * strings routinely carry tokens and other credentials.
+     * Whether the logging MDC keeps query strings, of the request and of the page in its Referer
+     * header. Default false, because query strings routinely carry tokens and other credentials.
+     * When false, the Referer is cut at the first question mark, hash sign or semicolon, because a
+     * fragment can hold a token too, and the path a session id.
      */
     private boolean logQueryString = false;
 

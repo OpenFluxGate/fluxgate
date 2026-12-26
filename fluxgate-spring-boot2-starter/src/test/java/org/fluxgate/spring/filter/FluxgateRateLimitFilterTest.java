@@ -20,6 +20,8 @@ import org.fluxgate.spring.util.TrustedProxies;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -1640,6 +1642,55 @@ class FluxgateRateLimitFilterTest {
 
     // Then
     assertThat(observed.get()).isEqualTo("page=2");
+  }
+
+  /** The page that sent the request can have a token in its address too. */
+  @Test
+  void shouldTreatTheQueryStringOfTheRefererTheSameWay() throws Exception {
+    String page = "https://app.example/reset?token=super-secret";
+    assertThat(refererDuringChain(filter, page)).isEqualTo("https://app.example/reset");
+    assertThat(refererDuringChain(filter, "https://app.example/"))
+        .isEqualTo("https://app.example/");
+
+    FluxgateRateLimitFilter withQueryStrings = filterBuilder().logQueryString(true).build();
+    assertThat(refererDuringChain(withQueryStrings, page)).isEqualTo(page);
+  }
+
+  /** A fragment can hold a token as well, and a path the id of a session. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "#access_token=super-secret",
+        ";jsessionid=super-secret",
+        ";jsessionid=super-secret?page=2#top",
+        "#top;v=1?token=super-secret"
+      })
+  void shouldCutTheRefererAtAFragmentOrASessionIdToo(String rest) throws Exception {
+    assertThat(refererDuringChain(filter, "https://app.example/cart" + rest))
+        .isEqualTo("https://app.example/cart");
+  }
+
+  /** Runs one allowed request and returns the MDC referer seen by the chain. */
+  private String refererDuringChain(FluxgateRateLimitFilter target, String referer)
+      throws Exception {
+    when(request.getRequestURI()).thenReturn("/api/users");
+    when(request.getMethod()).thenReturn("GET");
+    when(request.getRemoteAddr()).thenReturn("192.168.1.100");
+    when(request.getHeader("Referer")).thenReturn(referer);
+    when(handler.tryConsume(any(RequestContext.class), eq(RULE_SET_ID)))
+        .thenReturn(RateLimitResponse.allowed(50, 0));
+    String[] seen = new String[1];
+    doAnswer(
+            invocation -> {
+              seen[0] = MDC.get(FluxgateConstants.MdcKeys.REFERER);
+              return null;
+            })
+        .when(filterChain)
+        .doFilter(request, response);
+
+    target.doFilterInternal(request, response, filterChain);
+
+    return seen[0];
   }
 
   // ===== SPI hooks =====

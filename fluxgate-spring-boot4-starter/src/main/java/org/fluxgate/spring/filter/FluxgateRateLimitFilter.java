@@ -749,6 +749,7 @@ public class FluxgateRateLimitFilter extends OncePerRequestFilter {
     Optional.ofNullable(request.getHeader(USER_AGENT_HEADER))
         .ifPresent(v -> MDC.put(MdcKeys.USER_AGENT, LogSanitizer.sanitize(v)));
     Optional.ofNullable(request.getHeader(REFERER_HEADER))
+        .map(v -> logQueryString ? v : withoutParameters(v))
         .ifPresent(v -> MDC.put(MdcKeys.REFERER, LogSanitizer.sanitize(v)));
 
     // C-4: identity headers are client input. Log them as the caller's identity only when the
@@ -759,6 +760,15 @@ public class FluxgateRateLimitFilter extends OncePerRequestFilter {
           request.getHeader(contextFactory.getUserIdHeader()),
           request.getHeader(contextFactory.getApiKeyHeader()));
     }
+  }
+
+  /** A page can carry a token in its query string or fragment, and a session id in its path. */
+  private static String withoutParameters(String url) {
+    int end = 0;
+    while (end < url.length() && "?#;".indexOf(url.charAt(end)) < 0) {
+      end++;
+    }
+    return url.substring(0, end);
   }
 
   /** Records the identity the limiter actually used, such as the authenticated principal. */
