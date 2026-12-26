@@ -140,7 +140,7 @@ class FluxgateRedisAutoConfigurationTest {
   }
 
   @Test
-  void explicitClusterModeConnectsToTheClusterThroughASingleSeedUri() {
+  void explicitClusterModeIsPassedOnWithASingleSeedUri() {
     List<List<?>> arguments = constructorArguments("cluster", "redis://127.0.0.1:7100");
 
     assertThat(arguments).hasSize(1);

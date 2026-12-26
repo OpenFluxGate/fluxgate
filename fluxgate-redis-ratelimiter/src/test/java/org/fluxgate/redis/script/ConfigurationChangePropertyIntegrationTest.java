@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Changes the configuration of labelled bands at random while their buckets are in use, as nodes do
@@ -32,7 +33,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  *
  * <p>Two statements hold in whatever order the calls arrive. Configurations that cannot share a
  * counter decide as if each had a bucket of its own. A TOKEN_BUCKET carries its usage through every
- * change of capacity and window. A failure names the seed; run that seed alone to reproduce it.
+ * change of capacity and window, and usage above a capacity is forgiven about a window later. A
+ * failure names the seed; run that seed alone to reproduce it.
  */
 class ConfigurationChangePropertyIntegrationTest {
 
@@ -135,6 +137,7 @@ class ConfigurationChangePropertyIntegrationTest {
     long updatedAt = now;
     RateLimitBand last = null;
     long keptUntil = Long.MAX_VALUE;
+    long forgivenAt = Long.MAX_VALUE;
     int admitted = 0;
     int rejected = 0;
     for (int step = 0; step < STEPS; step++) {
@@ -154,6 +157,17 @@ class ConfigurationChangePropertyIntegrationTest {
       BucketState state = store.tryConsume(keys, List.of(band), 1);
 
       usage = now >= keptUntil ? 0 : Math.max(0, usage - (now - updatedAt) * drainPerMicro);
+      if (now >= forgivenAt) {
+        usage = 0;
+        forgivenAt = Long.MAX_VALUE;
+      }
+      if (!band.equals(last)) {
+        if (usage <= band.getCapacity()) {
+          forgivenAt = Long.MAX_VALUE;
+        } else if (forgivenAt == Long.MAX_VALUE || !band.getWindow().equals(last.getWindow())) {
+          forgivenAt = now + bucketTtlMicros(band);
+        }
+      }
       drainPerMicro = band.getCapacity() / (double) micros(band.getWindow());
       updatedAt = now;
       last = band;
@@ -164,7 +178,11 @@ class ConfigurationChangePropertyIntegrationTest {
       }
       assertThat(check.consumed()).as("check at %s", where).isEqualTo(state.consumed());
       assertThat(provider.ttl(keys.get(0))).as("expiry at %s", where).isPositive();
+      assertThat(state.nanosToWaitForRefill() / 1_000L)
+          .as("wait at %s", where)
+          .isLessThanOrEqualTo(bucketTtlMicros(band));
       if (state.consumed()) {
+        forgivenAt = Long.MAX_VALUE;
         usage++;
         admitted++;
       } else {
@@ -174,6 +192,93 @@ class ConfigurationChangePropertyIntegrationTest {
 
     assertThat(admitted).as("admitted with seed %s", seed).isPositive();
     assertThat(rejected).as("rejected with seed %s", seed).isPositive();
+  }
+
+  @Test
+  @DisplayName("usage above a lowered limit is forgiven at the time the caller was told")
+  void usageAboveALoweredLimitIsForgivenAtTheTimeTheCallerWasTold() {
+    RateLimitBand before = band(Duration.ofMinutes(1), 1000, RateLimitAlgorithm.TOKEN_BUCKET);
+    RateLimitBand lowered = band(Duration.ofMinutes(1), 2, RateLimitAlgorithm.TOKEN_BUCKET);
+    // Keeps the bucket for a day, so its expiry cannot end the wait.
+    RateLimitBand quota = band(Duration.ofDays(1), 1000, RateLimitAlgorithm.FIXED_WINDOW);
+    List<String> keys = keys("forgiven", 1);
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START);
+    store.tryConsume(keys, List.of(quota), 1);
+    store.tryConsume(keys, List.of(before), 1000);
+
+    BucketState check = store.check(keys, List.of(lowered), 1);
+    BucketState rejected = store.tryConsume(keys, List.of(lowered), 1);
+
+    assertThat(rejected.consumed()).isFalse();
+    long wait = rejected.nanosToWaitForRefill() / 1_000L;
+    assertThat(wait).isEqualTo(bucketTtlMicros(lowered));
+    assertThat(check.nanosToWaitForRefill()).isEqualTo(rejected.nanosToWaitForRefill());
+
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START + wait - 1);
+    assertThat(store.tryConsume(keys, List.of(lowered), 1).nanosToWaitForRefill())
+        .isEqualTo(1_000L);
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START + wait);
+    assertThat(store.tryConsume(keys, List.of(lowered), 1).remainingTokens()).isEqualTo(1);
+    assertThat(provider.hgetall(keys.get(0))).doesNotContainKey("debt_until");
+  }
+
+  @ParameterizedTest
+  @ValueSource(longs = {66, 89, 91, 119, 131})
+  @DisplayName("usage above a lowered limit stays forgiven when the caller comes back later")
+  void usageStaysForgivenWhenTheCallerComesBackLater(long seconds) {
+    RateLimitBand before = band(Duration.ofMinutes(1), 5, RateLimitAlgorithm.TOKEN_BUCKET);
+    RateLimitBand lowered = band(Duration.ofMinutes(1), 2, RateLimitAlgorithm.TOKEN_BUCKET);
+    List<String> keys = keys("later-" + seconds, 1);
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START);
+    store.tryConsume(keys, List.of(before), 5);
+    assertThat(store.tryConsume(keys, List.of(lowered), 1).consumed()).isFalse();
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START + 40 * MICROS_PER_SECOND);
+    assertThat(store.tryConsume(keys, List.of(lowered), 1).consumed()).isFalse();
+
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START + seconds * MICROS_PER_SECOND);
+
+    assertThat(store.tryConsume(keys, List.of(lowered), 1).remainingTokens()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("the end of an earlier debt does not forgive a later one")
+  void theEndOfAnEarlierDebtDoesNotForgiveALaterOne() {
+    RateLimitBand before = band(Duration.ofMinutes(1), 1000, RateLimitAlgorithm.TOKEN_BUCKET);
+    RateLimitBand lowered = band(Duration.ofMinutes(1), 2, RateLimitAlgorithm.TOKEN_BUCKET);
+    List<String> keys = keys("stale", 1);
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START);
+    store.tryConsume(keys, List.of(before), 1000);
+    store.tryConsume(keys, List.of(lowered), 1);
+    // A node on 0.5.0 leaves the field alone when it writes the bucket.
+    provider.hset(keys.get(0), "debt_until", Long.toString(CLOCK_START - 1));
+
+    BucketState state = store.tryConsume(keys, List.of(lowered), 1);
+
+    assertThat(state.consumed()).isFalse();
+    assertThat(state.nanosToWaitForRefill() / 1_000L).isEqualTo(bucketTtlMicros(lowered));
+  }
+
+  @Test
+  @DisplayName("a caller that 0.5.0 blocked for days is let in after about a window")
+  void aCallerThatAnEarlierVersionBlockedIsLetIn() {
+    RateLimitBand before = band(Duration.ofMinutes(1), 1000, RateLimitAlgorithm.TOKEN_BUCKET);
+    RateLimitBand lowered = band(Duration.ofMinutes(1), 2, RateLimitAlgorithm.TOKEN_BUCKET);
+    List<String> keys = keys("inherited", 1);
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START);
+    store.tryConsume(keys, List.of(before), 1000);
+    store.tryConsume(keys, List.of(lowered), 1);
+    // 0.5.0 stored no end of the debt and kept the bucket until all of it had drained.
+    provider.eval(
+        "redis.call('HDEL', KEYS[1], 'debt_until') return redis.call('EXPIRE', KEYS[1], 36000)",
+        new String[] {keys.get(0)},
+        new String[0]);
+
+    long wait = store.tryConsume(keys, List.of(lowered), 1).nanosToWaitForRefill() / 1_000L;
+
+    assertThat(wait).isEqualTo(bucketTtlMicros(lowered));
+    assertThat(provider.ttl(keys.get(0))).isLessThanOrEqualTo(66L);
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START + wait);
+    assertThat(store.tryConsume(keys, List.of(lowered), 1).consumed()).isTrue();
   }
 
   @ParameterizedTest
@@ -256,6 +361,11 @@ class ConfigurationChangePropertyIntegrationTest {
     return random.nextInt(20) == 0
         ? random.nextInt(60_000_000)
         : random.nextInt(4) == 0 ? 0 : random.nextInt(3_000_000);
+  }
+
+  private static long bucketTtlMicros(RateLimitBand band) {
+    return Math.max(1L, (long) Math.ceil(micros(band.getWindow()) / 1_000_000.0 * 1.1))
+        * MICROS_PER_SECOND;
   }
 
   private static long micros(Duration duration) {

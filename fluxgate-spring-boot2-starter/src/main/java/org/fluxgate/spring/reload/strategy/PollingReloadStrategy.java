@@ -151,11 +151,13 @@ public class PollingReloadStrategy extends AbstractReloadStrategy {
     try {
       // Read before the store: an edit between the two reads is then seen once, not twice.
       Optional<RateLimitRuleSet> served = cache.get(ruleSetId);
+      boolean firstCheck = !versionMap.containsKey(ruleSetId);
+      Optional<RateLimitRuleSet> currentOpt = provider.findById(ruleSetId);
+      // Read after the store: a Pub/Sub event may have recorded the same edit in the meantime.
       Integer previousVersion = versionMap.get(ruleSetId);
-      if (previousVersion == null) {
+      if (previousVersion == null && firstCheck) {
         previousVersion = served.map(this::computeVersion).orElse(null);
       }
-      Optional<RateLimitRuleSet> currentOpt = provider.findById(ruleSetId);
 
       if (currentOpt.isEmpty()) {
         // Rule set was deleted

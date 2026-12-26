@@ -138,7 +138,7 @@ Add the [Boot 3 starter from Maven Central](https://central.sonatype.com/artifac
 Use group `io.github.openfluxgate` and version `0.5.1` for the starter and any FluxGate adapters.
 The Spring compatibility and pending LTS security boundary are documented in the
 [support matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix) and
-[security policy](SECURITY.md#050-source-preparation).
+[security policy](SECURITY.md#support-scope-of-05x).
 
 ---
 
@@ -507,7 +507,7 @@ All defaults below are the values in `FluxgateProperties` and
 |----------|---------|-------------|
 | `fluxgate.redis.enabled` | `false` | Enable the Redis rate limiter |
 | `fluxgate.redis.uri` | `redis://localhost:6379` | Redis connection URI (comma-separated hosts for cluster) |
-| `fluxgate.redis.mode` | `auto` | `standalone`, `cluster`, or `auto` (auto-detect) |
+| `fluxgate.redis.mode` | `auto` | `standalone`, `cluster`, or `auto` (cluster when the URI lists several nodes). `cluster` with one node needs a real Redis Cluster whose announced addresses the application can reach |
 | `fluxgate.redis.timeout-ms` | `5000` | Command timeout |
 | `fluxgate.redis.fail-fast` | `false` | Fail application startup when Redis is unreachable. Default connects lazily and reconnects in the background |
 | `fluxgate.redis.max-bucket-ttl` | `7d` | Upper bound on a bucket's TTL. Bounds how much Redis memory a forged-identity caller can pin down with a long window |

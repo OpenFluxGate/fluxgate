@@ -263,8 +263,14 @@ public class LazyRedisRateLimiter implements RateLimiter, RedisConnectionState, 
     while (current.getCause() != null && current.getCause() != current) {
       current = current.getCause();
     }
+    String message = current.getMessage() != null ? current.getMessage() : "";
+    String hint =
+        message.contains("cluster support disabled")
+            ? " (this Redis is standalone: set fluxgate.redis.mode to standalone or auto)"
+            : "";
     return current.getClass().getSimpleName()
-        + (current.getMessage() != null ? ": " + mask(current.getMessage()) : "");
+        + (message.isEmpty() ? "" : ": " + mask(message))
+        + hint;
   }
 
   /** Replaces URI credentials and {@code password=} values with a placeholder. */

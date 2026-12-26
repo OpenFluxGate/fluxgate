@@ -140,7 +140,7 @@ Limiter로, 첫 데모나 단일 인스턴스 서비스에 적합합니다. **�
 스타터와 함께 사용하는 FluxGate 어댑터에는 같은 그룹 `io.github.openfluxgate`와 버전 `0.5.1`을 지정합니다.
 Spring 호환 범위와 아직 확정하지 않은 LTS 보안 지원 범위는
 [지원 표](GOVERNANCE.md#supported-spring-boot-and-java-matrix)와
-[보안 정책](SECURITY.md#050-source-preparation)에 명시했습니다.
+[보안 정책](SECURITY.md#support-scope-of-05x)에 명시했습니다.
 
 ---
 
@@ -506,7 +506,7 @@ curl http://localhost:8083/api/hello
 |----------|--------|------|
 | `fluxgate.redis.enabled` | `false` | Redis Rate Limiter 활성화 |
 | `fluxgate.redis.uri` | `redis://localhost:6379` | Redis 연결 URI (클러스터는 쉼표로 호스트 구분) |
-| `fluxgate.redis.mode` | `auto` | `standalone`, `cluster`, `auto` (자동 감지) |
+| `fluxgate.redis.mode` | `auto` | `standalone`, `cluster`, `auto` (URI에 노드가 여러 개면 클러스터). 노드를 하나만 적고 `cluster`를 쓰려면 실제 Redis Cluster여야 하고, 노드가 알리는 주소에 애플리케이션이 접속할 수 있어야 합니다 |
 | `fluxgate.redis.timeout-ms` | `5000` | 커맨드 타임아웃 |
 | `fluxgate.redis.fail-fast` | `false` | Redis 연결 실패 시 기동 실패. 기본값은 지연 연결 + 백그라운드 재연결 |
 | `fluxgate.redis.max-bucket-ttl` | `7d` | 버킷 TTL 상한. 긴 윈도에서 위조 가능한 신원 키가 점유할 수 있는 Redis 메모리를 제한합니다 |

@@ -1,16 +1,15 @@
 # Security Policy
 
-> **0.5.0 readiness:** The candidate includes Boot 2 and Boot 3. See the [release readiness checks](docs/release-0.5.0-readiness.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice).
+> **0.5.x** includes starters for Boot 2 and Boot 3. See the [release readiness checks](docs/release-0.5.0-readiness.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice).
 
 
 ## Supported Versions
 
 Security fixes are applied to the latest released FluxGate line. Projects should upgrade to the newest published version before reporting an issue against an older release.
 
-### 0.5.0 source preparation
+### Support scope of 0.5.x
 
-`feature/lts-0.5.0` prepares the complete integrated release; it is not a published release or
-a completed LTS support commitment. See the [compatibility matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix).
+0.5.x is a published release line, not an LTS support commitment. See the [compatibility matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix).
 Java 11-compatible transport dependencies receive public security patches. Upstream security
 support for the Spring versions depends on their respective support lines. The
 [Spring dependency notice](docs/release-0.5.0-readiness.md#spring-dependency-notice)
@@ -24,8 +23,8 @@ also includes legacy Spring Data and SnakeYAML advisories. It is a compatibility
 not a security-supported deployment template. Audits include samples as well as SDK/server
 modules; findings in those legacy graphs are not hidden by a clean SDK scan.
 
-The maintained server baseline and legacy compatibility scope must be settled before publishing
-0.5.0 as LTS. Application dependency and configuration checks remain necessary. The OSS build
+The maintained server baseline and legacy compatibility scope must be settled before 0.5.x
+becomes an LTS line. Application dependency and configuration checks remain necessary. The OSS build
 uses publicly available Spring dependencies.
 
 ## Reporting a Vulnerability

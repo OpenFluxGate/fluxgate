@@ -496,6 +496,7 @@ window end instead and is not capped.
 | TOKEN_BUCKET | `tokens`, `last_refill_micros` | `string.format('%.0f', v)` |
 | SLIDING_WINDOW | `"<sub-bucket index>@<sub-bucket duration micros>"` → count | `HINCRBY`, index via `string.format('%.0f', v)` |
 | FIXED_WINDOW | `count`, `window_end_micros` | `string.format('%.0f', v)` |
+| TOKEN_BUCKET | `debt_until` | when usage above a lowered limit is forgiven, in microseconds; removed by the next admitted request |
 | any | `aside` → counters of the band's other configurations | present only after a change, until those counters have no effect any more |
 
 A 0.3.x bucket carries `last_refill_nanos`; that field is ignored, so the bucket is re-initialised

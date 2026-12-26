@@ -2,7 +2,7 @@
 
 [English](release-0.5.0-readiness.md)
 
-0.5.0은 소스 준비 단계입니다. Spring Boot 2·3 지원, Redis `KEYS`를 `SCAN`으로
+2026년 11월 20일에 출시한 0.5.0의 준비 과정을 기록한 문서입니다. Spring Boot 2·3 지원, Redis `KEYS`를 `SCAN`으로
 교체하는 변경, 별도로 출시하는 Studio UI 수정이 포함됩니다. 두 스타터 소스,
 Boot 2 Java 11 샘플, Maven 리액터 항목, Java 11 / Boot 2 CI를 `2423129`에서 복원했습니다.
 
