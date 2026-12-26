@@ -15,6 +15,8 @@ from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 PATCHES = ("2.7.18", "3.5.16", "4.0.10", "4.1.3", "4.2.0")
+# Boot 2.7 manages a driver the MongoDB adapter cannot use. The README of the starter names this one.
+BOOT2_MONGODB_DRIVER = "5.2.1"
 NS = {"m": "http://maven.apache.org/POM/4.0.0"}
 
 
@@ -84,8 +86,10 @@ def verify_libraries(jar, repository, version, boot, adapters, aligned):
                 continue
             key = "jackson-bom" if family == "jackson-databind" else family
             managed = props.findtext("m:" + key + ".version", namespaces=NS)
+            if family == "mongodb" and major == 2:
+                managed = BOOT2_MONGODB_DRIVER
             if versions != {managed}:
-                raise ValueError(f"{family}: packaged {versions}, Boot {boot} manages {managed}")
+                raise ValueError(f"{family}: packaged {versions}, expected {managed} on Boot {boot}")
         resolved = {name: sorted(versions) for name, versions in families.items()}
         resolved.update({"spring": sorted(spring), "boot": [boot]})
         (jar.parent / "runtime-versions.json").write_text(json.dumps(resolved, indent=2) + "\n")
@@ -111,16 +115,25 @@ def main():
     args = parser.parse_args()
     boot = args.boot
     major = int(boot[0])
-    if args.adapters and major != 4 or args.aligned_boot2 and major != 2:
-        parser.error("The adapter profile uses Boot 4. The Spring 5.3.39 alignment uses Boot 2.")
+    if args.aligned_boot2 and major != 2:
+        parser.error("The Spring 5.3.39 alignment uses Boot 2.")
     version = ET.parse(ROOT / "pom.xml").findtext("m:version", namespaces=NS)
     work = args.output.resolve()
     shutil.copytree(ROOT / ".github/tests/starter-consumer", work, dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("target"))
     pom = work / "pom.xml"
+    marker = "    <dependencyManagement>\n        <dependencies>"
+    if args.adapters and major == 2:
+        drivers = "".join(f"""
+            <dependency>
+                <groupId>org.mongodb</groupId>
+                <artifactId>{artifact}</artifactId>
+                <version>{BOOT2_MONGODB_DRIVER}</version>
+            </dependency>""" for artifact in (
+                "mongodb-driver-sync", "mongodb-driver-core", "bson", "bson-record-codec"))
+        pom.write_text(pom.read_text().replace(marker, marker + drivers, 1))
     if args.aligned_boot2:
         # Same import precedence as the Java 11 sample in this repository.
-        marker = "    <dependencyManagement>\n        <dependencies>"
         framework = """
             <dependency>
                 <groupId>org.springframework</groupId>
@@ -134,11 +147,11 @@ def main():
            f"-Dmaven.repo.local={repository}", f"-Dfluxgate.version={version}",
            f"-Dstarter=fluxgate-spring-boot{major}-starter", f"-Dboot.version={boot}"]
     if major < 4:
-        mvn += ["-Dweb.starter=spring-boot-starter-web"]
+        mvn += ["-Dweb.starter=spring-boot-starter-web", "-Daspect.starter=spring-boot-starter-aop"]
     if major == 2:
         mvn += ["-Dmaven.compiler.release=11"]
     if args.adapters:
-        mvn += ["-Pboot4-adapters"]
+        mvn += ["-Padapters"]
     tree = "org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree"
     execute(mvn + ["clean", "package", tree, "-Dscope=runtime", "-Dverbose",
                    "-DoutputFile=target/runtime-tree.txt"], work / "package.log")

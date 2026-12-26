@@ -69,7 +69,8 @@ public class StandaloneRedisConnection implements RedisConnectionProvider {
       this.commands = connection.sync();
       log.info("Standalone Redis connection established successfully");
     } catch (Exception e) {
-      redisClient.close();
+      // Lettuce 6.1, which Spring Boot 2.7 manages, has no close method on its clients.
+      redisClient.shutdown();
       throw new org.fluxgate.core.exception.RedisConnectionException(
           "Failed to connect to Redis",
           RedisUriUtils.mask(redisUri),

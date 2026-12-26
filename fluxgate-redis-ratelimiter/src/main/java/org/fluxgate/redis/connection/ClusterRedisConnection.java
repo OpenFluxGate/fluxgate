@@ -110,7 +110,8 @@ public class ClusterRedisConnection implements RedisConnectionProvider {
       log.info(
           "Redis Cluster connection established: {} nodes discovered, ping={}", nodeCount, pong);
     } catch (Exception e) {
-      clusterClient.close();
+      // Lettuce 6.1, which Spring Boot 2.7 manages, has no close method on its clients.
+      clusterClient.shutdown();
       throw new org.fluxgate.core.exception.RedisConnectionException(
           "Failed to connect to Redis Cluster",
           RedisUriUtils.mask(String.join(",", nodeUris)),

@@ -10,6 +10,7 @@
         <boot.version>4.2.0</boot.version>
         <starter>fluxgate-spring-boot4-starter</starter>
         <web.starter>spring-boot-starter-webmvc</web.starter>
+        <aspect.starter>spring-boot-starter-aspectj</aspect.starter>
         <maven.compiler.release>17</maven.compiler.release>
     </properties>
     <dependencyManagement>
@@ -40,7 +41,7 @@
     </dependencies>
     <profiles>
         <profile>
-            <id>boot4-adapters</id>
+            <id>adapters</id>
             <dependencies>
                 <dependency>
                     <groupId>io.github.openfluxgate</groupId>
@@ -54,7 +55,7 @@
                 </dependency>
                 <dependency>
                     <groupId>org.springframework.boot</groupId>
-                    <artifactId>spring-boot-starter-aspectj</artifactId>
+                    <artifactId>${aspect.starter}</artifactId>
                 </dependency>
                 <dependency>
                     <groupId>org.springframework.security</groupId>
