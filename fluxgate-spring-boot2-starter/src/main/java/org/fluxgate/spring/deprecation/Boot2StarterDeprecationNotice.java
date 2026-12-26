@@ -8,7 +8,7 @@ import org.springframework.context.ApplicationListener;
 
 /**
  * Logs one warning per JVM, once the application is ready, that the Boot 2 starter is deprecated
- * and leaves FluxGate in 0.7.0. Registered in spring.factories rather than as an auto
+ * and leaves FluxGate in 0.8.0. Registered in spring.factories rather than as an auto
  * configuration, so the starter keeps its nine auto configurations and its property list. An
  * application that has planned its move hides the warning by raising the
  * org.fluxgate.spring.deprecation logger to ERROR.
@@ -20,11 +20,11 @@ public final class Boot2StarterDeprecationNotice
   public static final String LOGGER_NAME = "org.fluxgate.spring.deprecation";
 
   static final String MESSAGE =
-      "fluxgate-spring-boot2-starter is deprecated since FluxGate 0.6.0 and is removed in 0.7.0."
+      "fluxgate-spring-boot2-starter is deprecated since FluxGate 0.7.0 and is removed in 0.8.0."
           + " Spring Boot 2.7 no longer receives open source fixes. Move to"
           + " fluxgate-spring-boot4-starter on Spring Boot 4, or to fluxgate-spring-boot3-starter"
-          + " on Spring Boot 3.5. From 0.7.0 every FluxGate module requires Java 17. Migration:"
-          + " https://github.com/OpenFluxGate/fluxgate/blob/main/fluxgate-spring-boot2-starter/README.md#deprecated-in-060."
+          + " on Spring Boot 3.5. From 0.8.0 every FluxGate module requires Java 17. Migration:"
+          + " https://github.com/OpenFluxGate/fluxgate/blob/main/fluxgate-spring-boot2-starter/README.md#deprecated-in-070."
           + " Set logging.level."
           + LOGGER_NAME
           + "=ERROR to hide this warning.";

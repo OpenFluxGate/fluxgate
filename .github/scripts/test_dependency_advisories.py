@@ -199,7 +199,7 @@ class RepositoryPolicyTest(unittest.TestCase):
         self.assertEqual(10, len(published))
         for manifest in (BOOT2_MANIFEST, BOOT3_MANIFEST, boot4):
             self.assertIn(manifest, published)
-        # Spring Framework 7 has no advisory on the MVC records that 0.6.0 closed in the legacy
+        # Spring Framework 7 has no advisory on the MVC records that 0.5.1 closed in the legacy
         # starters. The Boot 4 BOM manages the version, and only the tests see it.
         declaration, = mvc_declarations(repository_pom(boot4))
         self.assertEqual("test", declaration.findtext("m:scope", namespaces=MAVEN))

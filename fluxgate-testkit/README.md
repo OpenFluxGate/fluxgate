@@ -23,7 +23,7 @@ lists where the two differ.
 
 ## Dependencies
 
-> **Published to Maven Central from 0.6.0.** Use `0.6.0` or later. The `0.1.0` and `0.1.1`
+> **Published to Maven Central from 0.7.0.** Use `0.7.0` or later. The `0.1.0` and `0.1.1`
 > artifacts that Maven Central also lists are empty JARs (a manifest and nothing else) whose POMs
 > pull the MongoDB adapter and the Redis limiter into compile scope. Do not use them. Maven Central
 > never deletes a release, so search results keep showing them.
@@ -34,14 +34,14 @@ Add the testkit to your test scope:
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-testkit</artifactId>
-    <version>0.6.0</version>
+    <version>0.7.0</version>
     <scope>test</scope>
 </dependency>
 ```
 
 The only dependency it brings is `fluxgate-core` (with Bucket4j, Caffeine and SLF4J). It does not
 depend on Spring, Redis, MongoDB or Testcontainers, so it works in Spring Boot 2, 3 and 4
-applications and in plain Java tests alike. The 0.6.0 testkit is compiled for Java 11. From 0.7.0
+applications and in plain Java tests alike. The 0.7.0 testkit is compiled for Java 11. From 0.8.0
 it requires Java 17, together with the rest of the SDK.
 
 The testkit is new on Maven Central and still 0.x: a minor release may change its API. Changes
@@ -268,7 +268,7 @@ Keep a Redis test for windows, calendar quotas and anything that depends on seve
 ## Running the Testkit's Own Tests
 
 The testkit's own tests need no infrastructure. The MongoDB and Redis end-to-end tests that used to
-live here moved to the unpublished `fluxgate-integration-tests` module in 0.6.0, so they no longer
+live here moved to the unpublished `fluxgate-integration-tests` module in 0.7.0, so they no longer
 decide what the testkit hands to your classpath.
 
 ```bash

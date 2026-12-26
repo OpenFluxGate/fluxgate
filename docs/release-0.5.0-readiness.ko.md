@@ -70,6 +70,9 @@ HTTP Invoker를 제거한 6.0.0 그대로입니다.
 | Boot 3 테스트 의존성 `spring-webmvc:6.2.19` | 2 | 재수용 | 0.6.0에서 MockMvc 테스트와 이 테스트 의존성 제거 | 2027-02-01 00:00 UTC (CI 예외 만료) |
 | Boot 2 선택 의존성 `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | 유지. 5.3.x 공개 수정 없음, HTTP Invoker 미사용 | Boot 2 스타터 제거 | 2027-02-01과 0.6.0 출시 중 먼저 오는 날 (코드상 만료 없음) |
 
+이 기록에서 0.6.0이라고 부른 릴리스는 0.7.0으로 나옵니다. FluxGate와 FluxGate Studio가 함께 쓰는
+첫 번호가 0.7.0이기 때문입니다.
+
 새 만료일은 0.6.0 준비 기간을 덮습니다. MockMvc 제거는 다른 0.6.0 변경과 따로 할 수 있으므로
 만료일 전에 `main`에 들어갈 수 있습니다. 두 스타터가 `spring-webmvc`를 더 이상 선언하지 않으면
 릴리스 검사는 날짜와 관계없이 통과합니다. 만료일까지 MockMvc 제거가 `main`에 들어가지 않으면
@@ -99,7 +102,7 @@ Spring MVC가 advice를 고를 때 쓰는 Spring Web 타입으로 같은 선택�
 | --- | --- | --- | --- |
 | Boot 2 테스트 의존성 `spring-webmvc:5.3.39` | 5 | 해소 | 스타터 POM에 `spring-webmvc`가 없다. 스타터 시험 classpath에 `DispatcherServlet`이 있으면 시험이 실패한다 |
 | Boot 3 테스트 의존성 `spring-webmvc:6.2.19` | 2 | 해소 | Boot 2와 같다 |
-| Boot 2 선택 의존성 `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | 유지, 코드상 만료 없음 | Boot 2 스타터와 함께 제거한다. 2027-02-01과 0.6.0 출시 중 먼저 오는 날 다시 검토한다 |
+| Boot 2 선택 의존성 `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | 유지, 코드상 만료 없음 | Boot 2 스타터와 함께 제거한다. 2027-02-01과 0.7.0 출시 중 먼저 오는 날 다시 검토한다 |
 
 이 상태는 다음 검사로 고정합니다.
 

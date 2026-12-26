@@ -1,6 +1,6 @@
 # FluxGate
 
-> [FluxGate 0.5.1](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.1) includes starters for Spring Boot 2.7 and 3. See the [changelog](CHANGELOG.md), the [0.5.0 release notes](docs/release-0.5.0.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice). The next release, 0.6.0, adds a Spring Boot 4 starter and deprecates the Boot 2 starter ([roadmap](ROADMAP.md)).
+> [FluxGate 0.5.1](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.1) includes starters for Spring Boot 2.7 and 3. See the [changelog](CHANGELOG.md), the [0.5.0 release notes](docs/release-0.5.0.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice). The next release, 0.7.0, adds a Spring Boot 4 starter and deprecates the Boot 2 starter ([roadmap](ROADMAP.md)).
 
 
 [![Java](https://img.shields.io/badge/Java-11%2B-blue.svg)](https://openjdk.org/)
@@ -111,9 +111,9 @@ Java, Go, Rust, or another language. MongoDB and Redis are not request-forwardin
 | **fluxgate-mongo-adapter** | MongoDB adapter for dynamic rule management |
 | **fluxgate-spring-boot4-starter** | Boot 4.0.10, 4.1.3 and 4.2.0, Java 17, Servlet 6.1. [Setup](fluxgate-spring-boot4-starter/README.md) |
 | **fluxgate-spring-boot3-starter** | Spring Boot 3.x auto-configuration (Java 17+, jakarta.servlet) |
-| **fluxgate-spring-boot2-starter** | **Deprecated in 0.6.0, removed in 0.7.0.** Spring Boot 2.7.x auto-configuration (Java 11+, `javax.servlet`). Equivalent feature set; **requires Spring Boot 2.7.x** ([migration](fluxgate-spring-boot2-starter/README.md#deprecated-in-060)) |
+| **fluxgate-spring-boot2-starter** | **Deprecated in 0.7.0, removed in 0.8.0.** Spring Boot 2.7.x auto-configuration (Java 11+, `javax.servlet`). Equivalent feature set; **requires Spring Boot 2.7.x** ([migration](fluxgate-spring-boot2-starter/README.md#deprecated-in-070)) |
 | **fluxgate-control-support** | Control-plane helpers: `@NotifyRuleChange` / `@NotifyFullReload` and the Redis rule-change notifier |
-| **fluxgate-testkit** | Test-scope library for applications: in-memory handler, rule builders, JUnit 5 extension, HTTP header assertions and fault injection. Published from 0.6.0; depends only on `fluxgate-core` ([README](fluxgate-testkit/README.md)) |
+| **fluxgate-testkit** | Test-scope library for applications: in-memory handler, rule builders, JUnit 5 extension, HTTP header assertions and fault injection. Published from 0.7.0; depends only on `fluxgate-core` ([README](fluxgate-testkit/README.md)) |
 | **fluxgate-integration-tests** | MongoDB and Redis end-to-end tests of the SDK (not published) |
 | **fluxgate-benchmarks** | JMH benchmarks (not published) |
 | **fluxgate-envoy-extauth** | Envoy Gateway external authorization service using the existing engine and MongoDB/Redis adapters |
@@ -134,8 +134,8 @@ management without restarts.
 
 - Java 17+ and Maven 3.8+ (Path A)
 - An existing Spring Boot web application; the example below adds its `/api/hello` controller.
-- For Java 11 and Spring Boot 2.7, use the [Boot 2 starter](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.1). It is deprecated in 0.6.0 and removed in 0.7.0, which also makes Java 17 the minimum for every FluxGate module. See [Boot 2 deprecation](fluxgate-spring-boot2-starter/README.md#deprecated-in-060).
-- For Spring Boot 4.0, 4.1 or 4.2, use the Boot 4 starter from 0.6.0. See [Spring Boot 4](#spring-boot-4).
+- For Java 11 and Spring Boot 2.7, use the [Boot 2 starter](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.1). It is deprecated in 0.7.0 and removed in 0.8.0, which also makes Java 17 the minimum for every FluxGate module. See [Boot 2 deprecation](fluxgate-spring-boot2-starter/README.md#deprecated-in-070).
+- For Spring Boot 4.0, 4.1 or 4.2, use the Boot 4 starter from 0.7.0. See [Spring Boot 4](#spring-boot-4).
 - Docker (Path B, to start Redis/MongoDB)
 
 Add the [Boot 3 starter from Maven Central](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.5.1) to your application's `pom.xml` as shown below.
@@ -146,7 +146,7 @@ The Spring compatibility and pending LTS security boundary are documented in the
 
 #### Spring Boot 4
 
-From 0.6.0, Spring Boot 4 applications use `fluxgate-spring-boot4-starter`. It needs Java 17 or
+From 0.7.0, Spring Boot 4 applications use `fluxgate-spring-boot4-starter`. It needs Java 17 or
 later and is tested with Boot 4.0.10, 4.1.3 and 4.2.0 on JDK 17, 21 and 25. It offers the same
 annotations, properties, filter, aspect, health and metrics as the Boot 3 starter, so moving from
 Boot 3 means replacing the starter coordinate. Use one FluxGate starter per application.
@@ -156,7 +156,7 @@ Boot 3 means replacing the starter coordinate. Use one FluxGate starter per appl
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot4-starter</artifactId>
-    <version>0.6.0</version>
+    <version>0.7.0</version>
 </dependency>
 <dependency>
     <groupId>org.springframework.boot</groupId>
@@ -166,8 +166,8 @@ Boot 3 means replacing the starter coordinate. Use one FluxGate starter per appl
 
 The Boot 4 Maven plugin leaves optional dependencies out of the executable JAR, so declare
 `fluxgate-redis-ratelimiter` or `fluxgate-mongo-adapter` as your own dependencies when you use
-them. Until 0.6.0 is on Maven Central, install the starter from this repository with
-`./mvnw -pl fluxgate-spring-boot4-starter -am install -DskipTests` and use `0.6.0-SNAPSHOT`.
+them. Until 0.7.0 is on Maven Central, install the starter from this repository with
+`./mvnw -pl fluxgate-spring-boot4-starter -am install -DskipTests` and use `0.7.0-SNAPSHOT`.
 [Boot 4 starter guide](fluxgate-spring-boot4-starter/README.md)
 
 ---
@@ -444,7 +444,7 @@ trusted proxy CIDRs in `fluxgate.ratelimit.trusted-proxies`.
 For tests, `fluxgate-testkit` packages in-memory wiring behind `FluxgateInMemoryExtension`
 and `FluxgateTestRules`, plus header assertions and a failing handler for the HTTP answer — see
 [fluxgate-testkit/README.md](fluxgate-testkit/README.md). Add
-`io.github.openfluxgate:fluxgate-testkit:0.6.0` in test scope. Use 0.6.0 or later: the `0.1.0` and
+`io.github.openfluxgate:fluxgate-testkit:0.7.0` in test scope. Use 0.7.0 or later: the `0.1.0` and
 `0.1.1` artifacts on Maven Central are empty JARs. The in-memory limiter matches Redis for token
 bucket decisions but only approximates sliding and fixed windows; the
 [testkit README](fluxgate-testkit/README.md#in-memory-and-redis) lists the differences.
@@ -501,7 +501,7 @@ fluxgate:
 | Sample | Port | Description |
 |--------|------|-------------|
 | **fluxgate-sample-standalone-java21** | 8085 | Full stack with direct MongoDB + Redis integration, plus the `@RateLimit` aspect |
-| **fluxgate-sample-standalone-java11** | 8085 | The same stack on Java 11 / Spring Boot 2.7; removed with the Boot 2 starter in 0.7.0 |
+| **fluxgate-sample-standalone-java11** | 8085 | The same stack on Java 11 / Spring Boot 2.7; removed with the Boot 2 starter in 0.8.0 |
 | **fluxgate-sample-redis** | 8082 | Rate limit service with Redis backend |
 | **fluxgate-sample-mongo** | 8081 | Rule management with MongoDB |
 | **fluxgate-sample-filter** | 8083 | Client app with auto rate limiting filter over HTTP |
@@ -1113,13 +1113,13 @@ We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) f
 
 | Project | Description |
 |---------|-------------|
-| [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio) | Web-based admin UI for managing rate limit rules |
+| [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio) | Web-based admin UI for managing rate limit rules. From 0.7.0 on, use the Studio version with the same first two numbers |
 
 ## Roadmap
 
-[ROADMAP.md](ROADMAP.md) lists what shipped in 0.4 and 0.5.0, what 0.6.0 contains (the Spring Boot 4
+[ROADMAP.md](ROADMAP.md) lists what shipped in 0.4 and 0.5.0, what 0.7.0 contains (the Spring Boot 4
 starter, the Boot 2 starter deprecation and the published testkit), and what follows: Java 17 and
-the Boot 2 removal in 0.7.0, then a WebFlux filter and a Spring Cloud Gateway filter.
+the Boot 2 removal in 0.8.0, then a WebFlux filter and a Spring Cloud Gateway filter.
 
 ## License
 

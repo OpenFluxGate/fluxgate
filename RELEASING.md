@@ -1,6 +1,6 @@
 # FluxGate Release Checklist
 
-For the 0.6.0 line the JDK 21 publishing build covers ten Maven POMs and nine binary JARs (the testkit is published for the first time), together with sources, Javadoc and the aggregate SBOM. Run the independent applications from a clean local Maven installation before promotion. The Boot 4 advisory check resolves its own runtime tree and queries reviewed high/critical advisories. The existing scoped exceptions apply to the legacy starters. [Boot 4 consumer contract](fluxgate-spring-boot4-starter/README.md)
+For the 0.7.0 line the JDK 21 publishing build covers ten Maven POMs and nine binary JARs (the testkit is published for the first time), together with sources, Javadoc and the aggregate SBOM. Run the independent applications from a clean local Maven installation before promotion. The Boot 4 advisory check resolves its own runtime tree and queries reviewed high/critical advisories. The existing scoped exceptions apply to the legacy starters. [Boot 4 consumer contract](fluxgate-spring-boot4-starter/README.md)
 
 > Verify both Boot 2 and Boot 3 on the release candidate. Dependency Review blocks every high or critical advisory except the Boot 2 HTTP Invoker record, and the release workflow checks that neither legacy starter declares Spring MVC before signing and uploading. The seven MVC test records accepted for 0.5.0 are closed. [Spring dependency notice](docs/release-0.5.0-readiness.md#closed-in-051)
 
@@ -33,12 +33,18 @@ Follow [Semantic Versioning 2.0.0](https://semver.org/).
 1.0.0  →  major    full stability guarantee begins
 ```
 
+From 0.7.0 on, FluxGate and [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio)
+share the first two numbers: Studio 0.7.x is built on and tested with FluxGate 0.7.x. Take the next
+minor number for both projects together. The patch number may differ, because a fix in one project
+does not need a release of the other. FluxGate has no 0.6.0, because Studio had already used 0.6.0
+and 0.6.1 when the numbers were brought together.
+
 ### 2. Update CHANGELOG.md
 
 Move the changes belonging to the release into its dated CHANGELOG section. Preserve earlier version records.
 
 ```markdown
-## [0.6.0] – YYYY-MM-DD
+## [0.7.0] – YYYY-MM-DD
 ### Added
 ...
 ### Changed
@@ -53,12 +59,12 @@ Move the changes belonging to the release into its dated CHANGELOG section. Pres
 ...
 ```
 
-Remove empty sections. At the bottom, point the `[Unreleased]` link at `v0.6.0...HEAD` and add
-`[0.6.0]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.0...v0.6.0`.
+Remove empty sections. At the bottom, point the `[Unreleased]` link at `v0.7.0...HEAD` and add
+`[0.7.0]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.1...v0.7.0`.
 Commit the CHANGELOG update to the release branch:
 
 ```bash
-git commit -am "chore: release 0.6.0 – update CHANGELOG"
+git commit -am "chore: release 0.7.0 – update CHANGELOG"
 ```
 
 ### 3. Bump the Version
@@ -66,8 +72,8 @@ git commit -am "chore: release 0.6.0 – update CHANGELOG"
 Use Maven Versions plugin — do **not** edit pom files manually:
 
 ```bash
-./mvnw versions:set -DnewVersion=0.6.0 -DgenerateBackupPoms=false
-git commit -am "chore(release): bump version to 0.6.0"
+./mvnw versions:set -DnewVersion=0.7.0 -DgenerateBackupPoms=false
+git commit -am "chore(release): bump version to 0.7.0"
 ```
 
 Verify the parent and all child modules show the new version:
@@ -114,13 +120,13 @@ triggers on pushes to branches matching `release/[0-9]+.[0-9]+.[0-9]+` or
 it.
 
 ```bash
-git tag -s v0.6.0 -m "Release 0.6.0"
-git push origin release/0.6.0 v0.6.0
+git tag -s v0.7.0 -m "Release 0.7.0"
+git push origin release/0.7.0 v0.7.0
 ```
 
 Pushing the branch triggers `.github/workflows/release.yml`, which:
 
-1. Derives the version from the branch name (`release/0.6.0` → `0.6.0`) and refuses anything
+1. Derives the version from the branch name (`release/0.7.0` → `0.7.0`) and refuses anything
    that is not `release/X.Y.Z[-qualifier]` (no `SNAPSHOT`).
 2. Verifies that the tag `v<version>` exists and points at the branch HEAD. If the tag is missing
    or points elsewhere, the job fails before anything is built or deployed. This is why the branch
@@ -152,14 +158,14 @@ Pushing the branch triggers `.github/workflows/release.yml`, which:
 
 After the workflow succeeds:
 
-* Open the GitHub Release page for `v0.6.0`.
+* Open the GitHub Release page for `v0.7.0`.
 * Confirm all JARs (core, redis, mongo, boot2-starter, boot3-starter, boot4-starter, control-support, envoy-extauth, testkit) are listed.
 * Confirm `bom.json` and `SHA256SUMS` are attached as release assets.
 * Confirm the attestations exist and match what Maven Central serves. Download a JAR from Central
   and check its provenance, SBOM attestation, checksum and signature:
 
 ```bash
-V=0.6.0
+V=0.7.0
 curl -fsSLO "https://repo.maven.apache.org/maven2/io/github/openfluxgate/fluxgate-core/$V/fluxgate-core-$V.jar"
 curl -fsSLO "https://repo.maven.apache.org/maven2/io/github/openfluxgate/fluxgate-core/$V/fluxgate-core-$V.jar.asc"
 gh attestation verify "fluxgate-core-$V.jar" --repo OpenFluxGate/fluxgate \
@@ -185,7 +191,7 @@ python3 -c "import json; d=json.load(open('bom.json')); print(d['bomFormat'], d[
 
 ### 8. Post-Release
 
-* Merge the release branch back into `main` through a PR (`release/0.6.0` → `main`). Do not
+* Merge the release branch back into `main` through a PR (`release/0.7.0` → `main`). Do not
   push to `main` directly.
 * Reset the version to the next SNAPSHOT on a branch from the updated `main`, and merge it through
   a PR as well. In the same commit, re-add an empty `## [Unreleased]` heading at the top of
@@ -193,17 +199,19 @@ python3 -c "import json; d=json.load(open('bom.json')); print(d['bomFormat'], d[
 
 ```bash
 git checkout main && git pull
-git checkout -b chore/0.7.0-snapshot
-./mvnw versions:set -DnewVersion=0.7.0-SNAPSHOT -DgenerateBackupPoms=false
+git checkout -b chore/0.8.0-snapshot
+./mvnw versions:set -DnewVersion=0.8.0-SNAPSHOT -DgenerateBackupPoms=false
 # edit CHANGELOG.md: add an empty "## [Unreleased]" heading at the top
-git commit -am "chore: prepare for next development iteration 0.7.0-SNAPSHOT"
-git push origin chore/0.7.0-snapshot
-# open a PR from chore/0.7.0-snapshot into main and merge it
+git commit -am "chore: prepare for next development iteration 0.8.0-SNAPSHOT"
+git push origin chore/0.8.0-snapshot
+# open a PR from chore/0.8.0-snapshot into main and merge it
 ```
 
 * Merge the two PRs back-to-back: between them `main` is at the release version, so nothing else
   should land on `main` until the SNAPSHOT PR is in.
 
+* After a minor release, release FluxGate Studio under the same first two numbers, built on the
+  version that is now on Maven Central.
 * Announce on GitHub Discussions and update the FluxGate Studio README if the
   release includes API changes.
 

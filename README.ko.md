@@ -1,6 +1,6 @@
 # FluxGate
 
-> [FluxGate 0.5.1](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.1)은 Spring Boot 2.7과 3용 스타터를 제공합니다. [변경 기록](CHANGELOG.md), [0.5.0 릴리스 노트](docs/release-0.5.0.ko.md)와 [애플리케이션의 Spring 의존성 확인 방법](docs/release-0.5.0-readiness.ko.md#spring-의존성-안내)을 참고하세요. 다음 릴리스인 0.6.0은 Spring Boot 4 스타터를 추가하고 Boot 2 스타터를 deprecated로 표시합니다([로드맵](ROADMAP.md)).
+> [FluxGate 0.5.1](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.1)은 Spring Boot 2.7과 3용 스타터를 제공합니다. [변경 기록](CHANGELOG.md), [0.5.0 릴리스 노트](docs/release-0.5.0.ko.md)와 [애플리케이션의 Spring 의존성 확인 방법](docs/release-0.5.0-readiness.ko.md#spring-의존성-안내)을 참고하세요. 다음 릴리스인 0.7.0은 Spring Boot 4 스타터를 추가하고 Boot 2 스타터를 deprecated로 표시합니다([로드맵](ROADMAP.md)).
 
 
 [![Java](https://img.shields.io/badge/Java-11%2B-blue.svg)](https://openjdk.org/)
@@ -113,9 +113,9 @@ FluxGate가 MongoDB에서 정책을 읽고 Redis에서 사용량을 계산합니
 | **fluxgate-mongo-adapter** | 동적 규칙 관리를 위한 MongoDB 어댑터 |
 | **fluxgate-spring-boot4-starter** | Boot 4.0.10·4.1.3·4.2.0, Java 17, Servlet 6.1. [설치](fluxgate-spring-boot4-starter/README.ko.md) |
 | **fluxgate-spring-boot3-starter** | Spring Boot 3.x 자동 설정 (Java 17+, jakarta.servlet) |
-| **fluxgate-spring-boot2-starter** | **0.6.0에서 deprecated, 0.7.0에서 제거.** Spring Boot 2.7.x 자동 설정 (Java 11+, `javax.servlet`). 기능은 동일하며 **Spring Boot 2.7.x가 필요합니다** ([이전 안내](fluxgate-spring-boot2-starter/README.md#deprecated-in-060)) |
+| **fluxgate-spring-boot2-starter** | **0.7.0에서 deprecated, 0.8.0에서 제거.** Spring Boot 2.7.x 자동 설정 (Java 11+, `javax.servlet`). 기능은 동일하며 **Spring Boot 2.7.x가 필요합니다** ([이전 안내](fluxgate-spring-boot2-starter/README.md#deprecated-in-070)) |
 | **fluxgate-control-support** | 컨트롤 플레인 보조: `@NotifyRuleChange` / `@NotifyFullReload` 와 Redis 규칙 변경 통지기 |
-| **fluxgate-testkit** | 애플리케이션 시험용 라이브러리: 인메모리 핸들러, 규칙 빌더, JUnit 5 확장, HTTP 헤더 어서션, 장애 주입. 0.6.0부터 Maven Central에 게시하며 `fluxgate-core`에만 의존 ([README](fluxgate-testkit/README.md)) |
+| **fluxgate-testkit** | 애플리케이션 시험용 라이브러리: 인메모리 핸들러, 규칙 빌더, JUnit 5 확장, HTTP 헤더 어서션, 장애 주입. 0.7.0부터 Maven Central에 게시하며 `fluxgate-core`에만 의존 ([README](fluxgate-testkit/README.md)) |
 | **fluxgate-integration-tests** | SDK의 MongoDB·Redis 종단 간 시험 (배포되지 않음) |
 | **fluxgate-benchmarks** | JMH 벤치마크 (배포되지 않음) |
 | **fluxgate-envoy-extauth** | 기존 엔진과 MongoDB·Redis 어댑터를 사용하는 Envoy Gateway 외부 판정 서비스 |
@@ -136,8 +136,8 @@ Limiter로, 첫 데모나 단일 인스턴스 서비스에 적합합니다. **�
 
 - Java 17+ 및 Maven 3.8+ (경로 A)
 - 기존 Spring Boot 웹 애플리케이션; 아래 예제에 `/api/hello` 컨트롤러를 포함합니다.
-- Java 11과 Spring Boot 2.7에서는 [Boot 2 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.1)를 사용합니다. 이 스타터는 0.6.0에서 deprecated되고 0.7.0에서 제거되며, 0.7.0부터 모든 FluxGate 모듈은 Java 17 이상이 필요합니다. [Boot 2 deprecation 안내](fluxgate-spring-boot2-starter/README.md#deprecated-in-060)를 참고하세요.
-- Spring Boot 4.0, 4.1, 4.2에서는 0.6.0부터 제공하는 Boot 4 스타터를 사용합니다. [Spring Boot 4](#spring-boot-4)를 참고하세요.
+- Java 11과 Spring Boot 2.7에서는 [Boot 2 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.1)를 사용합니다. 이 스타터는 0.7.0에서 deprecated되고 0.8.0에서 제거되며, 0.8.0부터 모든 FluxGate 모듈은 Java 17 이상이 필요합니다. [Boot 2 deprecation 안내](fluxgate-spring-boot2-starter/README.md#deprecated-in-070)를 참고하세요.
+- Spring Boot 4.0, 4.1, 4.2에서는 0.7.0부터 제공하는 Boot 4 스타터를 사용합니다. [Spring Boot 4](#spring-boot-4)를 참고하세요.
 - Docker (경로 B, Redis/MongoDB 시작용)
 
 아래 예제처럼 애플리케이션의 `pom.xml`에 [Maven Central의 Boot 3 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.5.1)를 추가하세요.
@@ -148,7 +148,7 @@ Spring 호환 범위와 아직 확정하지 않은 LTS 보안 지원 범위는
 
 #### Spring Boot 4
 
-0.6.0부터 Spring Boot 4 애플리케이션은 `fluxgate-spring-boot4-starter`를 사용합니다. Java 17 이상이
+0.7.0부터 Spring Boot 4 애플리케이션은 `fluxgate-spring-boot4-starter`를 사용합니다. Java 17 이상이
 필요하며 Boot 4.0.10, 4.1.3, 4.2.0을 JDK 17, 21, 25에서 시험했습니다. 애너테이션, 속성, 필터,
 aspect, 헬스, 메트릭은 Boot 3 스타터와 같으므로 Boot 3에서 옮길 때는 스타터 좌표만 바꿉니다.
 한 애플리케이션에는 FluxGate 스타터를 하나만 넣습니다.
@@ -158,7 +158,7 @@ aspect, 헬스, 메트릭은 Boot 3 스타터와 같으므로 Boot 3에서 옮�
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot4-starter</artifactId>
-    <version>0.6.0</version>
+    <version>0.7.0</version>
 </dependency>
 <dependency>
     <groupId>org.springframework.boot</groupId>
@@ -167,9 +167,9 @@ aspect, 헬스, 메트릭은 Boot 3 스타터와 같으므로 Boot 3에서 옮�
 ```
 
 Boot 4 Maven 플러그인은 실행 JAR에서 optional 의존성을 빼므로, `fluxgate-redis-ratelimiter`나
-`fluxgate-mongo-adapter`를 쓰면 애플리케이션 의존성으로 직접 선언합니다. 0.6.0이 Maven Central에
+`fluxgate-mongo-adapter`를 쓰면 애플리케이션 의존성으로 직접 선언합니다. 0.7.0이 Maven Central에
 올라가기 전에는 이 저장소에서 `./mvnw -pl fluxgate-spring-boot4-starter -am install -DskipTests`로
-설치하고 `0.6.0-SNAPSHOT`을 사용합니다. [Boot 4 스타터 안내](fluxgate-spring-boot4-starter/README.ko.md)
+설치하고 `0.7.0-SNAPSHOT`을 사용합니다. [Boot 4 스타터 안내](fluxgate-spring-boot4-starter/README.ko.md)
 
 ---
 
@@ -443,7 +443,7 @@ Limiter 실패나 룰셋 없음은 클라이언트가 너무 많은 요청을 �
 테스트에서는 `fluxgate-testkit`이 인메모리 배선을 `FluxgateInMemoryExtension`과 `FluxgateTestRules`로
 포장하고, HTTP 응답을 확인하는 헤더 어서션과 실패하는 핸들러를 제공합니다.
 [fluxgate-testkit/README.md](fluxgate-testkit/README.md)를 참고하세요. 시험 범위에
-`io.github.openfluxgate:fluxgate-testkit:0.6.0`을 추가합니다. 0.6.0 이상을 쓰세요. Maven Central의
+`io.github.openfluxgate:fluxgate-testkit:0.7.0`을 추가합니다. 0.7.0 이상을 쓰세요. Maven Central의
 `0.1.0`, `0.1.1`은 빈 JAR입니다. 인메모리 제한기는 토큰 버킷 판정은 Redis와 같지만 sliding·fixed window는
 근사만 합니다. 차이는 [testkit README](fluxgate-testkit/README.md#in-memory-and-redis)에 정리했습니다.
 
@@ -498,7 +498,7 @@ fluxgate:
 | 샘플 | 포트 | 설명 |
 |------|------|------|
 | **fluxgate-sample-standalone-java21** | 8085 | MongoDB + Redis 직접 통합 풀스택. `@RateLimit` 애스펙트 포함 |
-| **fluxgate-sample-standalone-java11** | 8085 | 동일한 스택의 Java 11 / Spring Boot 2.7 버전. 0.7.0에서 Boot 2 스타터와 함께 제거 |
+| **fluxgate-sample-standalone-java11** | 8085 | 동일한 스택의 Java 11 / Spring Boot 2.7 버전. 0.8.0에서 Boot 2 스타터와 함께 제거 |
 | **fluxgate-sample-redis** | 8082 | Redis 백엔드 Rate Limit 서비스 |
 | **fluxgate-sample-mongo** | 8081 | MongoDB 규칙 관리 |
 | **fluxgate-sample-filter** | 8083 | HTTP로 Rate Limit을 조회하는 자동 필터 클라이언트 앱 |
@@ -1104,12 +1104,12 @@ FluxGate가 아직 하지 못하는 것을 솔직히 적습니다:
 
 | 프로젝트 | 설명 |
 |----------|------|
-| [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio) | Rate Limit 규칙 관리를 위한 웹 기반 어드민 UI |
+| [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio) | Rate Limit 규칙 관리를 위한 웹 기반 어드민 UI. 0.7.0부터는 앞의 두 자리가 같은 Studio 버전을 함께 씁니다 |
 
 ## 로드맵
 
-[ROADMAP.md](ROADMAP.md)에 0.4와 0.5.0에서 나온 기능, 0.6.0에 들어가는 일(Spring Boot 4 스타터, Boot 2
-스타터 deprecated, testkit 게시), 그 뒤의 계획(0.7.0의 Java 17 기준선과 Boot 2 제거, 이어서 WebFlux
+[ROADMAP.md](ROADMAP.md)에 0.4와 0.5.0에서 나온 기능, 0.7.0에 들어가는 일(Spring Boot 4 스타터, Boot 2
+스타터 deprecated, testkit 게시), 그 뒤의 계획(0.8.0의 Java 17 기준선과 Boot 2 제거, 이어서 WebFlux
 필터와 Spring Cloud Gateway 필터)을 정리했습니다.
 
 ## 라이선스

@@ -34,7 +34,7 @@ class Boot2StarterDeprecationNoticeTest {
   @Test
   void theWarningNamesTheRemovalTheReplacementsAndHowToSilenceIt() {
     assertThat(Boot2StarterDeprecationNotice.MESSAGE)
-        .contains("removed in 0.7.0")
+        .contains("removed in 0.8.0")
         .contains("fluxgate-spring-boot4-starter")
         .contains("fluxgate-spring-boot3-starter")
         .contains("Java 17")

@@ -23,7 +23,7 @@ LEGACY_STARTERS = ("fluxgate-spring-boot2-starter", "fluxgate-spring-boot3-start
 # HTTP Invoker (fluxgate-spring-boot2-starter/HTTP-INVOKER.ko.md). Spring 6 removed HTTP Invoker,
 # so the Boot 3 starter is not affected. The release owner accepted this exception for 0.5.0 on
 # 20 November 2026 and kept it on 10 December 2026, because no public 5.3 release removes HTTP
-# Invoker. It has no expiry in code. Review it again by 1 February 2027 or at the 0.6.0 release,
+# Invoker. It has no expiry in code. Review it again by 1 February 2027 or at the 0.7.0 release,
 # whichever comes first, and remove it together with the Boot 2 starter.
 RUNTIME_EXCEPTION = {
     "manifest": BOOT2_MANIFEST,

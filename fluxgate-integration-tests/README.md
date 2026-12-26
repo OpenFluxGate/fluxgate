@@ -3,7 +3,7 @@
 End-to-end tests that run the MongoDB adapter, the Redis rate limiter and the testkit together.
 This module is **not published**: it has no main sources, and its Testcontainers, MongoDB and Redis
 test dependencies never reach an application. It took over the end-to-end tests that lived in
-`fluxgate-testkit` before 0.6.0, so the published testkit depends only on `fluxgate-core`.
+`fluxgate-testkit` before 0.7.0, so the published testkit depends only on `fluxgate-core`.
 
 | Test | Checks |
 |------|--------|

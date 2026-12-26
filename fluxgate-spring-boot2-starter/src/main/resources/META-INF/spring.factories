@@ -24,6 +24,6 @@ org.fluxgate.spring.autoconfigure.FluxgateAopExceptionHandlerAutoConfiguration
 org.springframework.boot.env.EnvironmentPostProcessor=\
 org.fluxgate.spring.actuator.FluxgateHealthStatusEnvironmentPostProcessor
 
-# Warns once per JVM that this starter is deprecated and removed in 0.7.0.
+# Warns once per JVM that this starter is deprecated and removed in 0.8.0.
 org.springframework.context.ApplicationListener=\
 org.fluxgate.spring.deprecation.Boot2StarterDeprecationNotice

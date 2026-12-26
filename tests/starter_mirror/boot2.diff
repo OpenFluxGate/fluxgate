@@ -1,21 +1,21 @@
 differs: main/java/org/fluxgate/spring/annotation/EnableFluxgateAspect.java
     - * Enables FluxGate AOP-based rate limiting for the application.
-    + * Enables FluxGate AOP based rate limiting for the application. Deprecated since 0.6.0 and removed
-    + * in 0.7.0 together with the Spring Boot 2 starter. Use the same annotation from the Spring Boot 4
+    + * Enables FluxGate AOP based rate limiting for the application. Deprecated since 0.7.0 and removed
+    + * in 0.8.0 together with the Spring Boot 2 starter. Use the same annotation from the Spring Boot 4
     + * or Spring Boot 3 starter.
-    +@Deprecated(since = "0.6.0", forRemoval = true)
+    +@Deprecated(since = "0.7.0", forRemoval = true)
 differs: main/java/org/fluxgate/spring/annotation/EnableFluxgateFilter.java
     - * Enables FluxGate rate limiting filter for the application.
-    + * Enables FluxGate rate limiting filter for the application. Deprecated since 0.6.0 and removed in
-    + * 0.7.0 together with the Spring Boot 2 starter. Use the same annotation from the Spring Boot 4 or
+    + * Enables FluxGate rate limiting filter for the application. Deprecated since 0.7.0 and removed in
+    + * 0.8.0 together with the Spring Boot 2 starter. Use the same annotation from the Spring Boot 4 or
     + * Spring Boot 3 starter.
-    +@Deprecated(since = "0.6.0", forRemoval = true)
+    +@Deprecated(since = "0.7.0", forRemoval = true)
 differs: main/java/org/fluxgate/spring/annotation/RateLimit.java
     - * Enables rate limiting on methods or classes using AOP.
-    + * Enables rate limiting on methods or classes using AOP. Deprecated since 0.6.0 and removed in
-    + * 0.7.0 together with the Spring Boot 2 starter. Use the same annotation from the Spring Boot 4 or
+    + * Enables rate limiting on methods or classes using AOP. Deprecated since 0.7.0 and removed in
+    + * 0.8.0 together with the Spring Boot 2 starter. Use the same annotation from the Spring Boot 4 or
     + * Spring Boot 3 starter.
-    +@Deprecated(since = "0.6.0", forRemoval = true)
+    +@Deprecated(since = "0.7.0", forRemoval = true)
 only in boot2: main/java/org/fluxgate/spring/deprecation/Boot2StarterDeprecationNotice.java
 differs: main/resources/META-INF/spring.factories
     -# Environment post-processors. Auto-configurations are registered in
@@ -44,7 +44,7 @@ differs: main/resources/META-INF/spring.factories
     +
     +# Environment post-processors.
     +
-    +# Warns once per JVM that this starter is deprecated and removed in 0.7.0.
+    +# Warns once per JVM that this starter is deprecated and removed in 0.8.0.
     +org.springframework.context.ApplicationListener=\
     +org.fluxgate.spring.deprecation.Boot2StarterDeprecationNotice
 differs: test/java/org/fluxgate/spring/autoconfigure/AutoConfigurationRegistrationTest.java
