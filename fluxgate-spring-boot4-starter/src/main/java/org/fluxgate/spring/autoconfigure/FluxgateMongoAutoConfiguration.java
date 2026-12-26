@@ -46,7 +46,7 @@ import org.springframework.context.annotation.Bean;
  *
  * <ul>
  *   <li>{@code fluxgate.mongo.enabled=true}
- *   <li>MongoDB driver classes are on the classpath
+ *   <li>The FluxGate MongoDB module and the MongoDB driver are on the classpath
  * </ul>
  *
  * <p>Creates beans for:

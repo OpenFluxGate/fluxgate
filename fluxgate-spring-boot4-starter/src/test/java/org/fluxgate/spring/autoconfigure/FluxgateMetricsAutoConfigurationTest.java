@@ -11,10 +11,12 @@ import org.fluxgate.spring.metrics.MicrometerMetricsRecorder;
 import org.fluxgate.spring.properties.FluxgateProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 
 /** Tests for {@link FluxgateMetricsAutoConfiguration}. */
 class FluxgateMetricsAutoConfigurationTest {
@@ -39,6 +41,16 @@ class FluxgateMetricsAutoConfigurationTest {
         context -> {
           assertThat(context).hasSingleBean(MicrometerMetricsRecorder.class);
         });
+  }
+
+  /** Some Spring versions load the classes named here to name the bean, so none may be missing. */
+  @Test
+  void shouldNotNeedActuator() {
+    AutoConfigureAfter order =
+        AnnotatedElementUtils.getMergedAnnotation(
+            FluxgateMetricsAutoConfiguration.class, AutoConfigureAfter.class);
+
+    assertThat(order.value()).containsExactly(FluxgateRateLimiterAutoConfiguration.class);
   }
 
   @Test

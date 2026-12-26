@@ -3,11 +3,11 @@ package org.fluxgate.spring.autoconfigure;
 import org.fluxgate.spring.actuator.FluxgateHealthIndicator;
 import org.fluxgate.spring.actuator.FluxgateHealthIndicator.MongoHealthChecker;
 import org.fluxgate.spring.actuator.FluxgateHealthIndicator.RedisHealthChecker;
-import org.fluxgate.spring.filter.FluxgateRateLimitFilter;
 import org.fluxgate.spring.handler.RedisConnectionState;
 import org.fluxgate.spring.properties.FluxgateProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.BeanFactoryUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.actuate.health.HealthIndicator;
@@ -18,6 +18,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.ResolvableType;
 import org.springframework.util.ClassUtils;
 
 /**
@@ -63,15 +64,21 @@ public class FluxgateActuatorAutoConfiguration {
   /** Fully qualified name of the aspect, looked up by name so aspectjweaver stays optional. */
   private static final String ASPECT_CLASS_NAME = "org.fluxgate.spring.aop.RateLimitAspect";
 
+  /** Looked up by name too, because an application without web servlets does not have its API. */
+  private static final String FILTER_CLASS_NAME =
+      "org.fluxgate.spring.filter.FluxgateRateLimitFilter";
+
+  private static final String REGISTRATION_CLASS_NAME =
+      "org.springframework.boot.web.servlet.FilterRegistrationBean";
+
   /**
    * Creates the FluxGate health indicator.
    *
    * @param properties the FluxGate properties
    * @param mongoHealthChecker optional MongoDB checker
    * @param redisHealthChecker optional Redis checker
-   * @param filterProvider provider used to detect whether a filter bean exists
    * @param connectionStateProvider provider for the Redis limiter's connection state
-   * @param applicationContext context used to detect whether an aspect bean exists
+   * @param applicationContext context used to detect whether a filter or an aspect bean exists
    * @return the health indicator
    */
   @Bean
@@ -80,7 +87,6 @@ public class FluxgateActuatorAutoConfiguration {
       FluxgateProperties properties,
       @Autowired(required = false) MongoHealthChecker mongoHealthChecker,
       @Autowired(required = false) RedisHealthChecker redisHealthChecker,
-      ObjectProvider<FluxgateRateLimitFilter> filterProvider,
       ObjectProvider<RedisConnectionState> connectionStateProvider,
       ApplicationContext applicationContext) {
 
@@ -89,9 +95,26 @@ public class FluxgateActuatorAutoConfiguration {
         properties,
         mongoHealthChecker,
         redisHealthChecker,
-        () -> filterProvider.getIfAvailable() != null,
+        () ->
+            isBeanPresent(applicationContext, FILTER_CLASS_NAME)
+                || isFilterRegistered(applicationContext),
         () -> isBeanPresent(applicationContext, ASPECT_CLASS_NAME),
         connectionStateProvider.getIfUnique());
+  }
+
+  /** A filter inside a registration, as with several filters, is not a bean of its own. */
+  private static boolean isFilterRegistered(ApplicationContext context) {
+    try {
+      ClassLoader loader = FluxgateActuatorAutoConfiguration.class.getClassLoader();
+      ResolvableType type =
+          ResolvableType.forClassWithGenerics(
+              ClassUtils.forName(REGISTRATION_CLASS_NAME, loader),
+              ClassUtils.forName(FILTER_CLASS_NAME, loader));
+      return BeanFactoryUtils.beanNamesForTypeIncludingAncestors(context, type, true, false).length
+          > 0;
+    } catch (ClassNotFoundException | LinkageError e) {
+      return false;
+    }
   }
 
   /**
@@ -100,8 +123,10 @@ public class FluxgateActuatorAutoConfiguration {
    */
   private static boolean isBeanPresent(ApplicationContext context, String className) {
     try {
-      Class<?> type = ClassUtils.forName(className, context.getClassLoader());
-      return context.getBeanNamesForType(type, true, false).length > 0;
+      Class<?> type =
+          ClassUtils.forName(className, FluxgateActuatorAutoConfiguration.class.getClassLoader());
+      return BeanFactoryUtils.beanNamesForTypeIncludingAncestors(context, type, true, false).length
+          > 0;
     } catch (ClassNotFoundException | LinkageError e) {
       return false;
     }

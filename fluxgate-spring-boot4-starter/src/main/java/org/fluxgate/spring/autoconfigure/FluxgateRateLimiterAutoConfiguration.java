@@ -48,6 +48,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.core.type.AnnotatedTypeMetadata;
@@ -105,6 +106,7 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
       FluxgateResilienceAutoConfiguration.class
     })
 @EnableConfigurationProperties(FluxgateProperties.class)
+@Import(MissingMongoModuleNotice.class)
 public class FluxgateRateLimiterAutoConfiguration {
 
   private static final Logger log =

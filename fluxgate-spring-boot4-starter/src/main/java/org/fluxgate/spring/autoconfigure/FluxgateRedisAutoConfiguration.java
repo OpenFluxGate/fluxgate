@@ -36,7 +36,7 @@ import org.springframework.context.annotation.Lazy;
  *
  * <ul>
  *   <li>{@code fluxgate.redis.enabled=true}
- *   <li>Lettuce Redis client classes are on the classpath
+ *   <li>The FluxGate Redis module and Lettuce are on the classpath
  * </ul>
  *
  * <p>Creates beans for:
