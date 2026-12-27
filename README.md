@@ -546,18 +546,18 @@ All defaults below are the values in `FluxgateProperties` and
 | Property | Default | Description |
 |----------|---------|-------------|
 | `fluxgate.redis.enabled` | `false` | Enable the Redis rate limiter |
-| `fluxgate.redis.uri` | `redis://localhost:6379` | Redis connection URI (comma-separated hosts for cluster) |
+| `fluxgate.redis.uri` | `redis://localhost:6379` | Redis connection URI. For a cluster, several URIs separated by commas, each with its own scheme: `redis://node1:6379,redis://node2:6379`. The user name and password of the first one are used for every node |
 | `fluxgate.redis.mode` | `auto` | `standalone`, `cluster`, or `auto` (cluster when the URI lists several nodes). `cluster` with one node needs a real Redis Cluster whose announced addresses the application can reach |
 | `fluxgate.redis.timeout-ms` | `5000` | Command timeout |
 | `fluxgate.redis.fail-fast` | `false` | Fail application startup when Redis is unreachable. Default connects lazily and reconnects in the background |
-| `fluxgate.redis.max-bucket-ttl` | `7d` | Upper bound on a bucket's TTL. Bounds how much Redis memory a forged-identity caller can pin down with a long window |
+| `fluxgate.redis.max-bucket-ttl` | `7d` | Upper bound on the TTL of `TOKEN_BUCKET` and `SLIDING_WINDOW` buckets. Bounds how much Redis memory a forged-identity caller can pin down with a long window |
 | `fluxgate.mongo.enabled` | `false` | Enable the MongoDB adapter |
-| `fluxgate.mongo.uri` | `mongodb://localhost:27017/fluxgate` | MongoDB connection URI. For authenticated instances use `mongodb://user:pass@host:27017/db?authSource=admin` (see Quick Start for the docker/infra/mongo.yml credentials). In production, add timeouts to the URI ([Limitations](#limitations)) |
+| `fluxgate.mongo.uri` | `mongodb://localhost:27017/fluxgate` | MongoDB connection URI. For authenticated instances use `mongodb://user:pass@host:27017/db?authSource=admin` (see Quick Start for the docker/infra/mongo.yml credentials). In the user name and the password, `/`, `?`, `%`, `:` and `@` must be percent-encoded (`%2F`, `%3F`, `%25`, `%3A`, `%40`). In production, add timeouts to the URI ([Limitations](#limitations)) |
 | `fluxgate.mongo.database` | `fluxgate` | MongoDB database name |
 | `fluxgate.mongo.rule-collection` | `rate_limit_rules` | Collection holding rate limit rules |
 | `fluxgate.mongo.event-collection` | _(unset)_ | Collection for rate limit events (optional) |
 | `fluxgate.mongo.ddl-auto` | `validate` | `validate` or `create` (see below) |
-| `fluxgate.mongo.event-retention` | `30d` | TTL index on the event collection. `0` means you manage retention yourself and no index is created |
+| `fluxgate.mongo.event-retention` | `30d` | TTL index on the event collection. `0` creates none, and you manage retention yourself. An index that already exists keeps its period, see [how to change it](SECURITY.md#data-protection-in-metrics-and-events) |
 
 ### Rate limiting
 
@@ -578,7 +578,7 @@ All defaults below are the values in `FluxgateProperties` and
 | `fluxgate.ratelimit.filter-order` | _(unset, effective `1`)_ | Filter order. Falls back to `@EnableFluxgateFilter#filterOrder()`, which is `1` |
 | `fluxgate.ratelimit.client-ip-header` | `X-Forwarded-For` | Forwarding header inspected when trusted |
 | `fluxgate.ratelimit.trust-client-ip-header` | `false` | Whether the forwarding header may override `remoteAddr` |
-| `fluxgate.ratelimit.trusted-proxies` | `[]` | IPs or CIDR blocks allowed to set the forwarding header. Configure this whenever `trust-client-ip-header=true`: an empty list falls back to the right-most valid hop (harder to forge than the left-most client-supplied value) and logs one startup WARN |
+| `fluxgate.ratelimit.trusted-proxies` | `[]` | IPs or CIDR blocks allowed to set the forwarding header. Configure this whenever `trust-client-ip-header=true`: an empty list uses the right-most hop (harder to forge than the left-most client-supplied value), or the remote address when that hop is not an IP address, and logs one startup WARN |
 | `fluxgate.ratelimit.collect-headers` | `false` | Copy allow-listed request headers into `RequestContext`. Rules with `header-equals` or `header-present` need it |
 | `fluxgate.ratelimit.header-allowlist` | `[]` | Header names that may be copied (case-insensitive) |
 | `fluxgate.ratelimit.log-query-string` | `false` | Keep query strings in the logging MDC, of the request and of the page in its `Referer` header. When `false`, the `Referer` is cut at the first `?`, `#` or `;` |
@@ -684,7 +684,7 @@ The notifier is created only when `fluxgate.control.redis.uri` is set explicitly
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `fluxgate.control.redis.uri` | `redis://localhost:6379` | Redis the notifications are published to (comma-separated for a cluster). Setting it activates the notifier |
+| `fluxgate.control.redis.uri` | `redis://localhost:6379` | Redis the notifications are published to (for a cluster, several URIs separated by commas, each with its own `redis://`). Setting it activates the notifier |
 | `fluxgate.control.redis.channel` | `fluxgate:rule-reload` | Pub/Sub channel. Must equal the data plane's `fluxgate.reload.pubsub.channel`: a message signed for another channel is ignored |
 | `fluxgate.control.redis.timeout` | `5s` | Connection timeout |
 | `fluxgate.control.source` | `fluxgate-control` | Source identifier carried in each message |

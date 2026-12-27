@@ -345,7 +345,7 @@ if tokens >= capacity then last_refill = now_micros end
 if tokens < permits then
     -- rejected: nothing is written, only the TTL of an existing bucket is refreshed
     redis.call('EXPIRE', key, ttl)
-    local wait = math.ceil((permits - tokens) * window_micros / capacity)
+    local wait = last_refill + math.ceil((permits - tokens) * window_micros / capacity) - now_micros
     return {0, tokens, wait}
 end
 

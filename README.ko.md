@@ -542,18 +542,18 @@ curl http://localhost:8083/api/hello
 | 프로퍼티 | 기본값 | 설명 |
 |----------|--------|------|
 | `fluxgate.redis.enabled` | `false` | Redis Rate Limiter 활성화 |
-| `fluxgate.redis.uri` | `redis://localhost:6379` | Redis 연결 URI (클러스터는 쉼표로 호스트 구분) |
+| `fluxgate.redis.uri` | `redis://localhost:6379` | Redis 연결 URI. 클러스터는 URI 여러 개를 쉼표로 구분하고 노드마다 스킴을 붙입니다: `redis://node1:6379,redis://node2:6379`. 모든 노드에 첫 번째 URI의 사용자 이름과 비밀번호를 씁니다 |
 | `fluxgate.redis.mode` | `auto` | `standalone`, `cluster`, `auto` (URI에 노드가 여러 개면 클러스터). 노드를 하나만 적고 `cluster`를 쓰려면 실제 Redis Cluster여야 하고, 노드가 알리는 주소에 애플리케이션이 접속할 수 있어야 합니다 |
 | `fluxgate.redis.timeout-ms` | `5000` | 커맨드 타임아웃 |
 | `fluxgate.redis.fail-fast` | `false` | Redis 연결 실패 시 기동 실패. 기본값은 지연 연결 + 백그라운드 재연결 |
-| `fluxgate.redis.max-bucket-ttl` | `7d` | 버킷 TTL 상한. 긴 윈도에서 위조 가능한 신원 키가 점유할 수 있는 Redis 메모리를 제한합니다 |
+| `fluxgate.redis.max-bucket-ttl` | `7d` | `TOKEN_BUCKET`과 `SLIDING_WINDOW` 버킷의 TTL 상한. 긴 윈도에서 위조 가능한 신원 키가 점유할 수 있는 Redis 메모리를 제한합니다 |
 | `fluxgate.mongo.enabled` | `false` | MongoDB 어댑터 활성화 |
-| `fluxgate.mongo.uri` | `mongodb://localhost:27017/fluxgate` | MongoDB 연결 URI. 인증이 필요한 경우 `mongodb://user:pass@host:27017/db?authSource=admin` 형식 사용 (빠른 시작의 docker/infra/mongo.yml 자격증명 참고). 운영에서는 URI에 시간 제한을 넣으세요([한계](#한계)) |
+| `fluxgate.mongo.uri` | `mongodb://localhost:27017/fluxgate` | MongoDB 연결 URI. 인증이 필요한 경우 `mongodb://user:pass@host:27017/db?authSource=admin` 형식 사용 (빠른 시작의 docker/infra/mongo.yml 자격증명 참고). 사용자 이름과 비밀번호의 `/`, `?`, `%`, `:`, `@`는 퍼센트 인코딩해야 합니다(`%2F`, `%3F`, `%25`, `%3A`, `%40`). 운영에서는 URI에 시간 제한을 넣으세요([한계](#한계)) |
 | `fluxgate.mongo.database` | `fluxgate` | MongoDB 데이터베이스명 |
 | `fluxgate.mongo.rule-collection` | `rate_limit_rules` | 규칙 컬렉션명 |
 | `fluxgate.mongo.event-collection` | _(미설정)_ | 이벤트 컬렉션명 (선택사항) |
 | `fluxgate.mongo.ddl-auto` | `validate` | `validate` 또는 `create` (아래 참고) |
-| `fluxgate.mongo.event-retention` | `30d` | 이벤트 컬렉션의 TTL 인덱스. `0`이면 인덱스를 만들지 않고 보존을 직접 관리합니다 |
+| `fluxgate.mongo.event-retention` | `30d` | 이벤트 컬렉션의 TTL 인덱스. `0`이면 인덱스를 만들지 않고 보존을 직접 관리합니다. 이미 있는 인덱스의 기간은 바뀌지 않으므로 [바꾸는 방법](SECURITY.md#data-protection-in-metrics-and-events)을 따르세요 |
 
 ### Rate Limiting
 
@@ -574,7 +574,7 @@ curl http://localhost:8083/api/hello
 | `fluxgate.ratelimit.filter-order` | _(미설정, 실효값 `1`)_ | 필터 순서. `@EnableFluxgateFilter#filterOrder()`(=`1`)로 폴백 |
 | `fluxgate.ratelimit.client-ip-header` | `X-Forwarded-For` | 신뢰할 때 조회하는 전달 헤더 |
 | `fluxgate.ratelimit.trust-client-ip-header` | `false` | 전달 헤더가 `remoteAddr`를 덮어쓸 수 있는지 |
-| `fluxgate.ratelimit.trusted-proxies` | `[]` | 전달 헤더를 설정할 수 있는 IP 또는 CIDR. `trust-client-ip-header=true`라면 반드시 설정하세요. 목록이 비어 있으면 최우측 유효 홉(최좌측 클라이언트 제공 값보다 위조가 어렵습니다)으로 폴백하며 기동 시 WARN 1회를 남깁니다 |
+| `fluxgate.ratelimit.trusted-proxies` | `[]` | 전달 헤더를 설정할 수 있는 IP 또는 CIDR. `trust-client-ip-header=true`라면 반드시 설정하세요. 목록이 비어 있으면 최우측 홉(최좌측 클라이언트 제공 값보다 위조가 어렵습니다)을 쓰고, 그 홉이 IP 주소가 아니면 원격 주소를 씁니다. 기동 시 WARN 1회를 남깁니다 |
 | `fluxgate.ratelimit.collect-headers` | `false` | 허용 목록에 있는 요청 헤더를 `RequestContext`에 복사. `header-equals`나 `header-present`를 쓰는 규칙에 필요합니다 |
 | `fluxgate.ratelimit.header-allowlist` | `[]` | 복사 허용 헤더명 (대소문자 무시) |
 | `fluxgate.ratelimit.log-query-string` | `false` | 로깅 MDC에 쿼리 스트링을 남길지. 요청 주소와 `Referer` 헤더에 모두 적용. `false`면 `Referer`를 첫 `?`, `#`, `;` 앞에서 자릅니다 |
@@ -680,7 +680,7 @@ fluxgate:
 
 | 프로퍼티 | 기본값 | 설명 |
 |----------|--------|------|
-| `fluxgate.control.redis.uri` | `redis://localhost:6379` | 알림을 발행할 Redis (클러스터는 쉼표로 구분). 설정하면 notifier가 활성화됩니다 |
+| `fluxgate.control.redis.uri` | `redis://localhost:6379` | 알림을 발행할 Redis (클러스터는 URI 여러 개를 쉼표로 구분하고 노드마다 `redis://`를 붙입니다). 설정하면 notifier가 활성화됩니다 |
 | `fluxgate.control.redis.channel` | `fluxgate:rule-reload` | Pub/Sub 채널. 데이터 플레인의 `fluxgate.reload.pubsub.channel`과 같아야 합니다. 다른 채널용으로 서명된 메시지는 무시됩니다 |
 | `fluxgate.control.redis.timeout` | `5s` | 연결 타임아웃 |
 | `fluxgate.control.source` | `fluxgate-control` | 각 메시지에 담기는 발신 식별자 |

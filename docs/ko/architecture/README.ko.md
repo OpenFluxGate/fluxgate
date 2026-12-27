@@ -465,8 +465,8 @@ return {1, 0, binding_remaining, 0, reset_millis, binding_capacity, binding, now
 ```
 
 시간 단위는 나노초가 아니라 **마이크로초**입니다. Redis의 Lua 5.1에서 모든 수는 정확한 정수 범위가
-2^53인 double이고, epoch 나노초(약 1.76e18)는 그 범위를 벗어납니다. 해시에 쓰는 모든 값은
-`string.format('%.0f', v)`를 통과합니다.
+2^53인 double이고, epoch 나노초(약 1.76e18)는 그 범위를 벗어납니다. 해시에 쓰는 시각과 토큰
+수는 모두 `string.format('%.0f', v)`를 통과합니다.
 
 ---
 

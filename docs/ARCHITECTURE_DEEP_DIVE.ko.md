@@ -1401,7 +1401,7 @@ ARGV[3 + 5 * n]     (선택) "1" = check-only, 아무것도 쓰지 않음
           SLIDING_WINDOW '<서브 버킷 인덱스>@<서브 버킷 길이 micros>' → count
           FIXED_WINDOW   'count', 'window_end_micros'  (키 끝에 ':fw')
           공통           'aside' → 같은 라벨의 다른 구성이 쓰던 카운터 (구성이 바뀐 뒤에만 있음)
-          (모두 string.format('%.0f', v)로 기록)
+          (시각과 토큰 수는 string.format('%.0f', v)로 기록)
 TTL: TOKEN_BUCKET·SLIDING_WINDOW  min(max_bucket_ttl, max(1, ceil(window_seconds * 1.1)))
      FIXED_WINDOW                 PEXPIREAT 윈도 끝 (상한 적용 안 함)
 ```
@@ -1441,10 +1441,12 @@ for i = 1, band_count do
             cur_tokens  = capacity
             last_refill = now_micros
         end
-        -- max: 시계가 뒤로 간 경우 / min: 한 윈도로 클램프
-        local elapsed = math.min(math.max(0, now_micros - last_refill), win_micros)
+        -- max: 시계가 뒤로 간 경우. 지나간 윈도마다 용량 전체를 적립
+        local elapsed      = math.max(0, now_micros - last_refill)
+        local full_windows = math.floor(elapsed / win_micros)
+        local remainder    = elapsed - full_windows * win_micros
         -- 온전한 토큰만 적립하고 타임스탬프는 그 토큰들이 소요한 시간만큼만 전진 → 잔여분 이월
-        local to_add = math.floor(elapsed * capacity / win_micros)
+        local to_add = full_windows * capacity + math.floor(remainder * capacity / win_micros)
         ...
         if refilled < permits then
             reject(i, refilled, wait, reset_millis)   -- 즉시 반환하지 않고 다음 대역 확인
@@ -1480,7 +1482,7 @@ return {1, 0, binding_remaining, 0, reset_millis, binding_capacity, binding, now
 **정밀도 주의.** Redis의 Lua 5.1에는 정수 타입이 없고 모든 수는 IEEE-754 double입니다(정확한 정수
 범위 2^53 ≈ 9.0e15). epoch 마이크로초는 약 1.76e15로 안전하지만, **나노초는 약 1.76e18로 범위를
 벗어나** 기본 `%.14g` 직렬화에서 `1.76e+18`로 저장되었습니다. 그래서 시간 단위가 마이크로초이고
-해시에 쓰는 모든 값이 `string.format('%.0f', v)`를 통과합니다. "정수 연산만 사용"이라는 이전
+해시에 쓰는 시각과 토큰 수가 모두 `string.format('%.0f', v)`를 통과합니다. "정수 연산만 사용"이라는 이전
 주석은 사실이 아니었습니다.
 
 **Lua 스크립트가 중요한 이유:**

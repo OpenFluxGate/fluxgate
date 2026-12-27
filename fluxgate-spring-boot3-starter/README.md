@@ -78,7 +78,7 @@ fluxgate:
   # Redis Configuration (Data-plane)
   redis:
     enabled: false                    # Enable Redis integration
-    uri: redis://localhost:6379       # comma-separated hosts for cluster
+    uri: redis://localhost:6379       # cluster: redis://node1:6379,redis://node2:6379
     mode: auto                        # standalone | cluster | auto (auto-detect)
     timeout-ms: 5000                  # Command timeout
     fail-fast: false                  # true fails startup when Redis is unreachable
@@ -120,7 +120,7 @@ fluxgate:
       max-buckets: 100000             # Fallback bucket cache size
       expire-after-access: 1h         # Fallback bucket idle expiry
     wait-for-refill:
-      enabled:                        # Unset: rule WAIT_FOR_REFILL ignored, @RateLimit(waitForRefill) waits; true: both wait; false: nothing waits
+      # enabled: true                 # Unset by default: rule WAIT_FOR_REFILL ignored, @RateLimit(waitForRefill) waits; true: both wait; false: nothing waits
       max-wait-time-ms: 5000          # Reject rather than park longer than this
       max-concurrent-waits: 50        # Parked container threads allowed at once
     response:
@@ -255,7 +255,8 @@ A Redis Cluster that answers `PING` but reports `cluster_state` other than `ok`,
 unreadable node list is reported as `redis.status: DOWN` (the component is then `DEGRADED`). The health check does not create the lazy Redis connection.
 
 The `filterEnabled` and `aspectEnabled` details report whether a filter and aspect bean actually
-exist in the context, not what a property claims.
+exist in the context, not what a property claims. A filter inside a
+`FilterRegistrationBean<FluxgateRateLimitFilter>` counts as well.
 
 A Redis-backed limiter also reports `rateLimiter.ready`. Redis being unavailable at startup no longer
 fails the boot, so the limiter can be alive but not yet serving: while it is still connecting the
@@ -694,9 +695,8 @@ is redundant and ignored. Limits stay in force **per instance**, which is a far 
 intended limit than either extreme. Watch `fluxgate.limiter.failures` with
 `action=fallback_in_memory` to know when it is happening.
 
-Note that a bucket evicted from the fallback cache starts full again, so `max-buckets` and
-`expire-after-access` bound not only memory but also how much quota an outage can hand back. Keep
-`expire-after-access` at least as long as your longest band window.
+Note that a bucket evicted because the fallback cache is full starts full again, so `max-buckets` bounds
+not only memory but also how much quota an outage can hand back.
 
 Decision order when the limiter fails:
 
@@ -1549,6 +1549,7 @@ fluxgate:
   redis:
     enabled: true
     uri: redis://redis-cluster.prod:6379
+    mode: cluster
   ratelimit:
     enabled: true
     default-rule-set-id: production-limits

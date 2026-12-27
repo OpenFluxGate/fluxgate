@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README names three more limitations: requests wait for MongoDB when rules must be loaded during an outage, they wait up to `fluxgate.redis.timeout-ms` when an established Redis connection breaks, and a broken Redis connection can charge a request twice. The 0.4 migration guide promised otherwise. [Limitations](README.md#limitations)
 - The guides name what a limit needs to apply: AspectJ for `@RateLimit`, header collection for rules with a header condition, and `keyStrategyId` in a MongoDB rule. The MongoDB example of the README lacked it, and every request was answered with 503. The address of a Redis Cluster needs a scheme for every node. The READMEs asked for hosts separated by commas, and with such an address the limiter never connected. The error now says what is missing. On Spring Boot 2.7 the MongoDB module needs a newer driver than Boot manages. [Override](fluxgate-spring-boot2-starter/README.md#mongodb-driver) If you declared `mongodb-driver-sync` 5.2.1 as the README of the MongoDB module used to ask, remove it before you move to Spring Boot 4, which does not start with it.
 - The Envoy service refuses a route whose host has a port, with an error at startup. No request ever matched such a host, because the service compares hosts without the port.
+- The README of the Redis module describes the token bucket as it has worked since 0.5.1: the refill credits every whole window, the wait counts from the last refill, and the first request after a change of a band rewrites its bucket even when it is rejected. It no longer says that `RedisTokenBucketStore.close()` and `BucketState.getRetryAfterSeconds()` were removed. Both exist.
+- `SECURITY.md` is corrected where it promised more than the code does. Check one thing: if you changed `fluxgate.mongo.event-retention` after the first start, the old period still applies, because MongoDB keeps the existing index. Drop the index `createdAt_ttl` once and restart. [Data protection](SECURITY.md#data-protection-in-metrics-and-events)
 
 ### Deprecated
 
@@ -41,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Applications on Spring Boot 2.7 and 3.5 start in three cases in which a missing optional dependency used to stop them with a `NoClassDefFoundError`: `fluxgate.redis.enabled=true` without `fluxgate-redis-ratelimiter`, when Lettuce was on the class path or `fluxgate.reload.pubsub.secret` was set; `fluxgate.mongo.enabled=true` with the MongoDB driver but without `fluxgate-mongo-adapter`; and Actuator without the servlet API, as in a WebFlux application. In the first two cases the log now names the missing module, on Spring Boot 4 too. On Spring Boot 2.7 an application with a `MeterRegistry` bean of its own also starts without Actuator. `@EnableFluxgateAspect` still needs the servlet classes. [Applications without a web server](docs/en/guides/annotation.md#non-web-usage)
 - On Spring Boot 2.7 the log shows why Redis could not be reached at startup. The Redis module called a method that Lettuce 6.1, the version Boot 2.7 manages, does not have. The log therefore named a `NoSuchMethodError` instead of the refused connection or the wrong `fluxgate.redis.mode`, and every attempt left threads behind until Redis was back.
 - Redis comes back after a DNS outage. Lettuce shares one DNS resolver between all Redis clients of an application when the DNS resolver of Netty is on the class path. That is so on Spring Boot 4, without Spring Boot, in the Envoy service, and with Reactor Netty, for example through `WebClient`. A connection attempt that timed out during a name lookup blocked that host name for every later attempt until the application was restarted. In a test with the default settings and two name servers, twelve seconds without an answer were enough to keep a Redis Cluster out of reach. Limited requests were then answered with 503, or passed without a limit under `failure-behavior=ALLOW`. Each Redis client of FluxGate now has a resolver of its own. 0.5.0 and 0.5.1 are affected.
+- The configuration reference in the README of the Boot 3 starter can be copied as it is. Its line `enabled:` without a value under `wait-for-refill` stopped the application at startup.
 - The local pilot for Envoy Gateway in `deploy/envoy-gateway-local` starts. The authorization service had no way to recognise the gateway, and the rule collection had no unique index.
 - `@RateLimit` works in the standalone samples. AspectJ was missing, so the limits on methods that their READMEs describe did nothing. The check of the packaged samples now covers them.
 - The filters that the standalone samples build themselves follow the settings of `fluxgate.ratelimit` for the identity, the proxies, the request headers, `failure-behavior` and `enabled`. With `FLUXGATE_IDENTITY_SOURCE=HEADERS`, as their READMEs ask, both users used to share one bucket. With `failure-behavior=ALLOW` a request was still answered with 503 while MongoDB was down.
@@ -258,8 +261,8 @@ and [Breaking / Migration](#breaking--migration).
   every control plane publishes version 2.
 - `fluxgate.actuator.health.include-endpoint-details` (default `false`) — the
   health payload no longer exposes `host:port`, cluster node counts and dependency
-  failure messages unless you opt in. The status and exception type are still
-  reported, and the full message is logged at WARN.
+  failure messages unless you opt in. The status is still reported, and the full
+  message is logged at WARN.
 - `fluxgate.ratelimit.collect-headers` (default `false`) and `header-allowlist`
   — request headers reach `RequestContext` only when opted in and allow-listed.
 - `fluxgate.ratelimit.log-query-string` (default `false`) and
@@ -500,15 +503,14 @@ and [Breaking / Migration](#breaking--migration).
 - MongoDB failures propagate as `MongoConnectionException` (socket, timeout, not
   primary) or a retryable `FluxgateOperationException` instead of looking like
   "no rules exist". Only a successful empty query returns `Optional.empty()`.
-- A half-written Redis rule-set hash throws `IllegalStateException` naming the
+- A half-written Redis rule-set hash throws `InvalidRuleConfigException` naming the
   key and field instead of silently becoming "capacity 10, window 60s".
 - Redis URIs are logged as `host:port[/db]` only. Resolved key values are logged
   masked (first four characters + `***`) and only at DEBUG.
 - `FluxgateHealthIndicator` probes for real filter and aspect beans rather than
   reporting the `filter-enabled` property.
 - `RedisRateLimiterConfig` closes only the connection provider it created
-  (`ownsConnectionProvider()`), and its constructors no longer declare
-  `throws IOException`. `RedisRateLimiter` implements `AutoCloseable` with a
+  (`ownsConnectionProvider()`). `RedisRateLimiter` implements `AutoCloseable` with a
   documented no-op `close()` — it owns neither the store nor the connection.
 - `RateLimitRuleSet.builder().build()` and `RateLimitRule.build()` throw
   `InvalidRuleConfigException` consistently (previously `IllegalArgumentException`
@@ -730,8 +732,7 @@ and [Breaking / Migration](#breaking--migration).
     than that expires and starts full, so a window longer than the cap is
     effectively shortened for idle callers. The limiter logs a WARN once per rule
     when this happens; raise `max-bucket-ttl` if you need longer windows.
-13. **Removed methods**: `BucketState.getRetryAfterSeconds()`,
-    `RedisTokenBucketStore.close()`, `DefaultCircuitBreaker.handleOpenState()`.
+13. **An open circuit always throws.**
     `CircuitBreaker.execute(...)` now always throws `CircuitBreakerOpenException`
     while the circuit is open, and nothing returns `null` any more — use
     `executeWithFallback(operation, action, fallback)`.
@@ -1411,8 +1412,6 @@ and [Breaking / Migration](#breaking--migration).
 ### Removed
 
 - The `fluxgate.requests.total` meter — see Breaking item 5.
-- `BucketState.getRetryAfterSeconds()`, `RedisTokenBucketStore.close()`,
-  `DefaultCircuitBreaker.handleOpenState()`.
 - `fluxgate-samples/fluxgate-sample-filter`'s commented-out
   `RedisRateLimitHandler`.
 - The separate `@Primary` `compositeRuleSetProvider` bean of
@@ -1462,9 +1461,8 @@ and [Breaking / Migration](#breaking--migration).
 9. **Switch integration test commands.** `./mvnw test` no longer runs the
    integration tests; use `./mvnw verify` (or `-DskipITs` to skip them).
 10. **Recompile against the exception changes.** `InvalidRuleConfigException`
-    from rule building, `RedisConnectionException` from the core package, no
-    `null` from the circuit breaker, and `throws IOException` gone from
-    `RedisRateLimiterConfig`.
+    from rule building, `RedisConnectionException` from the core package, and no
+    `null` from the circuit breaker.
 11. **Create the MongoDB unique index before the first start** if you use
     `fluxgate.mongo.ddl-auto=validate` (the default):
     `db.rate_limit_rules.createIndex({ruleSetId: 1, id: 1}, {unique: true, name: "ruleSetId_1_id_1_unique"})`.

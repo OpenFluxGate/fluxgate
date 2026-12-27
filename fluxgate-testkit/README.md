@@ -162,7 +162,7 @@ InMemoryRateLimitHandler handler =
 | `tryConsume(context, ruleSetId, permits)` | Weighted request |
 | `reset()` | Discards every bucket |
 | `reset(ruleSetId)` | Discards one rule set's buckets, leaving the others |
-| `bucketCount()` | Live bucket count — a rule with two bands and three callers holds six |
+| `bucketCount()` | Live bucket count, one per rule and caller: a rule with two bands and three callers holds three |
 | `getRuleSetIds()` | The rule sets served |
 | `getRuleSetProvider()` | A `RateLimitRuleSetProvider` over the same rule sets, for wiring elsewhere |
 | `getRateLimiter()` | The underlying `Bucket4jRateLimiter` |
@@ -256,17 +256,17 @@ with `ALLOW` the request passes.
 ## In-memory and Redis
 
 `InMemoryRedisParityIntegrationTest` in the unpublished `fluxgate-integration-tests` module runs the
-same requests through the in-memory limiter and a real Redis and checks the first two rows below.
-The tests in `InMemoryRateLimitHandlerTest.RedisDifferenceTests` pin the in-memory side of the
+same requests through the in-memory limiter and a real Redis and checks the first and the third row
+below. The tests in `InMemoryRateLimitHandlerTest.RedisDifferenceTests` pin the in-memory side of the
 others, so this table fails a build before it goes stale.
 
 | Aspect | In-memory (testkit) | Redis |
 |--------|---------------------|-------|
-| `TOKEN_BUCKET` allow or reject, and the retry delay | Same as Redis | Reference |
-| Reported band, `RateLimit-Limit` and `RateLimit-Remaining` on an allowed request | Same as Redis | Reference |
-| The same on a rejection that a longer band or another rule caused | The smallest-capacity band of the first matching rule | The band that needs the longest wait |
+| `TOKEN_BUCKET` allow or reject, the retry delay, and `RateLimit-Remaining` on an allowed request | Same as Redis | Reference |
+| Reported band and `RateLimit-Limit` on an allowed request | The smallest-capacity band of the rule with the fewest tokens left | The band with the fewest tokens left |
+| Band, limit and remaining on a rejection that a longer band caused | The smallest-capacity band of the rule with the longest wait | The band that needs the longest wait |
 | `SLIDING_WINDOW` | Gives back the whole capacity at the end of the window | Frees capacity sub-window by sub-window (`slidingWindowBuckets`) |
-| `FIXED_WINDOW` with a `quotaPeriod` | Counts the window from the first request; ignores the calendar and the zone | Resets at the calendar boundary in the band's zone |
+| `FIXED_WINDOW` | Counts the window from the first request; ignores the calendar and the zone | Starts at whole multiples of the window since 1970 UTC, with a `quotaPeriod` at the calendar boundary in the band's zone |
 | Several application nodes | One JVM, one set of buckets | One bucket shared by every node |
 | Clock | The JVM clock | Redis `TIME` |
 | Bucket eviction | A bounded cache; an evicted bucket comes back full | Key TTL |

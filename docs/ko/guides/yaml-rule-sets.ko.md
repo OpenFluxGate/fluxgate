@@ -101,7 +101,7 @@ MongoDB도, 핸들러 클래스도 필요 없습니다. 스타터가 `Properties
 
 | 키 | 타입 | 설명 |
 |----|------|------|
-| `methods` | 목록 | HTTP 메서드. 예: `[GET, POST]`. `Locale.ROOT`로 대문자 변환. 비어 있으면 모든 메서드 |
+| `methods` | 목록 | HTTP 메서드. 예: `[GET, POST]`. `Locale.ROOT`로 대문자 변환. 비어 있으면 모든 메서드. `HEAD`는 별개의 메서드입니다. Spring은 `HEAD` 요청에도 `GET` 핸들러를 실행하므로 `[GET, HEAD]`로 쓰세요 |
 | `path-patterns` | 목록 | Ant 스타일 포함 패턴. 예: `[/api/**, /v2/**]`. 비어 있으면 모든 경로 |
 | `exclude-path-patterns` | 목록 | Ant 스타일 제외 패턴. 예: `[/api/health]`. 일치하는 경로는 포함 패턴에도 일치하더라도 선택되지 않습니다 |
 | `header-equals` | 맵 | 헤더 이름 → 정확히 일치해야 하는 값. 예: `x-tier: premium` |

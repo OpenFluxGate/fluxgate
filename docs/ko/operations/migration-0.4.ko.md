@@ -112,9 +112,10 @@ fluxgate:
 ```
 
 목록이 설정되면 FluxGate는 `X-Forwarded-For`를 오른쪽에서 왼쪽으로 순회하며 신뢰 프록시를
-건너뜁니다. 목록이 **비어 있고** 신뢰가 켜져 있으면 **최우측** 유효 홉을 사용하고 기동 시 WARN 1회를
-남깁니다 — 즉각 프록시가 추가한 값으로 최좌측 클라이언트 제공 값보다 위조가 어렵지만,
-멀티홉 배포에서는 반드시 `trusted-proxies`를 설정하세요.
+건너뜁니다. 목록이 **비어 있고** 신뢰가 켜져 있으면 **최우측** 홉을 사용하고, 그 홉이 IP 주소가
+아니면 원격 주소를 사용하며, 기동 시 WARN 1회를 남깁니다. 최우측 홉은 바로 앞의 프록시가 추가한
+값이라 최좌측 클라이언트 제공 값보다 위조가 어렵지만, 멀티홉 배포에서는 반드시 `trusted-proxies`를
+설정하세요.
 
 ## 5. 429 본문이 바뀌었습니다
 
@@ -271,9 +272,7 @@ fluxgate:
 | `RateLimitRule.build()`가 유도 키 라벨이 같은 두 대역을 거부 | 대역 라벨을 다르게, 또는 `(capacity, window)` 조합을 다르게 |
 | `permits > 대역 용량`이 `InvalidRuleConfigException`을 던짐 | 호출 전에 비용을 용량과 비교해 검증 |
 | Redis 연결 실패가 `org.fluxgate.core.exception.RedisConnectionException`을 던짐 | 기존 `catch`는 그대로 컴파일됩니다. 모듈 로컬 타입이 이제 이를 상속합니다 |
-| `RedisRateLimiterConfig` 생성자에서 `throws IOException` 제거 | 생성자를 감싼 `catch (IOException)`이 있으면 제거 |
 | `CircuitBreaker.execute(...)`는 서킷이 열려 있으면 항상 `CircuitBreakerOpenException`을 던지고, 어떤 것도 `null`을 반환하지 않음 | `executeWithFallback(operation, action, fallback)` 사용 |
-| 제거: `BucketState.getRetryAfterSeconds()`, `RedisTokenBucketStore.close()`, `DefaultCircuitBreaker.handleOpenState()` | CHANGELOG의 대체 수단 참고 |
 | `fluxgate.ratelimit.filter-order`가 `Integer`, 기본 미설정 | 프로퍼티를 직접 읽는다면 `null` 처리 |
 | `RateLimitResult.allowedWithoutRule()`이 `remainingTokens = -1` 보고 | `-1`은 "알 수 없음"이므로 헤더를 생략하고, `-1`을 출력하지 마세요 |
 | 거부 결과가 **실제** 남은 토큰을 담음 | 거부 시 `0`을 단정한 코드 수정 |
@@ -316,7 +315,8 @@ fluxgate:
   `RequestContext.getHeaders()`는 비어 있습니다. `Authorization`, `Cookie`, `Set-Cookie`,
   `Proxy-Authorization`, `X-API-Key`는 절대 복사되지 않습니다.
 - **파싱할 수 없는 Pub/Sub 리로드 메시지는 무시**되며 전체 리로드로 취급되지 않습니다. 메시지는
-  `version: 2`와 nonce를 담고(16.4절), `AUTO` / `PUBSUB`는 항상 60초 폴링 백스톱을 함께 돌립니다.
+  `version: 2`와 nonce를 담고(16.4절), Pub/Sub는 기본 60초 간격의 폴링 백스톱을 함께 돌립니다(`0`이면
+  끕니다).
 - **MongoDB 실패가 FluxGate 예외로 전파**되며 "규칙 없음"처럼 보이지 않습니다. 연결 실패가
   `missing-rule-behavior`에 따라 전면 통과나 전면 거부로 바뀌던 문제가 사라졌습니다.
 - **`@RateLimit(maxWaitTimeMs)`가 `wait-for-refill.max-wait-time-ms`를 넘을 수 없습니다.** 실제 대기

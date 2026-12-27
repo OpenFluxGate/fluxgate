@@ -207,8 +207,8 @@ Content-Type: application/problem+json;charset=UTF-8
 ### Custom error format (`throwOnReject = true`)
 
 Add `throwOnReject = true` on the annotation and register a `@RestControllerAdvice` that
-catches `RateLimitExceededException`. This lets you render the 429 in your own JSON
-schema. The following example is taken from
+catches `RateLimitExceededException`. This lets you render the 429, and the 503 of an
+outage, in your own JSON schema. The following example is taken from
 `fluxgate-samples/fluxgate-sample-standalone-java21`:
 
 ```java
@@ -225,6 +225,7 @@ import org.fluxgate.spring.aop.RateLimitExceededExceptionHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -240,15 +241,22 @@ public class RateLimitExceptionHandler {
     @ExceptionHandler(RateLimitExceededException.class)
     public ResponseEntity<Map<String, Object>> handleRateLimitExceeded(
             RateLimitExceededException e) {
-        long retryAfterSeconds = Math.max(1L, e.getRetryAfterMillis() / 1000L);
-        log.info("Rate limit exceeded, advising the client to retry after {}s",
-                retryAfterSeconds);
+        boolean unavailable = e.isServiceUnavailable();
+        HttpStatus status =
+            unavailable ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.TOO_MANY_REQUESTS;
+        long retryAfterMillis = e.getRetryAfterMillis();
+        // -1 when rate limiting is unavailable without a known wait: no Retry-After then
+        long retryAfterSeconds = retryAfterMillis > 0 ? (retryAfterMillis + 999) / 1000 : -1;
+        log.info("Rate limit response {}, retry after {}s", status.value(), retryAfterSeconds);
 
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-            .header("Retry-After", String.valueOf(retryAfterSeconds))
-            .body(Map.of(
-                "error", "RATE_LIMITED",
-                "message", "Rate limit exceeded",
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(status);
+        if (retryAfterSeconds > 0) {
+            response.header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds));
+        }
+        return response.body(
+            Map.of(
+                "error", unavailable ? "RATE_LIMITING_UNAVAILABLE" : "RATE_LIMITED",
+                "message", unavailable ? "Rate limiting is unavailable" : "Rate limit exceeded",
                 "retryAfterSeconds", retryAfterSeconds));
     }
 }
@@ -261,8 +269,10 @@ cannot turn rejections into 500. Your own advice must be ordered before it, as a
 unordered one never sees the exception.
 
 `RateLimitExceededException` exposes:
+- `isServiceUnavailable()` — `true` when rate limiting is unavailable, for example because Redis is
+  down. Answer 503 then
 - `getRetryAfterMillis()` — milliseconds to wait before the next request is likely to
-  succeed
+  succeed, `-1` when the wait is unknown
 - `getRateLimitResponse()` — the full `RateLimitResponse` from the handler, including
   `getLimit()`, `getRemainingTokens()`, `getResetTimeMillis()`
 

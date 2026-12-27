@@ -114,9 +114,9 @@ fluxgate:
       - 2001:db8::/32       # IPv6 is supported
 ```
 
-With a list configured, FluxGate walks the `X-Forwarded-For` value from the right, skipping trusted hops, and takes the first candidate that is not a trusted proxy. When the remote address is **not** in the list the header is ignored entirely and the remote address is used, because the header is then either forged or the deployment is misconfigured. Every candidate must parse as an IPv4 or IPv6 literal of at most 45 characters; hostnames are never resolved, so a header value cannot trigger a DNS lookup.
+With a list configured, FluxGate walks the `X-Forwarded-For` value from the right, skipping trusted hops, and takes the first candidate that is not a trusted proxy. When the remote address is **not** in the list the header is ignored entirely and the remote address is used, because the header is then either forged or the deployment is misconfigured. Every candidate must parse as an IPv4 or IPv6 literal of at most 45 characters, otherwise the walk ends and the remote address is used. Hostnames are never resolved, so a header value cannot trigger a DNS lookup.
 
-With an **empty** list and trust enabled, the **right-most** valid hop is used — it was appended by the immediate proxy and is harder to forge than the left-most client-supplied value. Nothing can be verified end-to-end, however, so configure `trusted-proxies` for any multi-hop deployment. One WARN is logged at startup. **`trust-client-ip-header=true` with an empty `trusted-proxies` should be treated as an unfinished configuration, not a supported one.**
+With an **empty** list and trust enabled, the **right-most** hop is used, or the remote address when that hop is not an IP address. The immediate proxy appended it, so it is harder to forge than the left-most client-supplied value. Nothing can be verified end-to-end, however, so configure `trusted-proxies` for any multi-hop deployment. One WARN is logged at startup. **`trust-client-ip-header=true` with an empty `trusted-proxies` should be treated as an unfinished configuration, not a supported one.**
 
 Your proxy must also strip incoming client-supplied forwarding headers. FluxGate cannot tell a header your load balancer appended from one the client sent.
 
@@ -181,7 +181,7 @@ Resolved key values are namespaced and normalised before they become part of a b
 - The scope prefix stays outside the encoding: `user:h:a_1:<16 hex>`, `user:h:<64 hex>`. The 256-character limit applies to the value; the prefix comes on top.
 - Sanitising is **not idempotent** (no injective encoding can be): a value starting with `h:` is encoded again, so sanitise a raw value exactly once. `LimitScopeKeyResolver` sanitises the value and builds the key with `RateLimitKey.ofSanitized`; a custom `KeyResolver` should use `RateLimitKey.of(prefix, rawValue)` for the same shape, while `RateLimitKey.of(full)` sanitises the whole string, prefix included. Either way a custom resolver cannot bypass sanitisation.
 - `allowed-keys` / `denied-keys` entries are normalised the same way; an entry already in encoded form (`user:h:...`, copied from a Redis key) is kept as is. Only the built-in prefixes (`ip:`, `user:`, `key:`, `custom:`) are recognised, so an entry with a custom prefix (`tenant:`) whose value gets rewritten must be written in encoded form (`tenant:h:a_1:<16 hex>`).
-- `:` is deliberately **allowed**, because a composite `CUSTOM` key uses it as a separator (`ip:10.0.0.1:user:u-1`). The consequence is that you should keep `:` out of your own **rule ids** and **rule set ids** — those are identifiers you choose, and keeping them colon-free keeps a bucket key unambiguously parseable.
+- `:` is deliberately **allowed**, because a composite `CUSTOM` key uses it as a separator (`ip:10.0.0.1:user:u-1`). In a **rule id** or **rule set id** it is escaped, so two ids can never share a bucket.
 - Log messages mask key values: a line shows at most the first four characters plus `***`. Before 0.7.0 the Redis module logged whole bucket keys at `DEBUG`, and the `WARN` about an `allowed-keys` or `denied-keys` entry that gets rewritten showed nearly all of it.
 - The logging MDC is different. The filter puts `userId` and `clientIp` there in clear text and only `apiKey` masked, so a log format that prints the MDC, such as the JSON one in the README, stores both with every line of a request. Leave them out of the format when your logs must not hold personal data.
 
@@ -189,7 +189,9 @@ When you build a composite `CUSTOM` key yourself, prefix each component (`"ip:" 
 
 ## Redis and Tenant Isolation
 
-Redis bucket keys use the `fluxgate:bucket:{<ruleSetId>:<ruleId>:<keyValue>}:<bandKeyLabel>` layout. The `{...}` hash tag pins all bands of one rule and key to a single cluster slot, which is what makes multi-band consumption atomic.
+Redis bucket keys use the `fluxgate:bucket:{<ruleSetId>:<ruleId>:<keyValue>}:<bandKeyLabel>` layout. The `{...}` hash tag pins all bands of one rule and key to a single cluster slot, which is what makes multi-band consumption atomic. A `FIXED_WINDOW` band adds `:fw`, and a rule with a counter epoch adds `:epoch:` and the epoch in Base64url.
+
+Every bucket has a second key with the settings of its band, `fluxgate:policy:` followed by the bucket key. A published rule has one more, which ends in `:revision` instead of the band label. A Redis ACL that lists key patterns needs both `fluxgate:bucket:*` and `fluxgate:policy:*`.
 
 In shared Redis deployments, use tenant-specific rule set IDs or include a validated tenant identifier in custom key strategies. Do not trust tenant IDs from client headers until your application has authenticated and authorized them.
 
@@ -206,12 +208,12 @@ The hot reload channel (`fluxgate.reload.pubsub.channel`, default `fluxgate:rule
 FluxGate hardens the consumer side:
 
 - Messages carry an explicit schema `version` (currently `2`). An absent version is read as `1` for older publishers, and signed version 1 messages are accepted while `fluxgate.reload.pubsub.accept-legacy-signed` is `true` (the default). An unknown version is rejected.
-- A message that is empty, not valid JSON, not a JSON object, or carries an unknown version is logged at WARN and **ignored**. It used to be treated as a full reload, which meant one malformed message wiped every bucket — an unauthenticated global rate limit bypass window.
-- Two payloads are a deliberate full reload: the literal `"*"` and a JSON object with `{"fullReload": true}`. Everything else must name a rule set.
+- A message that is empty, broken JSON, a JSON array, or carries an unknown version is logged at WARN and **ignored**. It used to be treated as a full reload, which meant one malformed message wiped every bucket — an unauthenticated global rate limit bypass window.
+- Two payloads are a deliberate full reload: the literal `*` and a JSON object with `{"fullReload": true}`. Everything else must name a rule set. Without a secret, any other plain text is taken as the id of one.
 - Reload listeners run in a defined order, cache invalidation before bucket reset, and a failed invalidation skips the reset rather than resetting buckets against a stale cache.
-- `AUTO` and `PUBSUB` strategies always run a polling backstop (`fluxgate.reload.pubsub.backstop-polling-interval`, default `60s`), so a dropped message self-heals instead of leaving the data plane on stale rules indefinitely.
+- `AUTO` and `PUBSUB` strategies run a polling backstop (`fluxgate.reload.pubsub.backstop-polling-interval`, default `60s`), so a dropped message self-heals instead of leaving the data plane on stale rules indefinitely. It needs a `RuleCache`, which the starters create, and `0` turns it off.
 
-Publishers are authenticated with a shared HMAC-SHA256 secret, and since 0.4 Pub/Sub never runs unsigned by default: without `fluxgate.reload.pubsub.secret` the data plane's `AUTO` strategy falls back to polling with a WARN and an explicit `PUBSUB` refuses to start, and the control-support notifier refuses to start without `fluxgate.control.secret`. With a secret, every unsigned, wrongly signed or stale message — the legacy `"*"` included — is logged at WARN and ignored. `fluxgate.reload.pubsub.allow-unsigned=true` / `fluxgate.control.allow-unsigned=true` restore the unauthenticated channel for development and log a WARN at startup; never set them in production.
+Publishers are authenticated with a shared HMAC-SHA256 secret, and since 0.4 Pub/Sub never runs unsigned by default: without `fluxgate.reload.pubsub.secret` the data plane's `AUTO` strategy falls back to polling with a WARN and an explicit `PUBSUB` refuses to start, and the control-support notifier refuses to start without `fluxgate.control.secret`. With a secret, every unsigned, wrongly signed or stale message — the legacy `*` included — is logged at WARN and ignored. `fluxgate.reload.pubsub.allow-unsigned=true` / `fluxgate.control.allow-unsigned=true` restore the unauthenticated channel for development and log a WARN at startup; never set them in production.
 
 A signature proves who published, not that Redis is private. Protect the channel at the infrastructure layer as well:
 
@@ -264,7 +266,7 @@ Two paths take request data out of the request and into storage. Both are opt-in
 
 **`collect-headers` feeds a persistent store.** When it is on, allow-listed headers are copied into `RequestContext`, and `RequestContext` is handed to every `RateLimitMetricsRecorder`. `MongoRateLimitMetricsRecorder` writes it to MongoDB. So a header you allow-list is a header you have chosen to **store**. Credential headers such as `Authorization`, `Cookie` and `X-API-Key`, and the header named by `identity.api-key-header`, are never copied whatever the allow list says ([full list](docs/en/customization/request-context.md#header-collection)), but anything else you list will be.
 
-**`fluxgate.mongo.event-collection` stores one document per decision.** Each carries `clientIp`, `userId` and an API key fingerprint — personal data and credential material. Two consequences:
+**`fluxgate.mongo.event-collection` stores one document per decision of the limiter, also when no rule matches the request.** With the default include pattern `/**` that is every request of the application. Each carries `clientIp`, `userId` and an API key fingerprint — personal data and credential material — and also the endpoint, the collected headers and every attribute of the request context. It is not a complete audit trail. A request that the allow or deny list decides, whose rule set is missing, whose cost exceeds the capacity, or that gets no decision because Redis is down leaves no document, and when MongoDB cannot keep up, events are dropped with a WARN. Two consequences:
 
 ```yaml
 fluxgate:
@@ -273,38 +275,38 @@ fluxgate:
     event-retention: 30d        # TTL index on createdAt; 0 = no index, you manage retention
 ```
 
-- **Set a retention period.** The default creates a 30-day TTL index. `0` disables the index, in which case you are responsible for expiry — and an old backup stays a breach for as long as it exists.
+- **Set a retention period.** The default creates a 30-day TTL index named `createdAt_ttl`. `0` creates none, in which case you are responsible for expiry — and an old backup stays a breach for as long as it exists. An index that already exists keeps its period. To change the period or to stop the expiry, drop `createdAt_ttl` once and restart.
 - **Decide whether you need the identifiers at all.** If you only want volumes and rejection rates, hash or omit `userId` and `clientIp` with a custom `RateLimitMetricsRecorder` and leave `event-collection` unset, because the built-in recorder keeps writing next to yours. Rate limiting works perfectly well without a per-caller audit trail.
 
-**Metrics cardinality is also a data decision.** `fluxgate.metrics.include-endpoint=true` produces one time series per endpoint. Normalisation (`endpoint-normalization`, on by default) replaces numeric, UUID and 24-hex segments with `{id}`, which removes most identifiers from label values. `max-endpoint-tags` (default 1000) then caps the rest across **every** FluxGate meter — counters, timers and gauges alike — and anything past the cap is tagged `endpoint="other"` rather than dropped, so a cardinality flood degrades the detail instead of the metric. A `MeterFilter` remains behind that as defence in depth for custom recorders.
+**Metrics cardinality is also a data decision.** `fluxgate.metrics.include-endpoint=true` produces one time series per endpoint. Normalisation (`endpoint-normalization`, on by default) replaces numeric, UUID and 24-hex segments with `{id}`, which removes most identifiers from label values. `max-endpoint-tags` (default 1000) then caps the rest across **every** FluxGate meter, and an endpoint past the cap is tagged `endpoint="other"` rather than dropped, so a cardinality flood degrades the detail instead of the metric. The gauge `fluxgate.tokens.remaining` has one more limit: it is kept for at most that many pairs of rule set and endpoint. A `MeterFilter` remains behind that as defence in depth for custom recorders.
 
-A path that carries an identifier in a shape normalisation does not recognise — an email address, a slug containing a customer name — still becomes a label. Check your paths before turning `include-endpoint` on in a regulated environment.
+A path that carries an identifier in a shape normalisation does not recognise — an email address, a slug containing a customer name — still becomes a label. `include-endpoint` is on by default, so check your paths in a regulated environment and turn it off if they carry one.
 
 ## The In-Memory Limiter Is Not a Security Boundary
 
 `fluxgate.ratelimit.mode=IN_MEMORY` and `fluxgate.ratelimit.fallback.mode=IN_MEMORY` are for a single instance, for development, and for riding out a Redis outage. Beyond the obvious "limits are per instance", there is a security-relevant property:
 
-**Cache eviction resets tokens.** Buckets live in a bounded Caffeine cache (`fallback.max-buckets`, `fallback.expire-after-access`). A bucket evicted for size or idleness starts full again. Combined with a **forgeable** identity scope, that is a bypass: a caller who can rotate `X-User-Id` creates enough distinct keys to evict its own throttled bucket, then comes back with a full one.
+**Cache eviction resets tokens.** Buckets live in a bounded Caffeine cache (`fallback.max-buckets`). A bucket that is evicted because the cache is full starts full again. Expiry is harmless: a bucket is kept unused for at least its longest window, and by then it has refilled anyway. Combined with a **forgeable** identity scope, that is a bypass: a caller who can rotate `X-User-Id` creates enough distinct keys to evict its own throttled bucket, then comes back with a full one.
 
 Mitigations, in order of effectiveness:
 
 1. Do not use an in-memory limiter as your only defence on an endpoint that matters. It is a fallback, not a design.
 2. Make the identity unforgeable — `identity.source=PRINCIPAL`, or a `RequestContextCustomizer` that reads the authenticated principal.
-3. Size `max-buckets` above your realistic distinct-key count, and keep `expire-after-access` at least as long as your longest band window, so a bucket cannot expire before the quota it represents does.
+3. Size `max-buckets` above your realistic distinct-key count.
 
 ## Redis Bucket TTL and Long Windows
 
-A bucket normally lives its band's window plus 10%. Removing the old 24-hour cap made long windows work correctly, but it also means a rule with a 30-day window keeps one Redis hash per distinct key alive for 30 days — and identity keys are cheap to forge.
+A token bucket or sliding window normally lives for its window plus 10% after the last request. Removing the old 24-hour cap made long windows work correctly, but a rule with a 30-day window would keep two Redis hashes per distinct key alive for 33 days — and identity keys are cheap to forge.
 
 ```yaml
 fluxgate:
   redis:
-    max-bucket-ttl: 7d     # upper bound on any bucket's TTL
+    max-bucket-ttl: 7d     # upper bound for TOKEN_BUCKET and SLIDING_WINDOW
 ```
 
-Seven days keeps long windows usable while bounding the memory an unauthenticated caller can pin down. The limiter warns once per rule whose window the cap shortens, so you will see it if a rule is affected.
+Seven days keeps long windows usable while bounding the memory an unauthenticated caller can pin down. The limiter warns once per rule whose window the cap shortens, so you will see it if a rule is affected. `FIXED_WINDOW` counters are exempt and live until their window ends, for a monthly quota up to a month.
 
-If you raise it, raise it deliberately, and **only for scopes whose cardinality you control** — `GLOBAL` is one key, `PER_USER` with an authenticated principal is bounded by your user count, `PER_IP` on a public endpoint is unbounded.
+If you raise it or use a long `FIXED_WINDOW`, do it deliberately, and **only for scopes whose cardinality you control** — `GLOBAL` is one key, `PER_USER` with an authenticated principal is bounded by your user count, `PER_IP` on a public endpoint is unbounded.
 
 ## Actuator Exposure
 
@@ -321,7 +323,7 @@ fluxgate:
       include-endpoint-details: false   # the default
 ```
 
-- **`show-details: always` plus `include-endpoint-details: true` publishes reconnaissance** — internal Redis and MongoDB `host:port`, cluster node counts, and dependency failure messages. `include-endpoint-details` is `false` by default for exactly this reason; the payload still reports the status and the exception type, and the full message is logged at WARN where it belongs.
+- **`show-details: always` plus `include-endpoint-details: true` publishes reconnaissance** — internal Redis and MongoDB `host:port`, cluster node counts, and dependency failure messages. `include-endpoint-details` is `false` by default for exactly this reason; the payload then shows the status of each dependency without a cause, and the full message is logged at WARN where it belongs.
 - **MongoDB URIs are logged as hosts and database only.** An address whose user name or password holds a `/`, `?` or `%` that is not percent-encoded is refused, because the driver takes a part of it for the host or the database. Still supply the URI through an environment variable, so that the value never appears in a committed configuration file.
 - **Keep the actuator port and path off your public ingress.** `management.server.port` on a separate port is the simplest way.
 

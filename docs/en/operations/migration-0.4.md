@@ -116,9 +116,10 @@ fluxgate:
 ```
 
 With a list configured, FluxGate walks `X-Forwarded-For` from the right, skipping trusted hops.
-With an **empty** list and trust enabled, the **right-most** valid hop is used and startup logs one
-WARN — it was appended by the immediate proxy and is harder to forge than the left-most
-client-supplied value, but configure `trusted-proxies` for any multi-hop deployment.
+With an **empty** list and trust enabled, the **right-most** hop is used, or the remote address when
+that hop is not an IP address, and startup logs one WARN. The immediate proxy appended this hop, so it
+is harder to forge than the left-most client-supplied value, but configure `trusted-proxies` for any
+multi-hop deployment.
 
 ## 5. The 429 body changed
 
@@ -277,9 +278,7 @@ choice is logged at INFO on startup. For tests, `fluxgate-testkit` packages the 
 | `RateLimitRule.build()` rejects two bands with the same derived key label | Give the bands distinct labels, or distinct `(capacity, window)` pairs |
 | `permits > band capacity` throws `InvalidRuleConfigException` | Validate cost against capacity before calling |
 | Redis connection failures throw `org.fluxgate.core.exception.RedisConnectionException` | Existing `catch` blocks still compile: the module-local type now extends it |
-| `RedisRateLimiterConfig` constructors no longer declare `throws IOException` | Remove a `catch (IOException)` around the constructor if you have one |
 | `CircuitBreaker.execute(...)` always throws `CircuitBreakerOpenException` while open, and nothing returns `null` | Use `executeWithFallback(operation, action, fallback)` |
-| Removed: `BucketState.getRetryAfterSeconds()`, `RedisTokenBucketStore.close()`, `DefaultCircuitBreaker.handleOpenState()` | See the replacements in the CHANGELOG |
 | `fluxgate.ratelimit.filter-order` is an `Integer`, unset by default | Handle `null` if you read the property directly |
 | `RateLimitResult.allowedWithoutRule()` reports `remainingTokens = -1` | Treat `-1` as "unknown" and omit the header, do not print `-1` |
 | Rejected results carry the **real** remaining tokens | Code that asserted `0` on rejection needs updating |
@@ -324,7 +323,8 @@ the aspect; use
   in and allow-list names. `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization` and
   `X-API-Key` are never copied.
 - **Pub/Sub reload messages that cannot be parsed are ignored**, not treated as a full reload. Messages
-  now carry `version: 2` and a nonce (section 16.4), and `AUTO` / `PUBSUB` always run a 60s polling backstop.
+  now carry `version: 2` and a nonce (section 16.4), and Pub/Sub runs with a polling backstop, every 60s
+  by default (`0` turns it off).
 - **MongoDB failures propagate as FluxGate exceptions** instead of looking like "no rules exist". A
   connection failure used to turn into a global allow or deny depending on `missing-rule-behavior`.
 - **`@RateLimit(maxWaitTimeMs)` can no longer exceed `wait-for-refill.max-wait-time-ms`.** The

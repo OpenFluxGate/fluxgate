@@ -1,6 +1,6 @@
 # Redis RateLimiter Module Deep Dive
 
-> 이 문서는 FluxGate **0.4**의 코드를 기준으로 합니다. 0.3.x에서 무엇이 바뀌었는지는
+> 이 문서는 FluxGate **0.7**의 코드를 기준으로 합니다. 0.3.x에서 무엇이 바뀌었는지는
 > [0.4 마이그레이션](../../operations/migration-0.4.ko.md)에, 전체 계층을 한 문서로 훑는 서술은
 > [아키텍처 Deep Dive](../../../ARCHITECTURE_DEEP_DIVE.ko.md)에 있습니다.
 
@@ -48,7 +48,8 @@ fluxgate-redis-ratelimiter/src/main/java/org/fluxgate/redis/
     └── RedisHealthCheckerImpl.java    # 헬스체크 구현
 
 fluxgate-redis-ratelimiter/src/main/resources/lua/
-└── token_bucket_consume.lua           # 다중 대역 토큰 버킷 스크립트
+├── token_bucket_consume.lua           # 다중 대역 소비, 확인 스크립트
+└── token_bucket_refund.lua            # 차감한 규칙에 permits를 돌려주는 스크립트
 ```
 
 ### 0.4에서 사라진 것: 프로세스 전역 스크립트 SHA
@@ -78,7 +79,7 @@ public final class LuaScripts {
 |  RedisRateLimiter |  ← RateLimiter 인터페이스 구현
 +-------------------+
          |
-         | uses (규칙 단위로 1회 호출)
+         | uses (한 번, 또는 규칙마다 한 번 호출)
          v
 +------------------------+       +---------------------+
 |  RedisTokenBucketStore |-owns->|  LuaScriptRegistry  |  ← 스토어마다 독립적인 SHA
@@ -238,7 +239,9 @@ public class RedisRateLimiter implements RateLimiter, AutoCloseable {
 
       List<String> bucketKeys = new ArrayList<>(bands.size());
       for (RateLimitBand band : bands) {
-        bucketKeys.add(buildBucketKey(ruleSet.getId(), rule.getId(), logicalKey, band));
+        String bucketKey = buildBucketKey(ruleSet.getId(), rule.getId(), logicalKey, band);
+        String epoch = counterEpoch(rule);
+        bucketKeys.add(epoch.isEmpty() ? bucketKey : bucketKey + ":epoch:" + epoch);
       }
       calls.add(new RuleCall(rule, logicalKey, bands, bucketKeys));
     }
@@ -277,7 +280,20 @@ public class RedisRateLimiter implements RateLimiter, AutoCloseable {
       allBands.addAll(call.bands);
     }
 
-    BucketState state = tokenBucketStore.tryConsume(allKeys, allBands, permits);
+    List<Long> revisions = new ArrayList<>();
+    List<String> epochs = new ArrayList<>();
+    boolean published = false;
+    for (RuleCall candidate : calls) {
+      long revision = counterRevision(candidate.rule);
+      String epoch = counterEpoch(candidate.rule);
+      published |= revision != 0 || !epoch.isEmpty();
+      revisions.addAll(java.util.Collections.nCopies(candidate.bands.size(), revision));
+      epochs.addAll(java.util.Collections.nCopies(candidate.bands.size(), epoch));
+    }
+    BucketState state =
+        published
+            ? tokenBucketStore.tryConsumeFenced(allKeys, allBands, permits, revisions, epochs)
+            : tokenBucketStore.tryConsume(allKeys, allBands, permits);
 
     RuleCall call = calls.get(0);
     int localIndex = state.bandIndex();
@@ -313,7 +329,12 @@ public class RedisRateLimiter implements RateLimiter, AutoCloseable {
       RuleCall call = calls.get(index);
       BucketState state;
       try {
-        state = tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits);
+        long revision = counterRevision(call.rule);
+        String epoch = counterEpoch(call.rule);
+        state =
+            revision != 0 || !epoch.isEmpty()
+                ? tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits, revision, epoch)
+                : tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits);
       } catch (RuntimeException e) {
         refund(charged, chargedStates, permits);
         throw e;
@@ -378,13 +399,18 @@ public class RedisRateLimiter implements RateLimiter, AutoCloseable {
 // RedisRateLimiter.java - 실제 코드 (수집 단계, 이어서 consumeWithCompensation)
 List<String> bucketKeys = new ArrayList<>(bands.size());
 for (RateLimitBand band : bands) {
-  bucketKeys.add(buildBucketKey(ruleSet.getId(), rule.getId(), logicalKey, band));
+  String bucketKey = buildBucketKey(ruleSet.getId(), rule.getId(), logicalKey, band);
+  String epoch = counterEpoch(rule);
+  bucketKeys.add(epoch.isEmpty() ? bucketKey : bucketKey + ":epoch:" + epoch);
 }
 calls.add(new RuleCall(rule, logicalKey, bands, bucketKeys));
 
 // ...
 
-state = tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits);
+state =
+    revision != 0 || !epoch.isEmpty()
+        ? tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits, revision, epoch)
+        : tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits);
 ```
 
 ### 규칙 간: 한 번의 호출, 아니면 보상
@@ -516,8 +542,8 @@ private static long bucketTtlSeconds(RateLimitBand band) {
 }
 ```
 
-30일 윈도 규칙을 기본 상한(7일)으로 돌리면 버킷이 7일마다 만료되고, 만료된 버킷은 다음 요청에서
-**가득 찬 상태로 재생성됩니다.** 즉 규칙이 실제로 강제하는 것은 30일 한도가 아닙니다. 조용히 넘어가지
+30일 윈도 규칙을 기본 상한(7일)으로 돌리면 요청 없이 7일이 지난 버킷은 만료되고, 만료된 버킷은 다음
+요청에서 **가득 찬 상태로 재생성됩니다.** 즉 규칙이 실제로 강제하는 것은 30일 한도가 아닙니다. 조용히 넘어가지
 않고 규칙마다 한 번 WARN을 남기는 이유입니다.
 
 ### 로그에 키가 평문으로 남지 않습니다
@@ -612,6 +638,9 @@ fluxgate:bucket:{api-limits:per-ip-rule:ip:192.168.1.100}:100-per-60s
 └──── 접두사 ───┘└──────────── 해시 태그 ────────────────┘└─ 대역 라벨 ┘
 ```
 
+`FIXED_WINDOW` 대역은 라벨 뒤에 `:fw`를 붙이고, counter epoch와 함께 발행된 규칙은 그 뒤에
+`:epoch:<패딩 없는 base64url로 쓴 epoch>`를 더 붙입니다.
+
 세 부분 각각에 이유가 있습니다.
 
 #### (1) `fluxgate:bucket:` 접두사
@@ -648,11 +677,32 @@ Redis Cluster는 중괄호 안의 내용만 해싱합니다. `ruleSetId:ruleId:k
 #### (3) `band.getKeyLabel()` 대역 세그먼트
 
 ```java
-// RateLimitBand.java - 실제 코드
+// RateLimitBand.java - 실제 코드 (발췌)
 public String getKeyLabel() {
   if (label != null && !label.trim().isEmpty()) {
     return label;
   }
+
+  // TOKEN_BUCKET: keep existing stable format unchanged
+  if (algorithm == RateLimitAlgorithm.TOKEN_BUCKET) {
+    return derivedLabelTokenBucket();
+  }
+
+  // other algorithms: use extended window format with algorithm suffix
+  String windowStr = formatWindowForNewAlgorithm();
+  switch (algorithm) {
+    case SLIDING_WINDOW:
+      return capacity + "-per-" + windowStr + "-sw";
+    case FIXED_WINDOW:
+      if (quotaPeriod == null) {
+        return capacity + "-per-" + windowStr + "-fw";
+      }
+      // ... -daily, -weekly, -monthly
+  }
+}
+
+/** Derives the key label using the original (0.3.x) format for TOKEN_BUCKET bands. */
+private String derivedLabelTokenBucket() {
   int nanoOfSecond = window.getNano();
   if (nanoOfSecond == 0) {
     return capacity + "-per-" + window.getSeconds() + "s";
@@ -664,7 +714,8 @@ public String getKeyLabel() {
 }
 ```
 
-라벨이 없으면 **설정에서 파생**됩니다. 0.3.x는 라벨이 없는 대역에 `"default"`를 썼기 때문에,
+라벨이 없으면 **설정에서 파생**됩니다. 다른 알고리즘은 하루 단위로 떨어지는 윈도를
+`1000-per-1d-daily`처럼 일 단위로 씁니다. 0.3.x는 라벨이 없는 대역에 `"default"`를 썼기 때문에,
 한 규칙에 라벨 없는 대역이 둘 있으면 **같은 버킷을 공유**했습니다. 초당 10개와 분당 100개가
 하나의 버킷에서 서로를 덮어썼다는 뜻입니다.
 
@@ -807,12 +858,12 @@ public interface RedisConnectionProvider extends AutoCloseable {
     boolean exists(String key);
     long ttl(String key);
 
-    /** KEYS. 큰 키스페이스에서 위험 */
+    /** 맞는 키 전체를 한 목록으로 반환. 내장 프로바이더는 KEYS가 아니라 SCAN을 씀 */
     java.util.List<String> keys(String pattern);
 
-    /** SCAN. 기본 구현은 keys()로 위임 */
+    /** SCAN. 기본 구현은 예외를 던짐. 커스텀 프로바이더는 SCAN을 직접 구현해야 함 */
     default java.util.List<String> scanKeys(String pattern, long count) {
-        return keys(pattern);
+        throw new UnsupportedOperationException("This provider must implement incremental SCAN");
     }
 
     /** SCAN, 페이지 단위. 기본 구현은 scanKeys(pattern, count)를 한 페이지로 전달 */
@@ -843,11 +894,12 @@ public interface RedisConnectionProvider extends AutoCloseable {
 /**
  * Incrementally scans keys matching the given pattern.
  *
- * <p>Unlike {@link #keys(String)}, this method is safe for production-sized keyspaces because it
- * uses Redis SCAN semantics instead of blocking the server for a full keyspace scan.
+ * <p>Uses incremental Redis SCAN semantics. Results are not an atomic snapshot: concurrent
+ * additions/removals may or may not be observed. Custom providers must implement SCAN; the
+ * default fails explicitly rather than silently falling back to blocking KEYS.
  */
 default java.util.List<String> scanKeys(String pattern, long count) {
-  return keys(pattern);
+  throw new UnsupportedOperationException("This provider must implement incremental SCAN");
 }
 ```
 
@@ -874,8 +926,10 @@ default long unlink(String... keys) {
 | `KEYS pattern` | 단일 스레드 Redis를 전체 키스페이스 스캔 동안 **블로킹** | `SCAN` (커서 기반, 배치 단위) |
 | `DEL k1..kn` | 대량 삭제 시 메모리 회수가 **이벤트 루프에서** 일어남 | `UNLINK` (백그라운드 회수) |
 
-둘 다 `default` 메서드이므로, 두 메서드를 오버라이드하지 않은 커스텀 프로바이더나 Redis 4 미만
-서버와 이야기하는 프로바이더도 계속 동작합니다.
+`unlink`의 기본 구현은 `DEL`로 위임하므로, 이를 오버라이드하지 않은 커스텀 프로바이더나 Redis 4 미만
+서버와 이야기하는 프로바이더도 계속 동작합니다. SCAN에는 이런 폴백이 없습니다. 커스텀 프로바이더는
+두 `scanKeys` 오버로드 중 하나를 구현해야 하며, 그러지 않으면 버킷 리셋이
+`UnsupportedOperationException`으로 실패합니다.
 
 ### StandaloneRedisConnection
 
@@ -1022,8 +1076,10 @@ public static List<String> splitNodes(String uri) {
 
 연결 실패 메시지와 초기화 로그에는 URI가 그대로 실립니다. `redis://user:secret@host`의 자격 증명이
 로그로 새지 않도록 전용 유틸을 통과시킵니다. 비밀번호에 든 `/`, `?`, `#`, `@`는 퍼센트 인코딩해야
-합니다(`%2F`, `%3F`, `%23`, `%40`). 비밀번호의 일부가 호스트로 읽힐 주소라는 것을 알 수 있으면
-FluxGate는 그 주소를 거부하고, 오류에 주소의 어떤 부분도 드러내지 않습니다.
+합니다(`%2F`, `%3F`, `%23`, `%40`). Spring Boot 2.7에서는 사용자 이름에 든 `@`도 인코딩해야 하고, 호스트
+이름에 밑줄이 있으면 안 됩니다. 그러지 않으면 Redis 클라이언트인 Lettuce 6.1이 비밀번호의 나머지를
+호스트로 읽기 때문입니다. 비밀번호의 일부가 호스트로 읽힐 주소라는 것을 알 수 있으면 FluxGate는 그
+주소를 거부하고, 오류에 주소의 어떤 부분도 드러내지 않습니다.
 
 ```java
 // RedisRateLimiterConfig.java - 실제 코드

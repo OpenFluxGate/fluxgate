@@ -42,6 +42,7 @@ and 0.6.1 when the numbers were brought together.
 ### 2. Update CHANGELOG.md
 
 Move the changes belonging to the release into its dated CHANGELOG section. Preserve earlier version records.
+Write the release notes, and bring `README.md`, `SECURITY.md`, `GOVERNANCE.md` and `ROADMAP.md` to the released line in the same commit.
 
 ```markdown
 ## [0.7.0] – YYYY-MM-DD
@@ -245,7 +246,7 @@ use the administrator bypass on the waiting deployment, under all of these condi
    Boot 2, Java 17 / Boot 3, Java 21 all modules). For a patch release it is a commit of
    `maintenance/X.Y.x` with the same builds passed. Dependency Review runs only on pull requests,
    so it passed on the pull request that brought the commit to that branch. The only commits on top
-   are the CHANGELOG and version commits of steps 2 and 3.
+   are those of steps 2 and 3: the CHANGELOG with the release texts, and the version.
 2. The run was started by pushing `release/X.Y.Z` together with the signed tag `vX.Y.Z` on its
    head. The approval comes before the first step, because the workflow is a single job. That job
    then runs the full test suite and publishes only if it passes.

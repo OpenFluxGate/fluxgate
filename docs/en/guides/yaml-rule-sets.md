@@ -102,7 +102,7 @@ All constraints are ANDed. An empty or absent constraint means "match any". Excl
 
 | Key | Type | Description |
 |-----|------|-------------|
-| `methods` | list | HTTP methods, e.g. `[GET, POST]`. Upper-cased with `Locale.ROOT`. Empty: any method |
+| `methods` | list | HTTP methods, e.g. `[GET, POST]`. Upper-cased with `Locale.ROOT`. Empty: any method. `HEAD` is a method of its own: write `[GET, HEAD]`, because Spring also runs a `GET` handler for `HEAD` |
 | `path-patterns` | list | Ant-style include patterns, e.g. `[/api/**, /v2/**]`. Empty: any path |
 | `exclude-path-patterns` | list | Ant-style exclude patterns, e.g. `[/api/health]`. A path matching one is never selected, even when it also matches an include pattern |
 | `header-equals` | map | Header name to exact expected value, e.g. `x-tier: premium` |

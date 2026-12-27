@@ -435,15 +435,15 @@ import java.util.concurrent.TimeUnit;
 MeterRegistry registry = ...; // e.g. a PrometheusMeterRegistry
 
 RateLimitMetricsRecorder micrometerRecorder = (ctx, result) -> {
-    String rule = result.getMatchedRule() != null ? result.getMatchedRule().getId() : "none";
+    String ruleId = result.getMatchedRule() != null ? result.getMatchedRule().getId() : "none";
     registry.counter("app.ratelimit.decisions",
             "result", result.isAllowed() ? "allowed" : "rejected",
-            "rule", rule)
+            "rule", ruleId)
         .increment();
 
     long waitNanos = result.getNanosToWaitForRefill(); // -1 when unknown
     if (!result.isAllowed() && waitNanos > 0) {
-        registry.timer("app.ratelimit.wait", "rule", rule).record(waitNanos, TimeUnit.NANOSECONDS);
+        registry.timer("app.ratelimit.wait", "rule", ruleId).record(waitNanos, TimeUnit.NANOSECONDS);
     }
 };
 

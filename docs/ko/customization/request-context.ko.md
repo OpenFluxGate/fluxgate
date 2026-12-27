@@ -47,7 +47,8 @@ HTTP 요청
 ```
 
 커스터마이저가 마지막에 실행되는 것은 의도입니다. 커스터마이저가 설정한 값이 팩토리가 추출한 값을
-이깁니다.
+이깁니다. `endpoint`를 바꿔도 `alternativeEndpoints`는 그대로 남으므로, 끝에 슬래시가 있는 경로에는 원래
+경로의 규칙도 적용됩니다.
 
 ## `RequestContextCustomizer`
 
@@ -153,8 +154,8 @@ RateLimitRule rule = RateLimitRule.builder("composite-rule")
 ```
 
 멀티 테넌트 시스템에서는 `X-Tenant-Id`를 복사하기 전에 애플리케이션 경계에서 검증하고, 키에 테넌트와
-주체를 모두 포함하세요(`tenantId + ":" + userId`). 그래야 한 테넌트가 다른 테넌트의 버킷을 소모하거나
-초기화할 수 없습니다.
+주체를 모두 포함하세요(둘 다 콜론을 포함할 수 없으면 `tenantId + ":" + userId`). 그래야 한 테넌트가
+다른 테넌트의 버킷을 소모하거나 초기화할 수 없습니다.
 
 ## 헤더 수집
 

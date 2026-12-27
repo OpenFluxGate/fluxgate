@@ -46,7 +46,9 @@ HTTP request
           └─ build()
 ```
 
-The customizer runs last on purpose: whatever it sets overrides what the factory extracted.
+The customizer runs last on purpose: whatever it sets overrides what the factory extracted. A new
+`endpoint` does not remove the `alternativeEndpoints`, so for a path with a slash at the end the rules
+for the original path still apply.
 
 ## `RequestContextCustomizer`
 
@@ -152,8 +154,8 @@ RateLimitRule rule = RateLimitRule.builder("composite-rule")
 ```
 
 For a multi-tenant system, validate `X-Tenant-Id` at your application boundary before copying it,
-and include both tenant and subject in the key (`tenantId + ":" + userId`), so one tenant cannot
-spend or reset another tenant's bucket.
+and include both tenant and subject in the key (`tenantId + ":" + userId` when neither can contain a
+colon), so one tenant cannot spend or reset another tenant's bucket.
 
 ## Header collection
 

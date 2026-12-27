@@ -206,12 +206,13 @@ public Data getData() { ... }
 ```
 
 ```java
-// Advice — 429를 애플리케이션 자체 형식으로 렌더링
+// Advice — 429와 503을 애플리케이션 자체 형식으로 렌더링
 import org.fluxgate.spring.aop.RateLimitExceededException;
 import org.fluxgate.spring.aop.RateLimitExceededExceptionHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -227,15 +228,22 @@ public class RateLimitExceptionHandler {
     @ExceptionHandler(RateLimitExceededException.class)
     public ResponseEntity<Map<String, Object>> handleRateLimitExceeded(
             RateLimitExceededException e) {
-        long retryAfterSeconds = Math.max(1L, e.getRetryAfterMillis() / 1000L);
-        log.info("Rate limit exceeded, advising the client to retry after {}s",
-                retryAfterSeconds);
+        boolean unavailable = e.isServiceUnavailable();
+        HttpStatus status =
+            unavailable ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.TOO_MANY_REQUESTS;
+        long retryAfterMillis = e.getRetryAfterMillis();
+        // -1 when rate limiting is unavailable without a known wait: no Retry-After then
+        long retryAfterSeconds = retryAfterMillis > 0 ? (retryAfterMillis + 999) / 1000 : -1;
+        log.info("Rate limit response {}, retry after {}s", status.value(), retryAfterSeconds);
 
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-            .header("Retry-After", String.valueOf(retryAfterSeconds))
-            .body(Map.of(
-                "error", "RATE_LIMITED",
-                "message", "Rate limit exceeded",
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(status);
+        if (retryAfterSeconds > 0) {
+            response.header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds));
+        }
+        return response.body(
+            Map.of(
+                "error", unavailable ? "RATE_LIMITING_UNAVAILABLE" : "RATE_LIMITED",
+                "message", unavailable ? "Rate limiting is unavailable" : "Rate limit exceeded",
                 "retryAfterSeconds", retryAfterSeconds));
     }
 }
@@ -247,7 +255,8 @@ catch-all `@ExceptionHandler(Exception.class)`가 거부를 500으로 바꾸지 
 위 예처럼 이보다 먼저 오도록 순서를 지정해야 하며, 순서 없는 advice는 이 예외를 받지 못합니다.
 
 `RateLimitExceededException`이 제공하는 정보:
-- `getRetryAfterMillis()` — 다음 요청이 성공할 때까지 기다려야 할 밀리초
+- `isServiceUnavailable()` — Redis 장애 등으로 유량 제한을 할 수 없으면 `true`. 이때는 503으로 응답하세요
+- `getRetryAfterMillis()` — 다음 요청이 성공할 때까지 기다려야 할 밀리초. 알 수 없으면 `-1`
 - `getRateLimitResponse()` — `getLimit()`, `getRemainingTokens()`, `getResetTimeMillis()`를 포함한 전체 `RateLimitResponse`
 
 ---

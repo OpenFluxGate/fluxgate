@@ -467,7 +467,7 @@ return {1, 0, binding_remaining, 0, reset_millis, binding_capacity, binding, now
 
 Time is in **microseconds**, not nanoseconds: Redis runs Lua 5.1, where every number is a double with
 an exact integer range of 2^53, and nanoseconds since the epoch (≈ 1.76e18) fall outside it. Every
-value written to a hash goes through `string.format('%.0f', v)`.
+time and token count written to a hash goes through `string.format('%.0f', v)`.
 
 ---
 

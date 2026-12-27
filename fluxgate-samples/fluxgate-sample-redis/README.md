@@ -380,7 +380,7 @@ if tokens >= capacity then last = now end
 if tokens < permits then
     -- Rejected: no state is written, only the TTL is refreshed
     redis.call('EXPIRE', KEYS[1], math.min(max_ttl_seconds, math.max(1, math.ceil(win_micros / 1000000 * 1.1))))
-    return {0, 1, tokens, math.ceil((permits - tokens) * win_micros / capacity), ...}
+    return {0, 1, tokens, last + math.ceil((permits - tokens) * win_micros / capacity) - now, ...}
 end
 
 redis.call('HMSET', KEYS[1], 'tokens', tokens - permits, 'last_refill_micros', last)

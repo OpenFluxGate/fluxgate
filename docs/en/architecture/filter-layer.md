@@ -101,7 +101,7 @@ the customizer's most important use.
 | `util.RequestPathResolver` | Path normalization, and the other ways to read an unusual path |
 | `util.LogSanitizer` | Strips control characters and caps length before a value reaches the MDC |
 | `filter.RateLimitHeaderWriter` | Legacy `X-RateLimit-*` and IETF `RateLimit-*` families |
-| `filter.RateLimitResponseWriter` | SPI for the 429 body |
+| `filter.RateLimitResponseWriter` | SPI for the 429 and 503 bodies |
 | `filter.ProblemDetailRateLimitResponseWriter` | Default RFC 9457 body, no Jackson needed |
 
 ### RateLimitAspect
@@ -116,7 +116,8 @@ the customizer's most important use.
 
 It shares `RequestContextFactory` with the filter, works without an `HttpServletRequest` at all
 (scheduled tasks, message listeners), and throws `RateLimitExceededException` when there is no
-response to write to or when `@RateLimit(throwOnReject = true)`.
+response to write to, when the method is not a Spring MVC handler or returns a primitive, or when
+`@RateLimit(throwOnReject = true)`.
 
 ---
 

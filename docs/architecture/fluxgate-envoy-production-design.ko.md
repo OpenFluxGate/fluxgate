@@ -44,7 +44,7 @@ Envoy는 MongoDB·Redis의 클라이언트가 아니다. Java 판정 서비스�
 
 1. Envoy는 보호할 `HTTPRoute`에 `SecurityPolicy`를 부착한다. 모든 의도된 route의 정책 적용 상태를 배포 검사로 확인한다. 더 구체적인 route 정책이 부모 정책을 덮을 수 있으므로 Gateway 수준 정책만 보고 커버리지를 추정하지 않는다.
 2. 판정 요청은 원 method·path·host 및 **명시된 헤더만** 전달한다. 본문은 사용하지 않는다. URL rewrite·인코딩·쿼리 파라미터의 의미는 Envoy에서 authz와 upstream이 보는 값이 같은지 계약 테스트로 고정한다. 매칭에 필요한 헤더를 `headersToExtAuth`에 열거한다.
-3. 서버가 route→rule-set 바인딩과 permits(기본 1)를 정한다. HTTP 방식에서는 정책별 auth path prefix의 binding ID를 사용할 수 있다. 그 ID는 서버 설정의 allowlist에서만 해석하며 원래 path를 복원한다. 클라이언트 헤더의 rule-set ID·permits는 무시한다. 바인딩 부재·중복·미존재 rule set은 503/배포 실패로 처리한다. 여러 규칙 매칭은 `RateLimitEngine.check` 한 번으로 기존 의미를 따른다.
+3. 서버가 route→rule-set 바인딩과 permits(기본 1)를 정한다. HTTP 방식에서는 정책별 auth path prefix의 binding ID를 사용할 수 있다. 그 ID는 서버 설정의 allowlist에서만 해석하며 원래 path를 복원한다. 클라이언트 헤더의 rule-set ID·permits는 무시한다. 바인딩 부재·중복·미존재 rule set은 503/배포 실패로 처리한다. 여러 규칙 매칭은 `RateLimitEngine.checkUsingSnapshot` 한 번으로 기존 의미를 따른다.
 4. 컨텍스트는 기존 `RequestContextFactory`를 사용한다. 기본값에서 `PER_USER`·`PER_API_KEY`에 필요한 신원이 없으면 `MISSING_KEY`로 거부한다. 사용자 ID·API key·tenant를 클라이언트가 보낸 헤더만으로 신뢰하지 않는다. 선택지는 (a) Gateway의 검증된 JWT/인증 결과, (b) authz 내부 검증, (c) 신뢰된 프록시가 기존 헤더를 제거하고 재설정하는 방식이다. 공급원 선택 전에는 해당 scope의 출시를 막는다. Credential 원문은 Mongo 이벤트·로그에 저장하지 않는다.
 5. 실제 client IP는 Envoy와 앞단 로드밸런서의 신뢰 프록시 체인을 설정하고 테스트해 결정한다. Java가 보는 socket peer는 Envoy Pod일 수 있다. 임의 `X-Forwarded-For`를 그대로 키로 쓰면 IP별 제한을 우회할 수 있다.
 6. 정상 `200/OK`는 Envoy만 소비하고 백엔드는 원 요청을 받는다. ACL 거부와 신원 누락은 403, quota 초과는 429 + `Retry-After`, 규칙 조회·Redis·판정 서비스 실패는 5xx로 닫는다. 정확한 오류 코드는 Envoy의 경로별 동작을 실측해 확정한다. 기존 `RateLimitHeaderWriter`의 성공 헤더까지 필수라면 gRPC 전환을 완료해야 한다.
@@ -71,7 +71,7 @@ sequenceDiagram
   R-->>P: allow / quota deny / stale failure
 ```
 
-판정 서비스는 `PublishedMongoRuleSetProvider`로 **매 요청** active pointer를 읽는다. 일반 TTL cache도 fresh-read SPI를 우회하지 않는다. Mongo 오류·snapshot 손상·미발행 정책은 503으로 닫고 mutable draft나 이전 cache로 fallback하지 않는다. 따라서 Pub/Sub 유실에 correctness를 의존하지 않는다. 일반 SDK reload는 첫 poll·ACL 변경·삭제·재연결을 감지하지만 자동 bucket reset을 수행하지 않는다.
+판정 서비스는 `PublishedMongoRuleSetProvider`로 **매 요청** active pointer를 읽는다. 일반 TTL cache도 fresh-read SPI를 우회하지 않는다. Mongo 오류·snapshot 손상·미발행 정책은 503으로 닫고 mutable draft나 이전 cache로 fallback하지 않는다. 따라서 Pub/Sub 유실에 correctness를 의존하지 않는다. 일반 SDK reload는 첫 poll·ACL 변경·삭제·재연결을 감지한다. 기본값 `fluxgate.reload.counter-mode=LEGACY_RESET`은 규칙이 바뀌면 bucket을 초기화하고, `PUBLISHED_EPOCH`은 초기화하지 않는다.
 
 `revision`은 설정 변경 번호, `counterEpoch`은 카운터 수명의 별도 ID다. 이름·matcher·ACL·capacity 변경은 epoch를 유지한다. TOKEN_BUCKET은 저장된 이전 capacity/window로 먼저 refill하고 signed usage debt를 새 capacity로 이행하므로 감소→증가→rollback이 무료 quota를 만들지 않는다. FIXED_WINDOW와 SLIDING_WINDOW도 raw count를 보존한다. 알고리즘·key scope·window·timezone·calendar period·sliding bucket 구조 변경과 삭제했던 rule ID 재사용은 명시적 reset 및 사유가 필요하다. published rule ID와 band label은 Redis 키 변환이 충돌하지 않는 안전한 문자 집합을 사용한다.
 
@@ -88,7 +88,7 @@ Mongo 구버전 전역 unique ID 인덱스는 [명시적 유지보수 이행](lt
 - Envoy Proxy → 판정 서비스는 전용 CA의 mTLS와 허용 client certificate subject를 검증한다. EG `EnvoyProxy.backendTLS.clientCertificateRef`와 `BackendTLSPolicy`를 사용한다. NetworkPolicy는 이 포트와 실제 서비스 Pod의 우회 접근을 제한한다. kind 기본 CNI만으로는 집행을 주장하지 않으며 별도 Calico 클러스터에서 검증한다.
 - 판정 서비스 → MongoDB·Redis의 최소 연결만 허용한다. 운영 자격증명, TLS/mTLS, Secret 회전, namespace 분리를 배포 계약에 포함한다.
 - 실제 서비스 Pod는 Envoy 경로 외의 접근을 막지 않으면 Gateway 제한을 우회할 수 있다. 내부 호출을 포함할지 제품 범위로 정의하고 정책을 따로 적용한다.
-- 판정 서비스는 여러 복제본을 운영한다. readiness는 필수 정책의 존재·유효성을 확인하고 quota를 소비하지 않는다. 별도 plaintext 8081 listener는 `/healthz`·`/readyz`만 노출하며 authz는 없다. Redis 장애는 판정에서 fail closed하고 readiness 자체가 Redis 가용성 검사를 대신하지 않는다. Mongo/Redis timeout은 extAuth timeout보다 짧게 두고 `failOpen=false`로 배포한다.
+- 판정 서비스는 여러 복제본을 운영한다. readiness는 필수 정책의 존재·유효성을 확인하고 quota를 소비하지 않는다. 별도 plaintext 8081 listener는 `/healthz`·`/readyz`와 익명 집계인 `/diagnostics`·`/telemetry`만 노출하며 authz는 없다. Redis 장애는 판정에서 fail closed하고 readiness 자체가 Redis 가용성 검사를 대신하지 않는다. Mongo/Redis timeout은 extAuth timeout보다 짧게 두고 `failOpen=false`로 배포한다.
 
 ## 구현 순서와 완료 기준
 
