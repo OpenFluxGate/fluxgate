@@ -22,6 +22,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 @SpringBootConfiguration(proxyBeanMethods = false)
@@ -30,7 +31,7 @@ class BootConfig {}
 
 public class Consumer {
   @Configuration(proxyBeanMethods = false)
-  @EnableFluxgateFilter(ruleSetId = "filter", includePatterns = "/filter")
+  @EnableFluxgateFilter(ruleSetId = "filter", includePatterns = {"/filter", "/*/start"})
   static class FilterConfig {}
 
   @Configuration(proxyBeanMethods = false)
@@ -41,6 +42,9 @@ public class Consumer {
   static class Routes {
     @GetMapping("/filter")
     public String filtered() { return "ok"; }
+
+    @GetMapping("/{language}/start")
+    public String start(@PathVariable("language") String language) { return "ok"; }
 
     @GetMapping("/aspect")
     @RateLimit(ruleSetId = "aspect", throwOnReject = true)
@@ -110,6 +114,16 @@ public class Consumer {
       expect("/filter", 200, "ok");
       limited("/filter");
       expect("/actuator/health/fluxgate", 503, "\"status\":\"DEGRADED\"");
+      return;
+    }
+    if (mode.equals("context")) {
+      // The limit has one permit, so every other spelling that reaches the endpoint must be refused.
+      expect("/shop/filter", 200, "ok");
+      for (String path : List.of("/shop/filter", "/shop;x/filter", "/shop;jsessionid=1/filter", "/%73hop/filter",
+          "/.//shop/filter", "/x//../shop/filter", "/x;y/../shop/filter", "/shop/../shop;x/filter",
+          "/shop/en/start", "/shop/./start", "/shop/.;x/start", "/x/..;y/shop/./start")) {
+        limited(path);
+      }
       return;
     }
     if (usesRedis(mode)) {

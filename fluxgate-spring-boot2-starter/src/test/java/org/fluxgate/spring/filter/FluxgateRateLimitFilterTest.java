@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -1536,6 +1537,74 @@ class FluxgateRateLimitFilterTest {
     filter.doFilterInternal(request, response, filterChain);
 
     verify(handler).tryConsume(any(RequestContext.class), eq(RULE_SET_ID));
+  }
+
+  // Ways to read an unusual path
+
+  @ParameterizedTest
+  @CsvSource({
+    // One way to read the path that is included and not excluded is enough for a limit.
+    "/api/../token, /api/**, '', true",
+    "/api/../token, /token, '', true",
+    "/api/../token, /other, '', false",
+    "/api/../token, /**, /token, true",
+    "/api/../token, /**, /api/**, true",
+    "/api/../token, /**, /**, false",
+    "/api/../token, /api/**, /api/*/token, false",
+    "/files/a%2Fb, /**, /files/**, false",
+    "/files/a%2Fb, /files/*, '', true",
+    "/files/%2F, /files/?, '', true",
+    "/api/;x=1/token, /api/*/token, '', true",
+    "/api%2F;x=1/token, /api/*/token, '', true",
+    "/api/v1;%2Ftoken, /api/*/token, '', true",
+    "/api/v1;%2Ftoken, /**, /api/v1, true",
+    // The session id in a link has another name when the session cookie has one.
+    "/, /**, /, false",
+    "/;SHOPSESSION=1A, /**, /, false",
+    "/js/app.js;SHOPSESSION=1A, /**, /**/*.js, false",
+    "/js/app.js;SHOPSESSION=1A, /js/*.js, '', true",
+    // A pattern can end with a slash. An exclude pattern does not need it.
+    "/files/, /files/, '', true",
+    "/files/, /files/*, '', true",
+    "/files, /files/, '', false",
+    "/files/, /**, /files, false",
+    "/files/, /files/*, /files, false",
+    "/files/, /**, /files/, true"
+  })
+  void shouldLimitAnUnusualPathInEveryWayToReadIt(
+      String uri, String include, String exclude, boolean limited) throws Exception {
+    filter =
+        filterBuilder()
+            .includePatterns(new String[] {include})
+            .excludePatterns(exclude.isEmpty() ? new String[0] : new String[] {exclude})
+            .build();
+    when(request.getRequestURI()).thenReturn(uri);
+    when(request.getContextPath()).thenReturn("");
+    when(request.getMethod()).thenReturn("POST");
+    when(request.getRemoteAddr()).thenReturn("192.168.1.100");
+    when(handler.tryConsume(any(RequestContext.class), eq(RULE_SET_ID)))
+        .thenReturn(RateLimitResponse.allowed(50, 0));
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    verify(handler, times(limited ? 1 : 0)).tryConsume(any(RequestContext.class), eq(RULE_SET_ID));
+    verify(filterChain).doFilter(request, response);
+  }
+
+  @Test
+  void shouldHandEveryWayToReadThePathToTheRules() throws Exception {
+    when(request.getRequestURI()).thenReturn("/api/../token");
+    when(request.getMethod()).thenReturn("POST");
+    when(request.getRemoteAddr()).thenReturn("192.168.1.100");
+    when(handler.tryConsume(any(RequestContext.class), eq(RULE_SET_ID)))
+        .thenReturn(RateLimitResponse.allowed(50, 0));
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    ArgumentCaptor<RequestContext> contextCaptor = ArgumentCaptor.forClass(RequestContext.class);
+    verify(handler).tryConsume(contextCaptor.capture(), eq(RULE_SET_ID));
+    assertThat(contextCaptor.getValue().getEndpoint()).isEqualTo("/token");
+    assertThat(contextCaptor.getValue().getAlternativeEndpoints()).containsExactly("/api/../token");
   }
 
   // ===== M28 / M-3: MDC handling =====

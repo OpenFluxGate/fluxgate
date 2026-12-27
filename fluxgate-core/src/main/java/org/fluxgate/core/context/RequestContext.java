@@ -2,7 +2,10 @@ package org.fluxgate.core.context;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -25,6 +28,7 @@ public final class RequestContext {
   private final String userId;
   private final String apiKey;
   private final String endpoint;
+  private final List<String> alternativeEndpoints;
   private final String method;
 
   /** HTTP request headers (e.g., User-Agent, Referer, X-Request-Id). */
@@ -38,6 +42,9 @@ public final class RequestContext {
     this.userId = builder.userId;
     this.apiKey = builder.apiKey;
     this.endpoint = builder.endpoint;
+    Set<String> others = new LinkedHashSet<>(builder.alternativeEndpoints);
+    others.remove(builder.endpoint);
+    this.alternativeEndpoints = List.copyOf(others);
     this.method = builder.method;
     Map<String, String> headerCopy = newHeaderMap();
     headerCopy.putAll(builder.headers);
@@ -79,6 +86,20 @@ public final class RequestContext {
    */
   public String getEndpoint() {
     return endpoint;
+  }
+
+  /**
+   * Returns the other ways to read the request path.
+   *
+   * <p>A server and a web framework can disagree about a path with parent segments or with a slash
+   * at the end, for example. The path conditions of a rule hold when they hold for the endpoint or
+   * for one of these paths, so that a caller cannot leave a rule by writing the path differently.
+   *
+   * @return unmodifiable list of paths without the endpoint, empty for most requests
+   * @since 0.7.0
+   */
+  public List<String> getAlternativeEndpoints() {
+    return alternativeEndpoints;
   }
 
   /**
@@ -151,6 +172,7 @@ public final class RequestContext {
     private String userId;
     private String apiKey;
     private String endpoint;
+    private final Set<String> alternativeEndpoints = new LinkedHashSet<>();
     private String method;
     private final Map<String, String> headers = newHeaderMap();
     private final Map<String, Object> attributes = new HashMap<>();
@@ -205,6 +227,21 @@ public final class RequestContext {
      */
     public Builder endpoint(String endpoint) {
       this.endpoint = endpoint;
+      return this;
+    }
+
+    /**
+     * Adds another way to read the request path, see {@link
+     * RequestContext#getAlternativeEndpoints()}.
+     *
+     * @param endpoint the path, null and the endpoint itself are ignored
+     * @return this builder
+     * @since 0.7.0
+     */
+    public Builder alternativeEndpoint(String endpoint) {
+      if (endpoint != null) {
+        this.alternativeEndpoints.add(endpoint);
+      }
       return this;
     }
 

@@ -20,7 +20,8 @@ The main filter that intercepts HTTP requests and applies rate limiting.
 **Responsibilities:**
 - Decide whether the request is in scope, matching `include-patterns` / `exclude-patterns` against
   the **normalized** path from `RequestPathResolver` (URL-decoded, `;`-parameters removed, `//`
-  collapsed, trailing slash stripped, context path independent)
+  collapsed, trailing slash stripped, context path independent), and also as Spring MVC reads it,
+  for example with the slash at the end
 - Build a `RequestContext` through `RequestContextFactory`
 - Call `FluxgateRateLimitHandler.tryConsume(context, ruleSetId[, permits])`
 - Write rate limit headers through `RateLimitHeaderWriter`, on allowed responses too
@@ -53,7 +54,8 @@ An immutable data object containing the request metadata the core needs.
 └── RequestContext.java
 ```
 
-**Fields:** `clientIp`, `userId`, `apiKey`, `endpoint`, `method`, `headers`, `attributes`.
+**Fields:** `clientIp`, `userId`, `apiKey`, `endpoint`, `alternativeEndpoints`, `method`, `headers`,
+`attributes`.
 
 There is no `path` field — the normalized path is `endpoint` — and no `ruleSetId` field, because the
 rule set id is a separate argument to the handler.
@@ -96,7 +98,7 @@ the customizer's most important use.
 |------|---------|
 | `util.ClientIpExtractor` | Client IP, honouring `trust-client-ip-header` and `trusted-proxies` |
 | `util.TrustedProxies` | Immutable IPv4/IPv6 + CIDR set; never resolves hostnames |
-| `util.RequestPathResolver` | Path normalization |
+| `util.RequestPathResolver` | Path normalization, and the other ways to read an unusual path |
 | `util.LogSanitizer` | Strips control characters and caps length before a value reaches the MDC |
 | `filter.RateLimitHeaderWriter` | Legacy `X-RateLimit-*` and IETF `RateLimit-*` families |
 | `filter.RateLimitResponseWriter` | SPI for the 429 body |

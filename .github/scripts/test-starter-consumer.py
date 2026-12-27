@@ -166,6 +166,8 @@ def main():
                     log, f"PASS boot={boot} ")
             runs.append(next(line for line in log.read_text().splitlines() if line.startswith("PASS ")))
         probe("aspect" if args.adapters else "memory")
+        if not args.adapters and index == 0:
+            probe("context", properties=["--server.servlet.context-path=/shop"])
         if major == 4 and index == 0:
             probe("off", properties=["--fluxgate.actuator.health.enabled=false", "--fluxgate.metrics.enabled=false"])
             probe("custom", ["-Dprobe.degraded=418"], ["--management.endpoint.health.status.http-mapping.degraded=418"])

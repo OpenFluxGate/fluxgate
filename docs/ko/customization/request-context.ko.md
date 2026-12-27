@@ -17,6 +17,7 @@
 | `userId` | 인증된 principal. `identity.source`가 헤더를 켠 경우에만 `X-User-Id` 헤더 | `PER_USER` 스코프 |
 | `apiKey` | `identity.source`가 헤더를 켠 경우에만 `X-API-Key` 헤더 | `PER_API_KEY` 스코프 |
 | `endpoint` | 정규화된 요청 경로 | 규칙 매처, 메트릭 `endpoint` 태그, 로깅 |
+| `alternativeEndpoints` | 특이하게 쓴 경로나 끝에 슬래시가 있는 경로를 달리 읽은 결과. 대부분의 요청에서는 비어 있습니다 (0.7.0부터) | 규칙 매처 |
 | `method` | HTTP 메서드 | 규칙 매처, 메트릭 `method` 태그, 로깅 |
 | `headers` | `collect-headers=true`일 때만, 허용 목록에 있는 요청 헤더 | 규칙 매처, 메트릭 레코더, 사용자 코드 |
 | `attributes` | 아무것도 없음 — 사용자 영역입니다 | `CUSTOM` 스코프, 사용자 코드 |
@@ -36,6 +37,7 @@ HTTP 요청
    ├─ userId    ← principal 이름 (identity.source=PRINCIPAL, 기본값), opt-in 시 헤더
    ├─ apiKey    ← opt-in(HEADERS, PRINCIPAL_THEN_HEADERS) 시에만 request.getHeader("X-API-Key")
    ├─ endpoint  ← RequestPathResolver (정규화, 컨텍스트 경로 독립)
+   ├─ alternativeEndpoints ← RequestPathResolver.resolveAll (Spring MVC가 읽는 경로)
    ├─ method    ← request.getMethod()
    ├─ headers   ← collect-headers=true일 때 허용 목록 헤더
    │

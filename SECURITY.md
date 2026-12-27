@@ -222,27 +222,30 @@ A signature proves who published, not that Redis is private. Protect the channel
 
 ## Path Normalisation Limits and Proxy Responsibility
 
-Include and exclude patterns are matched against a normalised path, not the raw URI. What FluxGate normalises:
+Include and exclude patterns, and the path patterns of rules, are matched against a normalised path, not the raw URI. What FluxGate normalises:
 
 | Vector | Handled by FluxGate |
 |--------|--------------------|
-| Matrix parameters (`/api/users;x=1`) | Yes — removed |
+| Matrix parameters (`/api/users;x=1`) | Yes — removed. When they hold `%2F` or stand alone between two slashes (`/api/;x/users`), the path also counts with them, because an application with matrix variables reads it that way. `/login;returnUrl=%2Fhome` is then limited when only `/login` is excluded, so exclude `/login;*/**` too if you use such links |
 | Percent-encoded characters (`%41` → `A`) | Yes — decoded |
 | Dot segments (`/api/./users`, `/api/../admin`) | Yes — removed |
 | **Percent-encoded** dot segments (`%2e%2e`, `%2E%2e`) | Yes — decoded first, then removed |
 | Duplicate slashes (`/api//users`) | Yes — collapsed |
-| Trailing slash (`/api/users/`) | Yes — stripped |
-| Context path | Yes — matching is context-path independent |
-| Undecodable path (malformed `%`) | Treated as **in scope**, not passed through raw |
+| Trailing slash (`/api/users/`) | Yes — stripped. Include patterns also see the path with the slash, so `/files/` and `/files/*` match `/files/` |
+| Context path, also when it is not written plainly (`/shop;x/api/users`, `/x/../shop/api/users`) | Yes — normalised like the rest and removed, so matching is context-path independent |
+| Undecodable path (malformed `%`), or one that ends above the root or outside the context path | Treated as **in scope**, not passed through raw |
+
+Spring MVC looks for a controller with the path as the client wrote it. It keeps dot segments, and by default an encoded slash does not end a segment for it. `/api/../token` can reach a controller for `/api/{version}/token` with the version `..`, although the normalised path is `/token`. Since 0.7.0 the starters therefore also match the path as Spring MVC reads it. A request is limited when one of these paths falls under your patterns. Metrics, logs and events show the normalised path.
 
 What FluxGate cannot fix:
 
 - **Encoded slashes (`%2f`) and backslashes (`%5c`).** Whether `%2f` is a path separator is a servlet-container decision (`ALLOW_ENCODED_SLASH` in Tomcat, and it is off by default for good reason). FluxGate sees whatever the container decided, and any divergence between the container's mapping and the library's normalisation is a gap no amount of library code closes.
 - **Ambiguity your proxy introduces.** A proxy that rewrites or re-encodes a path changes what the application sees.
+- **Path matching of your own.** A servlet that reads the path itself, or a Spring MVC configuration with its own `UrlPathHelper` or `PathMatcher`, can see yet another path. If your configuration ignores upper and lower case, set `fluxgate.ratelimit.case-sensitive-patterns=false`. If it accepts suffixes, as Spring Boot 2.7 does with `spring.mvc.pathmatch.use-suffix-pattern=true`, add a pattern such as `/api/login.*`. If it has switched on matrix variables, write `/files/*` instead of `/files/{name}` or `/files/*.txt`, and `/files/**` instead of `/files/*/**`, because `/files/;a` and `/files/a;.txt` also reach the controllers behind such mappings. With `spring.mvc.servlet.path=/app` on Spring Boot 2.7 such an application also needs the proxy rules below: `/app;x%2Fapi%2Flogin` passes a limit on `/app/api/login`.
 
-So, regardless of FluxGate's normalisation: **configure your reverse proxy to reject requests whose path contains `%2e`, `%2f` or `%5c`.** That is a one-line rule in most proxies and it removes the whole class.
+So, regardless of FluxGate's normalisation: **configure your reverse proxy to reject requests whose path contains `%2e`, `%2f`, `%5c` or a segment `.` or `..`, also one with a parameter (`/..;x/`).** That is a one-line rule in most proxies. With `server.forward-headers-strategy=framework`, let the proxy also remove `X-Forwarded-Prefix` from the requests of callers, because Spring takes this header for the context path.
 
-Also prefer `exclude-patterns` that cannot be widened by a path trick — exclude `/actuator/**` rather than relying on a prefix — and remember that `/*` matches a single segment while `/**` matches any depth.
+Also prefer `exclude-patterns` that cannot be widened by a path trick — exclude `/actuator/**` rather than relying on a prefix — and remember that `/*` matches a single segment while `/**` matches any depth. Write an exclude pattern without a slash at the end. Write the mapping `/files/{*path}` as `/files/**`, because Ant patterns take `{*path}` for a single segment.
 
 ## Weighted Requests (`cost-header`)
 

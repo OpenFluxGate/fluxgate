@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import javax.servlet.http.HttpServletRequest;
@@ -247,6 +248,10 @@ public class RequestContextFactory {
             .apiKey(resolveApiKey(request))
             .endpoint(endpoint)
             .method(request.getMethod());
+
+    // The first path is the resolved one, the others are further ways to read an unusual path.
+    List<String> paths = RequestPathResolver.resolveAll(request);
+    paths.subList(1, paths.size()).forEach(builder::alternativeEndpoint);
 
     if (collectHeaders) {
       collectHeaders(builder, request);

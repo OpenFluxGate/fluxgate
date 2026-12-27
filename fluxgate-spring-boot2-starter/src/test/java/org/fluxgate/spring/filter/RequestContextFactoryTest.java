@@ -298,6 +298,51 @@ class RequestContextFactoryTest {
     }
   }
 
+  // Ways to read an unusual path
+
+  @Nested
+  class AlternativeEndpoints {
+
+    @Test
+    void shouldAddTheOtherWaysToReadAnUnusualPath() {
+      RequestContext context = factory(false, null).create(get("/api/../token"));
+
+      assertThat(context.getEndpoint()).isEqualTo("/token");
+      assertThat(context.getAlternativeEndpoints()).containsExactly("/api/../token");
+    }
+
+    @Test
+    void shouldAddNothingToAnOrdinaryPath() {
+      RequestContext context = factory(false, null).create(get("/api/token"));
+
+      assertThat(context.getEndpoint()).isEqualTo("/api/token");
+      assertThat(context.getAlternativeEndpoints()).isEmpty();
+    }
+
+    @Test
+    void shouldAddThePathWithTheSlashAtItsEnd() {
+      RequestContext context = factory(false, null).create(get("/api/token/"));
+
+      assertThat(context.getEndpoint()).isEqualTo("/api/token");
+      assertThat(context.getAlternativeEndpoints()).containsExactly("/api/token/");
+    }
+
+    @Test
+    void shouldKeepAnEndpointThatTheCallerChose() {
+      RequestContext ordinary = factory(false, null).create(get("/api/token"), "token");
+      RequestContext unusual = factory(false, null).create(get("/api/../token"), "token");
+
+      assertThat(ordinary.getEndpoint()).isEqualTo("token");
+      assertThat(ordinary.getAlternativeEndpoints()).isEmpty();
+      assertThat(unusual.getEndpoint()).isEqualTo("token");
+      assertThat(unusual.getAlternativeEndpoints()).containsExactly("/api/../token");
+    }
+
+    private MockHttpServletRequest get(String uri) {
+      return new MockHttpServletRequest("GET", uri);
+    }
+  }
+
   private static void authenticate(String name) {
     SecurityContextHolder.getContext()
         .setAuthentication(

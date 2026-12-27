@@ -3,6 +3,7 @@ package org.fluxgate.core.context;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -81,6 +82,34 @@ class RequestContextTest {
       assertNull(context.getUserId());
       assertNull(context.getApiKey());
       assertNull(context.getMethod());
+    }
+
+    @Test
+    @DisplayName("should have no alternative endpoints unless they are added")
+    void build_shouldHaveNoAlternativeEndpointsByDefault() {
+      RequestContext context = RequestContext.builder().endpoint("/token").build();
+
+      assertEquals(List.of(), context.getAlternativeEndpoints());
+    }
+
+    @Test
+    @DisplayName("should keep the alternative endpoints that differ from the endpoint")
+    void build_shouldKeepAlternativeEndpointsThatDiffer() {
+      RequestContext context =
+          RequestContext.builder()
+              .alternativeEndpoint("/api/../token")
+              .alternativeEndpoint("/token")
+              .alternativeEndpoint(null)
+              .alternativeEndpoint("/api/..%2Ftoken")
+              .alternativeEndpoint("/api/../token")
+              .endpoint("/token")
+              .build();
+
+      assertEquals("/token", context.getEndpoint());
+      assertEquals(List.of("/api/../token", "/api/..%2Ftoken"), context.getAlternativeEndpoints());
+      assertThrows(
+          UnsupportedOperationException.class,
+          () -> context.getAlternativeEndpoints().add("/other"));
     }
   }
 

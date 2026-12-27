@@ -79,16 +79,18 @@ protected void doFilterInternal(
   long startTimeMs = System.currentTimeMillis();
 
   try {
-    String path = RequestPathResolver.resolve(request);
+    // One way to read the path that the patterns select is enough for a limit.
+    List<String> paths = RequestPathResolver.resolveAll(request);
+    String path = paths.get(0);
     populateRequestMdc(request, path);
 
-    if (shouldExclude(path)) {
+    if (paths.stream().allMatch(this::shouldExclude)) {
       log.debug("Path excluded from rate limiting: {}", path);
       filterChain.doFilter(request, response);
       return;
     }
 
-    if (!shouldInclude(path)) {
+    if (paths.stream().noneMatch(p -> shouldInclude(p) && !shouldExclude(p))) {
       log.debug("Path not included in rate limiting: {}", path);
       filterChain.doFilter(request, response);
       return;
@@ -390,6 +392,16 @@ MDC는 스레드 로컬이고 서블릿 컨테이너는 스레드를 재사용�
 이전 요청의 traceId가 섞입니다.** 그냥 `MDC.clear()`만 하면 이 필터보다 먼저 실행된 필터가 넣은
 항목까지 날아가므로, 진입 시점의 스냅샷으로 되돌립니다.
 
+### 특이한 경로는 Spring MVC처럼도 읽습니다
+
+Spring MVC는 클라이언트가 쓴 경로 그대로 컨트롤러를 찾습니다. `/api/../token`은 `version`이 `..`인 채로
+`/api/{version}/token` 컨트롤러에 닿을 수 있지만, 정규화한 경로는 `/token`입니다. 정규화한 경로만 보면
+`/api/**` 제한을 피해 갑니다. 그래서 `RequestPathResolver.resolveAll(request)`는 정규화한 경로와 함께
+Spring MVC가 읽는 경로도 돌려주고, 그중 하나라도 패턴에 해당하면 제한합니다. 끝에 슬래시가 있는 경로는
+슬래시를 뗀 것과 그대로인 것을 모두 돌려주므로 `/files/*`나 `/files/` 같은 패턴도 `/files/`에 적용됩니다.
+보통의 요청에서는 모두 같은 경로이므로 하나만 남습니다. 메트릭, 로그, 이벤트에는 언제나 정규화한 경로를
+씁니다.
+
 ### 정규화 불가 경로는 제외하지 않습니다
 
 ```java
@@ -404,8 +416,11 @@ private boolean shouldExclude(String path) {
   if (RequestPathResolver.UNRESOLVABLE_PATH.equals(path)) {
     return false;
   }
+  // An exclude pattern without a slash at the end covers the path with one too.
+  String withoutSlash =
+      path.length() > 1 && path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
   for (String pattern : excludePatterns) {
-    if (pathMatcher.match(pattern, path)) {
+    if (pathMatcher.match(pattern, withoutSlash)) {
       return true;
     }
   }
@@ -598,6 +613,10 @@ public class RequestContextFactory {
             .apiKey(resolveApiKey(request))
             .endpoint(endpoint)
             .method(request.getMethod());
+
+    // The first path is the resolved one, the others are further ways to read an unusual path.
+    List<String> paths = RequestPathResolver.resolveAll(request);
+    paths.subList(1, paths.size()).forEach(builder::alternativeEndpoint);
 
     if (collectHeaders) {
       collectHeaders(builder, request);
@@ -891,6 +910,7 @@ public final class RequestContext {
     private final String userId;      // 사용자 ID (선택)
     private final String apiKey;      // API 키 (선택)
     private final String endpoint;    // 요청 경로: /api/users/123
+    private final List<String> alternativeEndpoints;  // 특이하게 쓴 경로를 달리 읽은 결과
     private final String method;      // HTTP 메서드: GET, POST, ...
 
     /** HTTP 요청 헤더 (예: User-Agent, Referer, X-Request-Id) */
@@ -904,6 +924,9 @@ public final class RequestContext {
         this.userId = builder.userId;
         this.apiKey = builder.apiKey;
         this.endpoint = builder.endpoint;
+        Set<String> others = new LinkedHashSet<>(builder.alternativeEndpoints);
+        others.remove(builder.endpoint);
+        this.alternativeEndpoints = List.copyOf(others);
         this.method = builder.method;
         Map<String, String> headerCopy = newHeaderMap();
         headerCopy.putAll(builder.headers);
@@ -925,6 +948,7 @@ public final class RequestContext {
         private String userId;
         private String apiKey;
         private String endpoint;
+        private final Set<String> alternativeEndpoints = new LinkedHashSet<>();
         private String method;
         private final Map<String, String> headers = newHeaderMap();
         private final Map<String, Object> attributes = new HashMap<>();
@@ -933,6 +957,7 @@ public final class RequestContext {
         public Builder userId(String userId) { this.userId = userId; return this; }
         public Builder apiKey(String apiKey) { this.apiKey = apiKey; return this; }
         public Builder endpoint(String endpoint) { this.endpoint = endpoint; return this; }
+        public Builder alternativeEndpoint(String endpoint) { ... }
         public Builder method(String method) { this.method = method; return this; }
 
         public Builder header(String name, String value) { ... }
@@ -980,6 +1005,7 @@ public final class RequestContext {
 | `userId`     | String | 사용자 ID (선택) |
 | `apiKey`     | String | API 키 (선택)  |
 | `endpoint`   | String | 요청 경로       |
+| `alternativeEndpoints` | List | 특이하게 쓴 경로나 끝에 슬래시가 있는 경로를 달리 읽은 결과. 대부분의 요청에서는 비어 있음 |
 | `method`     | String | HTTP 메서드    |
 | `headers`    | Map    | HTTP 요청 헤더 (수집은 opt-in). 이름은 대소문자를 구분하지 않음: `getHeader("x-tier")`가 `X-Tier`로 넣은 헤더를 찾음 |
 | `attributes` | Map    | 사용자 정의 속성   |

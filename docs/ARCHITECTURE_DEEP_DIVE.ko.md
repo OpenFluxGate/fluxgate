@@ -142,16 +142,18 @@ public class FluxgateRateLimitFilter extends OncePerRequestFilter {
     long startTimeMs = System.currentTimeMillis();
 
     try {
-      String path = RequestPathResolver.resolve(request);
+      // One way to read the path that the patterns select is enough for a limit.
+      List<String> paths = RequestPathResolver.resolveAll(request);
+      String path = paths.get(0);
       populateRequestMdc(request, path);
 
-      if (shouldExclude(path)) {
+      if (paths.stream().allMatch(this::shouldExclude)) {
         log.debug("Path excluded from rate limiting: {}", path);
         filterChain.doFilter(request, response);
         return;
       }
 
-      if (!shouldInclude(path)) {
+      if (paths.stream().noneMatch(p -> shouldInclude(p) && !shouldExclude(p))) {
         log.debug("Path not included in rate limiting: {}", path);
         filterChain.doFilter(request, response);
         return;
@@ -243,6 +245,7 @@ public final class RequestContext {
     private final String userId;      // 사용자 ID (선택)
     private final String apiKey;      // API 키 (선택)
     private final String endpoint;    // 요청 경로: /api/users/123
+    private final List<String> alternativeEndpoints;  // 특이하게 쓴 경로를 달리 읽은 결과
     private final String method;      // HTTP 메서드: GET, POST, ...
 
     /** HTTP 요청 헤더 (예: User-Agent, Referer, X-Request-Id) */
@@ -256,6 +259,9 @@ public final class RequestContext {
         this.userId = builder.userId;
         this.apiKey = builder.apiKey;
         this.endpoint = builder.endpoint;
+        Set<String> others = new LinkedHashSet<>(builder.alternativeEndpoints);
+        others.remove(builder.endpoint);
+        this.alternativeEndpoints = List.copyOf(others);
         this.method = builder.method;
         Map<String, String> headerCopy = newHeaderMap();
         headerCopy.putAll(builder.headers);
@@ -277,6 +283,7 @@ public final class RequestContext {
         private String userId;
         private String apiKey;
         private String endpoint;
+        private final Set<String> alternativeEndpoints = new LinkedHashSet<>();
         private String method;
         private final Map<String, String> headers = newHeaderMap();
         private final Map<String, Object> attributes = new HashMap<>();
@@ -285,6 +292,7 @@ public final class RequestContext {
         public Builder userId(String userId) { this.userId = userId; return this; }
         public Builder apiKey(String apiKey) { this.apiKey = apiKey; return this; }
         public Builder endpoint(String endpoint) { this.endpoint = endpoint; return this; }
+        public Builder alternativeEndpoint(String endpoint) { ... }
         public Builder method(String method) { this.method = method; return this; }
 
         public Builder header(String name, String value) { ... }

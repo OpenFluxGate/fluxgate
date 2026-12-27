@@ -720,7 +720,8 @@ public class FluxgateRateLimitFilter implements Filter {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
 
-        String path = httpRequest.getRequestURI();
+        // the normalized path, because the raw URI can be written in many ways
+        String path = RequestPathResolver.resolve(httpRequest);
 
         // 1. check the exclude patterns
         if (shouldExclude(path)) {

@@ -17,6 +17,7 @@ request, so what it contains decides which bucket gets spent.
 | `userId` | the authenticated principal; the `X-User-Id` header only when `identity.source` opts into headers | `PER_USER` scope |
 | `apiKey` | the `X-API-Key` header only when `identity.source` opts into headers | `PER_API_KEY` scope |
 | `endpoint` | the normalized request path | rule matchers, metrics `endpoint` tag, logging |
+| `alternativeEndpoints` | the other ways to read an unusual path or one with a slash at the end, empty for most requests (since 0.7.0) | rule matchers |
 | `method` | the HTTP method | rule matchers, metrics `method` tag, logging |
 | `headers` | allow-listed request headers, only when `collect-headers=true` | rule matchers, metrics recorders, your own code |
 | `attributes` | nothing — this is yours | `CUSTOM` scope, your own code |
@@ -36,6 +37,7 @@ HTTP request
    ├─ userId    ← principal name (identity.source=PRINCIPAL, the default), or the header on opt-in
    ├─ apiKey    ← request.getHeader("X-API-Key") only on opt-in (HEADERS, PRINCIPAL_THEN_HEADERS)
    ├─ endpoint  ← RequestPathResolver (normalized, context-path independent)
+   ├─ alternativeEndpoints ← RequestPathResolver.resolveAll (as Spring MVC reads the path)
    ├─ method    ← request.getMethod()
    ├─ headers   ← allow-listed headers, if collect-headers=true
    │

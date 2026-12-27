@@ -109,7 +109,9 @@ All constraints are ANDed. An empty or absent constraint means "match any". Excl
 | `header-present` | list | Header names that must be present in the request |
 
 Header names are case-insensitive. Patterns follow Ant rules: `?` one character, `*` within a segment,
-`**` across segments, and `**/` only at a segment boundary.
+`**` across segments, and `**/` only at a segment boundary. `/files/**` also covers `/files`, while
+`/files/*` covers `/files/` and one segment below it. Write an exclude pattern without a slash at the
+end, and the mapping `/files/{*path}` as `/files/**`.
 
 `header-equals` and `header-present` see only headers that FluxGate copies into the request context, and
 by default it copies none. Set `fluxgate.ratelimit.collect-headers: true` and list every header that a
@@ -251,7 +253,7 @@ fluxgate:
             priority: 10
             scope: PER_IP
             matcher:
-              methods: [GET]
+              methods: [GET, HEAD]
               path-patterns: [/api/**]
             bands:
               - capacity: 30

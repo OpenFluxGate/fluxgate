@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -451,16 +452,18 @@ public class FluxgateRateLimitFilter extends OncePerRequestFilter {
     long startTimeMs = System.currentTimeMillis();
 
     try {
-      String path = RequestPathResolver.resolve(request);
+      // One way to read the path that the patterns select is enough for a limit.
+      List<String> paths = RequestPathResolver.resolveAll(request);
+      String path = paths.get(0);
       populateRequestMdc(request, path);
 
-      if (shouldExclude(path)) {
+      if (paths.stream().allMatch(this::shouldExclude)) {
         log.debug("Path excluded from rate limiting: {}", path);
         filterChain.doFilter(request, response);
         return;
       }
 
-      if (!shouldInclude(path)) {
+      if (paths.stream().noneMatch(p -> shouldInclude(p) && !shouldExclude(p))) {
         log.debug("Path not included in rate limiting: {}", path);
         filterChain.doFilter(request, response);
         return;
@@ -797,8 +800,11 @@ public class FluxgateRateLimitFilter extends OncePerRequestFilter {
     if (RequestPathResolver.UNRESOLVABLE_PATH.equals(path)) {
       return false;
     }
+    // An exclude pattern without a slash at the end covers the path with one too.
+    String withoutSlash =
+        path.length() > 1 && path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
     for (String pattern : excludePatterns) {
-      if (pathMatcher.match(pattern, path)) {
+      if (pathMatcher.match(pattern, withoutSlash)) {
         return true;
       }
     }

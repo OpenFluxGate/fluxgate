@@ -20,7 +20,8 @@ import java.util.Objects;
  * <p>Matching runs in {@code O(pattern * path)} time without backtracking.
  *
  * <p>A leading or trailing slash in the pattern is significant: {@code /api/users} does not match
- * the pattern {@code api/users}.
+ * the pattern {@code api/users}. For the same reason {@code /api/**} does not match {@code /api}.
+ * The matcher of Spring, which the starters use, does match it.
  *
  * <p>Example usage:
  *

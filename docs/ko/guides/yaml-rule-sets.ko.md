@@ -108,7 +108,9 @@ MongoDB도, 핸들러 클래스도 필요 없습니다. 스타터가 `Properties
 | `header-present` | 목록 | 요청에 존재해야 하는 헤더 이름 |
 
 헤더 이름은 대소문자를 구분하지 않습니다. 패턴은 Ant 규칙을 따릅니다. `?`는 한 문자, `*`는 한 세그먼트
-안, `**`는 여러 세그먼트에 걸치며, `**/`는 세그먼트 경계에서만 일치합니다.
+안, `**`는 여러 세그먼트에 걸치며, `**/`는 세그먼트 경계에서만 일치합니다. `/files/**`는 `/files`도 포함하고,
+`/files/*`는 `/files/`와 그 아래 한 세그먼트를 포함합니다. 제외 패턴은 끝에 슬래시 없이 쓰고, 매핑
+`/files/{*path}`는 `/files/**`로 쓰세요.
 
 `header-equals`와 `header-present`는 FluxGate가 요청 컨텍스트에 복사한 헤더만 볼 수 있고, 기본 설정에서는 아무 헤더도
 복사하지 않습니다. `fluxgate.ratelimit.collect-headers: true`로 켜고, 매처에 쓰는 헤더를 모두
@@ -251,7 +253,7 @@ fluxgate:
             priority: 10
             scope: PER_IP
             matcher:
-              methods: [GET]
+              methods: [GET, HEAD]
               path-patterns: [/api/**]
             bands:
               - capacity: 30
