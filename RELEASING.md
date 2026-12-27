@@ -160,6 +160,7 @@ Pushing the branch triggers `.github/workflows/release.yml`, which:
 6. Attests build provenance for every released JAR (binary, sources, Javadoc) and the SBOM, attests
    the CycloneDX SBOM (`target/bom.json`) for the nine binary JARs, and writes `SHA256SUMS`. The
    attestations are signed through GitHub's Sigstore integration and stored with the repository.
+   When one of them fails, the job ends red but still does the rest of this list.
 7. Creates a GitHub Release with auto-generated release notes and attaches the module jars
    (core, redis-ratelimiter, mongo-adapter, boot2-starter, boot3-starter, boot4-starter, control-support, envoy-extauth, testkit),
    then attaches `bom.json` and `SHA256SUMS`.
@@ -253,6 +254,9 @@ use the administrator bypass on the waiting deployment, under all of these condi
    the release tracking issue) with the workflow run URL, the commit, the tag and the reason
    "single maintainer bypass". Link the comment from the GitHub Release notes afterwards.
 
+Before approving, look at <https://status.sigstore.dev> and wait while an incident is open. The
+attestations need this service, and one that fails cannot be made later.
+
 The bypass replaces the second person, so the workflow carries controls that a reader can check
 without trusting the maintainer:
 
@@ -317,10 +321,11 @@ If you need to patch a released version while `main` already has unrelated in-pr
 
 If the workflow fails before "Publish to Maven Central", nothing is published and the job can run
 again. If it fails in or after that step, look the version up in the Central portal first. When it
-is there, do not run the job again. Create the GitHub Release by hand with the jars that Maven
-Central serves, `bom.json` and a `SHA256SUMS` file of them. From 0.7.0 on, Maven Central also has
-`bom.json`, as `fluxgate-X.Y.Z-cyclonedx.json` next to the parent POM. Provenance can only be attested by the
-run that built the files, so say in the release notes which attestations are missing.
+is there, do not run the job again. If the GitHub Release is missing, create it by hand with the
+jars that Maven Central serves, `bom.json` and a `SHA256SUMS` file of them. From 0.7.0 on, Maven
+Central also has `bom.json`, as `fluxgate-X.Y.Z-cyclonedx.json` next to the parent POM. Provenance
+can only be attested by the run that built the files, so say in the release notes which
+attestations are missing.
 
 Maven Central deployments cannot be deleted. If a broken release reaches Central:
 

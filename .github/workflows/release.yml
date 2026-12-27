@@ -198,6 +198,7 @@ jobs:
           echo "$TAG is signed by the release key $EXPECTED"
 
       - name: Publish to Maven Central
+        id: publish
         env:
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
@@ -211,6 +212,8 @@ jobs:
 
       # Build provenance for every released file, and the aggregate SBOM bound to the binary JARs.
       # Consumers check a downloaded JAR with gh attestation verify, as RELEASING.md shows.
+      # A failed attestation ends the job red, but every step after it still runs. The version is
+      # published by then, so the job cannot run again.
       - name: Attest build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -227,6 +230,7 @@ jobs:
             target/bom.json
 
       - name: Attest the SBOM
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
@@ -242,6 +246,7 @@ jobs:
           sbom-path: target/bom.json
 
       - name: Write checksums of the released files
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         run: |
           set -euo pipefail
           MODULES="core redis-ratelimiter mongo-adapter spring-boot2-starter spring-boot3-starter
@@ -254,6 +259,7 @@ jobs:
           cat target/SHA256SUMS
 
       - name: Create GitHub Release
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: v${{ steps.version.outputs.VERSION }}
@@ -271,6 +277,7 @@ jobs:
             fluxgate-testkit/target/*.jar
 
       - name: Upload SBOM and checksums to GitHub Release
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: v${{ steps.version.outputs.VERSION }}
