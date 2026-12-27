@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The local pilot for Envoy Gateway in `deploy/envoy-gateway-local` starts. The authorization service had no way to recognise the gateway, and the rule collection had no unique index.
 - `@RateLimit` works in the standalone samples. AspectJ was missing, so the limits on methods that their READMEs describe did nothing. The check of the packaged samples now covers them.
 - The filters that the standalone samples build themselves follow the settings of `fluxgate.ratelimit` for the identity, the proxies, the request headers, `failure-behavior` and `enabled`. With `FLUXGATE_IDENTITY_SOURCE=HEADERS`, as their READMEs ask, both users used to share one bucket. With `failure-behavior=ALLOW` a request was still answered with 503 while MongoDB was down.
+- A space after the header name in `fluxgate.ratelimit.identity.user-id-header`, `fluxgate.ratelimit.identity.api-key-header` or `fluxgate.ratelimit.client-ip-header`, which a properties file keeps, is ignored. Such a header was never found, so rules per user or API key followed `missing-key-behavior`, and the client IP was the address of the proxy.
 - The health detail `filterEnabled` is also `true` with more than one `FluxgateRateLimitFilter` bean and with filters inside a `FilterRegistrationBean`, and `aspectEnabled` for an aspect in a parent context. Both used to be `false`.
 
 ### Security

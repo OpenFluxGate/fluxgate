@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.Collections;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import org.fluxgate.core.context.RequestContext;
 import org.fluxgate.core.exception.MissingConfigurationException;
 import org.fluxgate.core.handler.FluxgateRateLimitHandler;
@@ -26,6 +29,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.mock.web.MockFilterChain;
@@ -783,6 +787,50 @@ class FluxgateFilterAutoConfigurationTest {
                 assertThat(handler.lastUserId).isEqualTo("bob");
                 assertThat(handler.lastApiKey).isEqualTo("tenant-key");
               });
+    }
+
+    /** A properties file keeps a space at the end of a value. */
+    @Test
+    @DisplayName("should ignore a space after a configured header name")
+    void shouldIgnoreASpaceAfterAConfiguredHeaderName() {
+      MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users");
+      request.addHeader("X-Partner-Key", "partner-secret");
+      request.addHeader("X-Partner-User", "bob");
+      request.addHeader("X-Real-IP", "203.0.113.7");
+      AtomicReference<RequestContext> seen = new AtomicReference<>();
+
+      webContextRunner
+          .withUserConfiguration(EnabledConfig.class)
+          .withBean(
+              FluxgateRateLimitHandler.class,
+              () ->
+                  (requestContext, ruleSetId) -> {
+                    seen.set(requestContext);
+                    return RateLimitResponse.allowed(10, 0);
+                  })
+          .withPropertyValues(
+              "fluxgate.ratelimit.default-rule-set-id=rules",
+              "fluxgate.ratelimit.collect-headers=true",
+              "fluxgate.ratelimit.header-allowlist=X-Partner-Key",
+              "fluxgate.ratelimit.trust-client-ip-header=true",
+              "fluxgate.ratelimit.identity.source=HEADERS")
+          .withInitializer(
+              context ->
+                  TestPropertyValues.of(
+                          Map.of(
+                              "fluxgate.ratelimit.client-ip-header", "X-Real-IP ",
+                              "fluxgate.ratelimit.identity.user-id-header", "X-Partner-User ",
+                              "fluxgate.ratelimit.identity.api-key-header", "X-Partner-Key "))
+                      .applyTo(context))
+          .run(context -> runOnce(context, request));
+
+      assertThat(seen.get())
+          .extracting(
+              RequestContext::getHeaders,
+              RequestContext::getApiKey,
+              RequestContext::getUserId,
+              RequestContext::getClientIp)
+          .containsExactly(Collections.emptyMap(), "partner-secret", "bob", "203.0.113.7");
     }
 
     @Test

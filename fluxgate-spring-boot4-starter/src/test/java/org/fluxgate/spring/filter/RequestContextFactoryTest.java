@@ -107,6 +107,36 @@ class RequestContextFactoryTest {
       }
     }
 
+    /** A properties file keeps a space at the end of a value, but no header has one in its name. */
+    @Test
+    void shouldIgnoreASpaceAfterAHeaderName() {
+      MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users");
+      request.addHeader("X-Partner-Key", "partner-secret");
+      request.addHeader("X-Partner-User", "bob");
+      request.addHeader("X-Real-IP", "203.0.113.7");
+
+      RequestContext context =
+          new RequestContextFactory(
+                  "X-Real-IP ",
+                  true,
+                  null,
+                  true,
+                  Collections.singletonList("X-Partner-Key"),
+                  null,
+                  IdentitySource.HEADERS,
+                  "X-Partner-User ",
+                  "X-Partner-Key ")
+              .create(request, "/api/users");
+
+      assertThat(context)
+          .extracting(
+              RequestContext::getHeaders,
+              RequestContext::getApiKey,
+              RequestContext::getUserId,
+              RequestContext::getClientIp)
+          .containsExactly(Collections.emptyMap(), "partner-secret", "bob", "203.0.113.7");
+    }
+
     @Test
     void shouldStillPopulateTheApiKeyFieldFromTheDenyListedHeader() {
       // X-API-Key is never copied into the headers map, but it is what identifies the caller.

@@ -7,6 +7,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.fluxgate.core.spi.RateLimitRuleSetProvider;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.util.TestPropertyValues;
 
 /**
  * A rule with a condition on a header that is not collected never applies, and its requests pass
@@ -134,6 +136,22 @@ class HeaderConditionWarningTest {
             "fluxgate.ratelimit.identity.api-key-header=X-Partner-Key",
             "fluxgate.ratelimit.collect-headers=true",
             "fluxgate.ratelimit.header-allowlist=X-Partner-Key")
+        .run(context -> assertWarnsAbout("X-Partner-Key"));
+  }
+
+  /** A properties file keeps a space at the end of a value. */
+  @Test
+  void warnsAboutACustomApiKeyHeaderWithASpaceAfterItsName() {
+    runner
+        .withPropertyValues(
+            "fluxgate.ratelimit.rule-sets[0].rules[0].matcher.header-present=X-Partner-Key",
+            "fluxgate.ratelimit.collect-headers=true",
+            "fluxgate.ratelimit.header-allowlist=X-Partner-Key")
+        .withInitializer(
+            context ->
+                TestPropertyValues.of(
+                        Map.of("fluxgate.ratelimit.identity.api-key-header", "X-Partner-Key "))
+                    .applyTo(context))
         .run(context -> assertWarnsAbout("X-Partner-Key"));
   }
 

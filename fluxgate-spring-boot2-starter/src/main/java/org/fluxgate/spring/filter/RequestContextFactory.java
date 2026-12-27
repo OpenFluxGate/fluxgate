@@ -131,7 +131,7 @@ public class RequestContextFactory {
       IdentitySource identitySource,
       String userIdHeader,
       String apiKeyHeader) {
-    this.clientIpHeader = clientIpHeader;
+    this.clientIpHeader = trimmed(clientIpHeader, Headers.X_FORWARDED_FOR);
     this.trustClientIpHeader = trustClientIpHeader;
     this.trustedProxies = trustedProxies != null ? trustedProxies : TrustedProxies.none();
     this.collectHeaders = collectHeaders;
@@ -139,8 +139,8 @@ public class RequestContextFactory {
     this.contextCustomizer =
         contextCustomizer != null ? contextCustomizer : RequestContextCustomizer.identity();
     this.identitySource = resolveIdentitySource(identitySource);
-    this.userIdHeader = StringUtils.hasText(userIdHeader) ? userIdHeader : Headers.USER_ID;
-    this.apiKeyHeader = StringUtils.hasText(apiKeyHeader) ? apiKeyHeader : Headers.API_KEY;
+    this.userIdHeader = trimmed(userIdHeader, Headers.USER_ID);
+    this.apiKeyHeader = trimmed(apiKeyHeader, Headers.API_KEY);
     warnAboutIdentitySource();
   }
 
@@ -323,7 +323,9 @@ public class RequestContextFactory {
       boolean collectHeaders,
       Collection<String> headerAllowlist,
       String apiKeyHeader) {
-    return collectHeaders && isCollected(headerName, toLowerCaseSet(headerAllowlist), apiKeyHeader);
+    return collectHeaders
+        && isCollected(
+            headerName, toLowerCaseSet(headerAllowlist), trimmed(apiKeyHeader, Headers.API_KEY));
   }
 
   private static boolean isCollected(
@@ -361,6 +363,11 @@ public class RequestContextFactory {
     // N-9: the requested session id is an authentication credential. It used to be added here
     // unconditionally, bypassing both the allow list and the deny list, and metrics recorders
     // persist the context - so it was written to the database in clear text on every request.
+  }
+
+  /** A properties file keeps a space at the end of a value, but no header has one in its name. */
+  private static String trimmed(String headerName, String defaultName) {
+    return StringUtils.hasText(headerName) ? headerName.trim() : defaultName;
   }
 
   private static Set<String> toLowerCaseSet(Collection<String> values) {
