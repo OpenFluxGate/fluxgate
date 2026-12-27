@@ -65,7 +65,7 @@ public class MultipleFiltersConfig {
    *
    * <pre>
    * FLUXGATE_IDENTITY_SOURCE=HEADERS ./mvnw spring-boot:run   # DEMO ONLY
-   * curl -H "X-User-Id: user-123" http://localhost:8085/api/test/composite
+   * curl -H "X-User-Id: user-123" "http://localhost:8085/api/test/composite?userId=user-123"
    * </pre>
    *
    * <p>{@code HEADERS} is only safe behind a gateway that authenticates the caller and strips any
@@ -124,8 +124,8 @@ public class MultipleFiltersConfig {
    *
    * <pre>
    * # Different users from same IP have separate rate limits
-   * curl -H "X-User-Id: user-A" http://localhost:8085/api/test/composite   # needs identity.source=HEADERS (demo only)
-   * curl -H "X-User-Id: user-B" http://localhost:8085/api/test/composite
+   * curl -H "X-User-Id: user-A" "http://localhost:8085/api/test/composite?userId=user-A"   # needs identity.source=HEADERS (demo only)
+   * curl -H "X-User-Id: user-B" "http://localhost:8085/api/test/composite?userId=user-B"
    * </pre>
    */
   @Bean

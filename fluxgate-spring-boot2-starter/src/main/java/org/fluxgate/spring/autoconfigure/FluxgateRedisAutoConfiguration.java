@@ -144,8 +144,8 @@ public class FluxgateRedisAutoConfiguration {
 
     log.info(
         "Redis connection established (effective mode: {}). Multi-band token buckets are consumed "
-            + "atomically in Lua against the Redis server clock, rejections leave every bucket "
-            + "untouched, and each bucket expires one window after its last use.",
+            + "atomically in Lua against the Redis server clock, a rejected request takes no token, "
+            + "and unused buckets expire on their own.",
         config.getMode());
 
     if (config.getMode() == RedisConnectionProvider.RedisMode.CLUSTER) {

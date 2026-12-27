@@ -123,9 +123,9 @@ public class TestController {
    * <p>Usage examples:
    *
    * <ul>
-   *   <li>curl http://localhost:8085/api/test/composite (uses IP only)
-   *   <li>curl -H "X-User-Id: user-123" http://localhost:8085/api/test/composite (uses IP:user-123;
-   *       requires identity.source=HEADERS, demo only)
+   *   <li>curl "http://localhost:8085/api/test/composite?userId=alice" (uses IP only)
+   *   <li>curl -H "X-User-Id: user-123" "http://localhost:8085/api/test/composite?userId=user-123"
+   *       (uses IP:user-123; requires identity.source=HEADERS, demo only)
    * </ul>
    *
    * <p>Different users from the same IP have separate rate limits.

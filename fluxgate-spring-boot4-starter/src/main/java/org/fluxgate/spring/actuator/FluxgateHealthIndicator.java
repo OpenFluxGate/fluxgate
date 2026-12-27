@@ -30,11 +30,11 @@ import org.springframework.boot.health.contributor.HealthIndicator;
  * fluxgate.actuator.health.degraded-http-status}), so external monitoring actually sees the
  * degradation.
  *
- * <p>N-6b: the payload names the status and the exception type, never the failure message or the
- * dependency's {@code host:port}. Those are reconnaissance for whoever can read the endpoint, and
- * they are logged at WARN instead. Set {@code
- * fluxgate.actuator.health.include-endpoint-details=true} to put them back, and keep the endpoint
- * behind {@code management.endpoint.health.show-details=when_authorized} when you do.
+ * <p>The payload names the status of a dependency, and an exception type only when a health checker
+ * itself throws. It never holds the failure message or the host and port of the dependency. Those
+ * are reconnaissance for whoever can read the endpoint, and they are logged at WARN instead. Set
+ * {@code fluxgate.actuator.health.include-endpoint-details=true} to put them back, and keep the
+ * endpoint behind {@code management.endpoint.health.show-details=when_authorized} when you do.
  */
 public class FluxgateHealthIndicator implements HealthIndicator {
 

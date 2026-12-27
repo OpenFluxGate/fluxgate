@@ -366,7 +366,8 @@ public class FluxgateMongoAutoConfiguration {
       log.warn(
           "fluxgate.mongo.event-retention is disabled: the event collection grows without bound and "
               + "keeps client IPs, user ids and API key fingerprints forever. Expire the documents "
-              + "yourself, or set a retention period.");
+              + "yourself, or set a retention period. An index createdAt_ttl from an earlier start keeps "
+              + "expiring them until you drop it.");
       return;
     }
 
@@ -379,11 +380,13 @@ public class FluxgateMongoAutoConfiguration {
                   .expireAfter(retention.getSeconds(), TimeUnit.SECONDS));
       log.info("Ensured FluxGate event retention index {} (retention={})", indexName, retention);
     } catch (MongoException e) {
-      // A conflicting index (usually one created with a different retention) must not stop the
-      // application, but it does mean nothing is expiring.
+      // A conflicting index must not stop the application. Usually it is the retention index with
+      // the period of an earlier start, which MongoDB keeps applying.
       log.warn(
-          "Could not create the FluxGate event retention index on 'createdAt'. Events are NOT being "
-              + "expired; drop the conflicting index or expire the documents yourself. Cause: {}",
+          "Could not create the FluxGate event retention index createdAt_ttl (retention={}). If it "
+              + "exists with another period, MongoDB keeps applying that period; otherwise events are "
+              + "NOT being expired. Drop the conflicting index on 'createdAt' and restart. Cause: {}",
+          retention,
           e.getMessage());
     }
   }

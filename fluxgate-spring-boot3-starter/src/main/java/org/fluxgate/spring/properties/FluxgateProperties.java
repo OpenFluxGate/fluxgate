@@ -1541,8 +1541,8 @@ public class FluxgateProperties implements Validator {
        *
        * <p>N-6b: those details are reconnaissance for anyone who can read the endpoint, and {@code
        * management.endpoint.health.show-details=always} is a common setting. Without them the
-       * payload still reports the status and the exception type, and the full message is logged at
-       * WARN. Turn this on only behind authentication ({@code show-details=when_authorized}).
+       * payload shows only the status of each dependency, and the full message is logged at WARN.
+       * Turn this on only behind authentication, with {@code show-details=when_authorized}.
        */
       private boolean includeEndpointDetails = false;
 

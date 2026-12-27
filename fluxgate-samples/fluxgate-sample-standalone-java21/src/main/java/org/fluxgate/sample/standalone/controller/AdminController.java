@@ -217,7 +217,7 @@ public class AdminController {
     response.put("keyStrategy", "ipUser (composite of IP and User ID)");
     response.put(
         "usage",
-        "curl -H 'X-User-Id: user-123' http://localhost:8085/api/test/composite"
+        "curl -H 'X-User-Id: user-123' 'http://localhost:8085/api/test/composite?userId=user-123'"
             + " (requires identity.source=HEADERS, demo only)");
     response.put("createdAt", Instant.now().toString());
 
