@@ -48,15 +48,15 @@ class CalendarQuotaBoundaryIntegrationTest {
 
   private static RedisRateLimiterConfig config;
   private static RedisConnectionProvider provider;
+  private static RedisTokenBucketStore store;
   private static RedisRateLimiter limiter;
 
   @BeforeAll
   static void setUp() throws IOException {
     config = new RedisRateLimiterConfig(RedisContainerSupport.redisUri());
     provider = config.getConnectionProvider();
-    limiter =
-        new RedisRateLimiter(
-            new RedisTokenBucketStore(InstrumentedScripts.withVirtualClock(provider, CLOCK_KEY)));
+    store = new RedisTokenBucketStore(InstrumentedScripts.withVirtualClock(provider, CLOCK_KEY));
+    limiter = new RedisRateLimiter(store);
   }
 
   @AfterAll
@@ -94,6 +94,22 @@ class CalendarQuotaBoundaryIntegrationTest {
   }
 
   @Test
+  @DisplayName("a band without a calendar period does not hold the quota back")
+  void aBandWithoutACalendarPeriodDoesNotHoldTheQuotaBack() {
+    RateLimitBand burst = RateLimitBand.builder(Duration.ofMinutes(1), 10).label("burst").build();
+    RateLimitRuleSet ruleSet = ruleSet("burst", burst, band(QuotaPeriod.DAILY, ZONE));
+    long end = nextStart(LocalDate.now(ZONE), QuotaPeriod.DAILY, ZONE);
+    redisTimeIs(end - 1);
+    assertThat(limiter.tryConsume(caller(), ruleSet, 3).isAllowed()).isTrue();
+
+    redisTimeIs(end + 500);
+    RateLimitResult result = limiter.tryConsume(caller(), ruleSet, 1);
+
+    assertThat(result.getRemainingTokens()).isEqualTo(2);
+    assertThat(result.getResetTimeMillis()).isEqualTo(end + Duration.ofDays(1).toMillis());
+  }
+
+  @Test
   @DisplayName("only the period that is over starts again")
   void onlyThePeriodThatIsOverStartsAgain() {
     // Two days that never end at the same moment, whatever the time of the test run.
@@ -111,6 +127,39 @@ class CalendarQuotaBoundaryIntegrationTest {
     RateLimitResult rejected = limiter.tryConsume(caller(), ruleSet, 1);
     assertThat(rejected.isAllowed()).isFalse();
     assertThat(rejected.getResetTimeMillis()).isEqualTo(Math.max(endHere, endThere));
+  }
+
+  @Test
+  @DisplayName("the second call keeps the revision and a check stays a check")
+  void theSecondCallKeepsTheRevisionAndACheckStaysACheck() {
+    List<RateLimitBand> bands = List.of(band(QuotaPeriod.DAILY, ZONE));
+    List<String> keys = List.of("fluxgate:bucket:{boundary-revision-" + RUN_ID + "}:daily:fw");
+    long end = nextStart(LocalDate.now(ZONE), QuotaPeriod.DAILY, ZONE);
+    redisTimeIs(end - 1);
+    assertThat(store.tryConsume(keys, bands, 3, 1).consumed()).isTrue();
+
+    redisTimeIs(end + 500);
+    assertThat(store.checkFenced(keys, bands, 1, 1, "").remainingTokens()).isEqualTo(3);
+    assertThat(store.tryConsume(keys, bands, 1, 1).remainingTokens()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("a longer window of an earlier configuration does not hide the end of the period")
+  void aLongerWindowOfAnEarlierConfigurationDoesNotHideTheEndOfThePeriod() {
+    RateLimitBand before =
+        RateLimitBand.builder(Duration.ofDays(1000), 3)
+            .label(band(QuotaPeriod.DAILY, ZONE).getLabel())
+            .algorithm(RateLimitAlgorithm.FIXED_WINDOW)
+            .build();
+    long end = nextStart(LocalDate.now(ZONE), QuotaPeriod.DAILY, ZONE);
+    redisTimeIs(end + 500);
+    limiter.tryConsume(caller(), ruleSet("changed", before), 1);
+
+    RateLimitResult result =
+        limiter.tryConsume(caller(), ruleSet("changed", band(QuotaPeriod.DAILY, ZONE)), 1);
+
+    assertThat(result.getRemainingTokens()).isEqualTo(2);
+    assertThat(result.getResetTimeMillis()).isEqualTo(end + Duration.ofDays(1).toMillis());
   }
 
   @Test

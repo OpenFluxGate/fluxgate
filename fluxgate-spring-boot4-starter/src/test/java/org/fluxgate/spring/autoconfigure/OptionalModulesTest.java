@@ -20,6 +20,7 @@ import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.OverridingClassLoader;
 
 /** An application can have a driver without the FluxGate module for it, or neither of them. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -60,7 +61,7 @@ class OptionalModulesTest {
   }
 
   @Test
-  void reloadPollsWhenOnlyTheRedisModuleIsMissing() {
+  void reloadPollsWhenOnlyTheRedisModuleIsMissing(CapturedOutput output) {
     ApplicationContextRunner withoutRedisModule =
         runner
             .withClassLoader(new FilteredClassLoader("org.fluxgate.redis"))
@@ -77,6 +78,31 @@ class OptionalModulesTest {
                       .getBean(RuleReloadStrategy.class)
                       .isInstanceOf(PollingReloadStrategy.class));
     }
+    assertThat(output)
+        .containsOnlyOnce("fluxgate-redis-ratelimiter dependency is missing")
+        .contains("AUTO strategy: Redis is not enabled or its module is missing");
+  }
+
+  /**
+   * The application registers the configuration itself here. If one of its conditions named a class
+   * of the missing module, the start would fail.
+   */
+  @Test
+  void reloadNamesNoClassOfAMissingRedisModule(CapturedOutput output) throws Exception {
+    // Loads the starter once more, because the test itself has the module on its class path.
+    ClassLoader withoutRedisModule =
+        new OverridingClassLoader(new FilteredClassLoader("org.fluxgate.redis")) {
+          @Override
+          protected boolean isEligibleForOverriding(String className) {
+            return className.startsWith("org.fluxgate.spring.");
+          }
+        };
+    Class<?> reload = withoutRedisModule.loadClass(FluxgateReloadAutoConfiguration.class.getName());
+    new ApplicationContextRunner()
+        .withClassLoader(withoutRedisModule)
+        .withUserConfiguration(reload)
+        .run(context -> assertThat(context).hasNotFailed());
+    assertThat(output).doesNotContain("TypeNotPresentException");
   }
 
   /** The rules of the configuration apply, so nothing else shows that the others are missing. */
@@ -92,6 +118,9 @@ class OptionalModulesTest {
             context -> {
               assertThat(context).hasNotFailed().hasSingleBean(PropertiesRuleSetProvider.class);
               assertThat(output).containsOnlyOnce(NO_MONGO_MODULE);
+              assertThat(output)
+                  .containsPattern(
+                      "WARN .*" + NO_MONGO_MODULE + ". No rules are read from MongoDB");
               assertThat(context.getBean(FluxgateHealthIndicator.class).health().getStatus())
                   .hasToString("DEGRADED");
             });

@@ -168,6 +168,30 @@ class ConsumeScriptPropertyIntegrationTest {
   }
 
   @Test
+  @DisplayName("the reset time counts the part of a token that is already earned")
+  void theResetTimeCountsThePartOfATokenThatIsAlreadyEarned() {
+    List<RateLimitBand> bands =
+        List.of(RateLimitBand.builder(Duration.ofMinutes(1), 2).label("example").build());
+    List<String> keys = List.of("fluxgate:bucket:{" + RUN_ID + ":reset}:example");
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START);
+    assertThat(store.tryConsume(keys, bands, 2).consumed()).isTrue();
+
+    // One token per 30 seconds, and 20 seconds have passed. The bucket is full again in 40.
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START + 20 * MICROS_PER_SECOND);
+    BucketState rejected = store.tryConsume(keys, bands, 1);
+    assertThat(rejected.consumed()).isFalse();
+    assertThat(rejected.resetTimeMillis())
+        .isEqualTo((CLOCK_START + 60 * MICROS_PER_SECOND) / 1_000L);
+
+    // The token of second 30 is taken at second 50, so the next one is due at second 60.
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START + 50 * MICROS_PER_SECOND);
+    BucketState admitted = store.tryConsume(keys, bands, 1);
+    assertThat(admitted.consumed()).isTrue();
+    assertThat(admitted.resetTimeMillis())
+        .isEqualTo((CLOCK_START + 90 * MICROS_PER_SECOND) / 1_000L);
+  }
+
+  @Test
   @DisplayName("a clock that steps back neither gives nor takes tokens")
   void aClockThatStepsBackNeitherGivesNorTakesTokens() {
     // Happens when Redis fails over to a replica whose clock is behind.

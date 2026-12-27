@@ -138,6 +138,20 @@ class PollingChangeDetectionTest {
     assertThat(events).isEmpty();
   }
 
+  @Test
+  @DisplayName("an edit that a request loads while the first poll reads the store raises one event")
+  void anEditLoadedDuringTheFirstPollRaisesOneEvent() {
+    node.findById(ID);
+    RateLimitRuleSet edited = ruleSet(5, AccessControl.EMPTY);
+    // The store answers this poll with the old rules, and the cache holds the edited ones by then.
+    duringNextRead = () -> node.getCache().put(ID, edited);
+    poll();
+    store.set(edited);
+    poll();
+
+    assertThat(events).hasSize(1);
+  }
+
   private Optional<RateLimitRuleSet> read(String id) {
     Runnable action = duringNextRead;
     duringNextRead = () -> {};

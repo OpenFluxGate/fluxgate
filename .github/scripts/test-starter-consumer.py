@@ -24,7 +24,15 @@ def execute(command, log, expected=None):
     with log.open("w") as output:
         result = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, timeout=600)
     lines = log.read_text(errors="replace").splitlines()
-    linkage = ("UnsupportedClassVersionError", "NoSuchMethodError", "NoClassDefFoundError", "AbstractMethodError")
+    # What the JVM and reflection throw only for a missing or changed class. Static initialisers and
+    # native libraries also fail for other reasons, so their errors are not here.
+    linkage = (
+        "UnsupportedClassVersionError", "NoSuchMethodError", "NoClassDefFoundError", "AbstractMethodError",
+        "NoSuchFieldError", "IncompatibleClassChangeError", "IllegalAccessError", "InstantiationError",
+        "ClassFormatError", "ClassCircularityError", "VerifyError", "BootstrapMethodError",
+        "GenericSignatureFormatError", "MalformedParameterizedTypeException", "TypeNotPresentException",
+        "EnumConstantNotPresentException", "AnnotationTypeMismatchException", "IncompleteAnnotationException",
+        "AnnotationFormatError")
     if expected and any(error in line for error in linkage for line in lines):
         raise RuntimeError(f"Linkage error while probing {log}")
     if result.returncode or (expected and not any(line.startswith(expected) for line in lines)):
@@ -172,10 +180,12 @@ def main():
             probe("off", properties=["--fluxgate.actuator.health.enabled=false", "--fluxgate.metrics.enabled=false"])
             probe("custom", ["-Dprobe.degraded=418"], ["--management.endpoint.health.status.http-mapping.degraded=418"])
         if args.adapters and index == 0:
-            probe("redis-down", properties=[
+            unreachable = [
                 "--fluxgate.ratelimit.mode=REDIS", "--fluxgate.redis.enabled=true",
                 "--fluxgate.redis.uri=redis://127.0.0.1:1", "--fluxgate.redis.timeout-ms=200",
-                "--fluxgate.ratelimit.fallback.mode=NONE"])
+                "--fluxgate.ratelimit.fallback.mode=NONE"]
+            probe("redis-down", properties=unreachable)
+            probe("cluster-down", properties=unreachable + ["--fluxgate.redis.mode=CLUSTER"])
             # The caller supplies private, disposable test services, just as the Maven ITs do.
             tag = uuid.uuid4().hex[:12]
             probe("fallback", properties=[

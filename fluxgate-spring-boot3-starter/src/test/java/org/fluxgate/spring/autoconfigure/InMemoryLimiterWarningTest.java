@@ -74,6 +74,8 @@ class InMemoryLimiterWarningTest {
   @Test
   void warnsWhenTheModeKeepsTheLimitsInMemory() {
     assertWarns("fluxgate.redis.enabled=true", "fluxgate.ratelimit.mode=IN_MEMORY");
+    assertThat(perInstance(Level.WARN).get(0))
+        .contains("(fluxgate.ratelimit.mode=IN_MEMORY, fluxgate.redis.enabled=true)");
   }
 
   @Test

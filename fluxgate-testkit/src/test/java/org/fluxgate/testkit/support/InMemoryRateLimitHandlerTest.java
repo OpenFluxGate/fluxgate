@@ -18,6 +18,7 @@ import org.fluxgate.core.engine.RateLimitEngine;
 import org.fluxgate.core.exception.InvalidRuleConfigException;
 import org.fluxgate.core.handler.RateLimitResponse;
 import org.fluxgate.core.key.MissingKeyBehavior;
+import org.fluxgate.core.ratelimiter.RateLimitResult;
 import org.fluxgate.core.ratelimiter.RateLimitRuleSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -482,6 +483,29 @@ class InMemoryRateLimitHandlerTest {
 
       RateLimitAssertions.assertRejectedWithRetryAfter(
           third, Duration.ofHours(12).minusSeconds(10), Duration.ofHours(12));
+    }
+
+    @Test
+    @DisplayName("an allowed request names the smallest band, also when a longer one has less left")
+    void allowedRequestNamesTheSmallestBand() throws InterruptedException {
+      RateLimitRuleSet ruleSet =
+          FluxgateTestRules.rule("per-ip")
+              .perIp()
+              .band(RateLimitBand.builder(Duration.ofMillis(1), 5).label("burst").build())
+              .band(RateLimitBand.builder(Duration.ofHours(1), 7).label("hour").build())
+              .toRuleSet(RULE_SET);
+      InMemoryRateLimitHandler handler = InMemoryRateLimitHandler.withRuleSet(ruleSet);
+      RequestContext context = from("10.0.0.1");
+      RateLimitAssertions.assertAllowed(handler.tryConsume(context, RULE_SET, 5));
+      Thread.sleep(20);
+
+      RateLimitResult sixth = handler.getRateLimiter().tryConsume(context, ruleSet, 1);
+
+      // Redis names the hour, because only one of its tokens is left.
+      assertThat(sixth.getBandLabel()).isEqualTo("burst");
+      assertThat(sixth.getLimit()).isEqualTo(5L);
+      assertThat(sixth.getRemainingTokens()).isEqualTo(1L);
+      assertThat(handler.bucketCount()).as("both bands share the bucket of a caller").isEqualTo(1L);
     }
 
     @Test

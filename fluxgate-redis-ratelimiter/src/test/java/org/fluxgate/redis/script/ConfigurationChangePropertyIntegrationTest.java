@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 import org.fluxgate.core.config.RateLimitAlgorithm;
 import org.fluxgate.core.config.RateLimitBand;
 import org.fluxgate.redis.config.RedisRateLimiterConfig;
@@ -212,6 +213,7 @@ class ConfigurationChangePropertyIntegrationTest {
     assertThat(rejected.consumed()).isFalse();
     long wait = rejected.nanosToWaitForRefill() / 1_000L;
     assertThat(wait).isEqualTo(bucketTtlMicros(lowered));
+    assertThat(rejected.resetTimeMillis()).isEqualTo((CLOCK_START + wait) / 1_000L);
     assertThat(check.nanosToWaitForRefill()).isEqualTo(rejected.nanosToWaitForRefill());
 
     InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START + wait - 1);
@@ -220,6 +222,48 @@ class ConfigurationChangePropertyIntegrationTest {
     InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START + wait);
     assertThat(store.tryConsume(keys, List.of(lowered), 1).remainingTokens()).isEqualTo(1);
     assertThat(provider.hgetall(keys.get(0))).doesNotContainKey("debt_until");
+  }
+
+  @Test
+  @DisplayName("usage that would drain for longer than the TTL cap does not fail the call")
+  void usageThatWouldDrainForLongerThanTheTtlCapDoesNotFailTheCall() {
+    // A million minutes under the new limit, and a bucket lives for seven days at most.
+    RateLimitBand before = band(Duration.ofMinutes(1), 1_000_000, RateLimitAlgorithm.TOKEN_BUCKET);
+    RateLimitBand lowered = band(Duration.ofMinutes(1), 1, RateLimitAlgorithm.TOKEN_BUCKET);
+    List<String> keys = keys("cap", 1);
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START);
+    assertThat(store.tryConsume(keys, List.of(before), 1_000_000).consumed()).isTrue();
+
+    BucketState rejected = store.tryConsume(keys, List.of(lowered), 1);
+
+    assertThat(rejected.consumed()).isFalse();
+    assertThat(rejected.nanosToWaitForRefill() / 1_000L).isEqualTo(bucketTtlMicros(lowered));
+  }
+
+  static Stream<RateLimitBand> otherConfigurations() {
+    return Stream.of(
+        band(Duration.ofMinutes(1), 3, RateLimitAlgorithm.SLIDING_WINDOW),
+        band(Duration.ofMinutes(1), 1, RateLimitAlgorithm.TOKEN_BUCKET));
+  }
+
+  @ParameterizedTest
+  @MethodSource("otherConfigurations")
+  @DisplayName("a turn of another configuration does not move the time usage is forgiven at")
+  void aTurnOfAnotherConfigurationDoesNotMoveTheTimeUsageIsForgivenAt(RateLimitBand other) {
+    RateLimitBand before = band(Duration.ofMinutes(1), 1000, RateLimitAlgorithm.TOKEN_BUCKET);
+    RateLimitBand lowered = band(Duration.ofMinutes(1), 2, RateLimitAlgorithm.TOKEN_BUCKET);
+    List<String> keys = keys("turn-" + other.getAlgorithm(), 1);
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START);
+    store.tryConsume(keys, List.of(before), 1000);
+    assertThat(store.tryConsume(keys, List.of(lowered), 1).consumed()).isFalse();
+
+    InstrumentedScripts.setClock(provider, CLOCK_KEY, CLOCK_START + 30 * MICROS_PER_SECOND);
+    store.tryConsume(keys, List.of(other), 1);
+    BucketState rejected = store.tryConsume(keys, List.of(lowered), 1);
+
+    assertThat(rejected.consumed()).isFalse();
+    assertThat(rejected.nanosToWaitForRefill() / 1_000L)
+        .isEqualTo(bucketTtlMicros(lowered) - 30 * MICROS_PER_SECOND);
   }
 
   @ParameterizedTest
@@ -303,12 +347,13 @@ class ConfigurationChangePropertyIntegrationTest {
         .isEqualTo(2);
   }
 
-  @Test
+  @ParameterizedTest
+  @ValueSource(longs = {1, 10})
   @DisplayName("a check does not cut short the life of usage that another configuration counts")
-  void aCheckDoesNotCutShortTheLifeOfUsage() {
+  void aCheckDoesNotCutShortTheLifeOfUsage(long capacity) {
     RateLimitBand before = band(Duration.ofDays(1), 10, RateLimitAlgorithm.TOKEN_BUCKET);
-    RateLimitBand after = band(Duration.ofMinutes(1), 1, RateLimitAlgorithm.TOKEN_BUCKET);
-    List<String> keys = keys("check", 1);
+    RateLimitBand after = band(Duration.ofMinutes(1), capacity, RateLimitAlgorithm.TOKEN_BUCKET);
+    List<String> keys = keys("check-" + capacity, 1);
     RedisTokenBucketStore realClock = config.getTokenBucketStore();
     assertThat(realClock.tryConsume(keys, List.of(before), 10).consumed()).isTrue();
 

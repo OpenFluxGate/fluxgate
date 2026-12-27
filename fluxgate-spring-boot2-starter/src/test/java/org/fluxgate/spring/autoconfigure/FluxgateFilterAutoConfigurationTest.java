@@ -834,6 +834,21 @@ class FluxgateFilterAutoConfigurationTest {
     }
 
     @Test
+    @DisplayName("should keep query strings out of the log context unless log-query-string is on")
+    void shouldPassOnTheQueryStringSetting() {
+      WebApplicationContextRunner runner =
+          webContextRunner
+              .withUserConfiguration(EnabledConfig.class)
+              .withBean(RecordingHandler.class)
+              .withPropertyValues("fluxgate.ratelimit.default-rule-set-id=rules");
+      runner.run(
+          context -> assertThat(fieldOf(context, "logQueryString", Boolean.class)).isFalse());
+      runner
+          .withPropertyValues("fluxgate.ratelimit.log-query-string=true")
+          .run(context -> assertThat(fieldOf(context, "logQueryString", Boolean.class)).isTrue());
+    }
+
+    @Test
     @DisplayName("should start and limit when Spring Security is hidden from the context")
     void shouldStartWithoutSpringSecurityOnTheContextClassLoader() {
       // spring-security-core is a provided dependency, so the auto-configuration must not require
@@ -1037,7 +1052,10 @@ class FluxgateFilterAutoConfigurationTest {
                 assertThat(context.getStartupFailure())
                     .rootCause()
                     .isInstanceOf(MissingConfigurationException.class)
-                    .hasMessageContaining("neither a RateLimiter nor a RateLimitRuleSetProvider");
+                    .hasMessageContaining("neither a RateLimiter nor a RateLimitRuleSetProvider")
+                    .hasMessageContaining(
+                        "declare fluxgate.ratelimit.rule-sets, or enable fluxgate.mongo with the"
+                            + " fluxgate-mongo-adapter dependency");
               });
     }
 

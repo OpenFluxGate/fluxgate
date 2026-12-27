@@ -84,7 +84,15 @@ class RedisTokenBucketStoreLoggingTest {
 
   @Test
   void showsNothingOfAKeyThatHasAnotherForm() {
-    for (String key : List.of("secret", "a:secret", "{secret", "{a:secret", "a:b:secret")) {
+    for (String key :
+        List.of(
+            "secret",
+            "a:secret",
+            "{secret",
+            "{a:secret",
+            "a:b:secret",
+            "a:secret:b",
+            "secret:{a}")) {
       appender.list.clear();
       consumeRejectAndRefund(key);
 

@@ -58,7 +58,7 @@ class CounterKeyLifetimeIntegrationTest {
   @EnumSource(RateLimitAlgorithm.class)
   @DisplayName("a rule without a published revision leaves no key behind after its window")
   void unpublishedRuleLeavesNoKeyBehindAfterItsWindow(RateLimitAlgorithm algorithm) {
-    RateLimitRuleSet ruleSet = ruleSet("plain-" + algorithm, algorithm, Map.of());
+    RateLimitRuleSet ruleSet = ruleSet("plain-" + algorithm, algorithm, 1, Map.of());
 
     limiter.tryConsume(caller(), ruleSet, 1); // admitted
     limiter.tryConsume(caller(), ruleSet, 1); // rejected
@@ -77,7 +77,10 @@ class CounterKeyLifetimeIntegrationTest {
   void publishedRuleKeepsItsRevisionFence() {
     RateLimitRuleSet ruleSet =
         ruleSet(
-            "published", RateLimitAlgorithm.TOKEN_BUCKET, Map.of("fluxgate.counterRevision", 3L));
+            "published",
+            RateLimitAlgorithm.TOKEN_BUCKET,
+            1,
+            Map.of("fluxgate.counterRevision", 3L));
 
     limiter.tryConsume(caller(), ruleSet, 1);
 
@@ -89,6 +92,25 @@ class CounterKeyLifetimeIntegrationTest {
         .satisfies(key -> assertThat(provider.ttl(key)).isBetween(fenceTtl - 5, fenceTtl));
   }
 
+  @Test
+  @DisplayName("a caller that comes back renews the metadata together with its bucket")
+  void aConsumptionRenewsTheMetadataToo() {
+    RateLimitRuleSet ruleSet = ruleSet("renewed", RateLimitAlgorithm.TOKEN_BUCKET, 2, Map.of());
+    limiter.tryConsume(caller(), ruleSet, 1);
+
+    // Without metadata a bucket passes for one of the current rule, so a change would go unnoticed.
+    for (boolean admitted : new boolean[] {true, false}) {
+      for (String key : keysOf(ruleSet)) {
+        provider.eval(
+            "return redis.call('EXPIRE', KEYS[1], 60)", new String[] {key}, new String[0]);
+      }
+      assertThat(limiter.tryConsume(caller(), ruleSet, 1).isAllowed()).isEqualTo(admitted);
+      assertThat(keysOf(ruleSet))
+          .hasSize(2)
+          .allSatisfy(key -> assertThat(provider.ttl(key)).as("TTL of %s", key).isGreaterThan(60L));
+    }
+  }
+
   private static List<String> keysOf(RateLimitRuleSet ruleSet) {
     return provider.scanKeys("fluxgate:*{" + ruleSet.getId() + ":*", 1000L);
   }
@@ -98,7 +120,7 @@ class CounterKeyLifetimeIntegrationTest {
   }
 
   private static RateLimitRuleSet ruleSet(
-      String id, RateLimitAlgorithm algorithm, Map<String, Object> attributes) {
+      String id, RateLimitAlgorithm algorithm, long capacity, Map<String, Object> attributes) {
     return RateLimitRuleSet.builder("lifetime-" + id + "-" + RUN_ID)
         .keyResolver(new LimitScopeKeyResolver())
         .rules(
@@ -108,7 +130,9 @@ class CounterKeyLifetimeIntegrationTest {
                     .scope(LimitScope.PER_USER)
                     .attributes(attributes)
                     .addBand(
-                        RateLimitBand.builder(Duration.ofDays(1), 1).algorithm(algorithm).build())
+                        RateLimitBand.builder(Duration.ofDays(1), capacity)
+                            .algorithm(algorithm)
+                            .build())
                     .build()))
         .build();
   }

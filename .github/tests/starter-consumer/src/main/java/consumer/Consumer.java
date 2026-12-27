@@ -88,8 +88,8 @@ public class Consumer {
   }
 
   static boolean usesRedis(String mode) {
-    return mode.equals("redis-down") || mode.equals("fallback") || mode.equals("backends")
-        || mode.equals("shared") || mode.equals("cluster");
+    return mode.equals("redis-down") || mode.equals("cluster-down") || mode.equals("fallback")
+        || mode.equals("backends") || mode.equals("shared") || mode.equals("cluster");
   }
 
   private void verify(String mode) throws Exception {
@@ -105,7 +105,7 @@ public class Consumer {
     }
 
     require(context.getBean("fluxgateRateLimitFilterRegistration", FilterRegistrationBean.class).getOrder() == 19, "bound filter order");
-    if (mode.equals("redis-down")) {
+    if (mode.equals("redis-down") || mode.equals("cluster-down")) {
       expect("/filter", 503, "unavailable-503");
       expect("/actuator/health/fluxgate", 503, "\"status\":\"DEGRADED\"");
       return;

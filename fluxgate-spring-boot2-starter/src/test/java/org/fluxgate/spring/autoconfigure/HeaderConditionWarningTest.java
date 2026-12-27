@@ -78,6 +78,29 @@ class HeaderConditionWarningTest {
   }
 
   @Test
+  void namesEveryRuleAndHeaderAndTheSettingsInOneWarning() {
+    premiumTier
+        .withPropertyValues(
+            "fluxgate.ratelimit.rule-sets[0].rules[1].id=partner",
+            "fluxgate.ratelimit.rule-sets[0].rules[1].matcher.header-present=X-Partner",
+            "fluxgate.ratelimit.rule-sets[0].rules[1].bands[0].capacity=10",
+            "fluxgate.ratelimit.rule-sets[0].rules[1].bands[0].window=1m",
+            "fluxgate.ratelimit.rule-sets[1].id=admin",
+            "fluxgate.ratelimit.rule-sets[1].rules[0].id=staff",
+            "fluxgate.ratelimit.rule-sets[1].rules[0].matcher.header-present=X-Partner",
+            "fluxgate.ratelimit.rule-sets[1].rules[0].bands[0].capacity=10",
+            "fluxgate.ratelimit.rule-sets[1].rules[0].bands[0].window=1m")
+        .run(
+            context -> {
+              assertThat(warnings()).hasSize(1);
+              assertThat(warnings().get(0))
+                  .contains("[api/premium, api/partner, admin/staff]")
+                  .contains("[x-tier, X-Partner]")
+                  .contains("set fluxgate.ratelimit.collect-headers=true and list the headers in");
+            });
+  }
+
+  @Test
   void warnsWhenOnlyOneOfTheTwoSettingsIsThere() {
     premiumTier
         .withPropertyValues("fluxgate.ratelimit.header-allowlist=X-Tier")
@@ -93,6 +116,12 @@ class HeaderConditionWarningTest {
     premiumTier
         .withPropertyValues(
             "fluxgate.ratelimit.collect-headers=true", "fluxgate.ratelimit.header-allowlist=X-Tier")
+        .run(context -> assertThat(warnings()).isEmpty());
+    runner
+        .withPropertyValues(
+            "fluxgate.ratelimit.rule-sets[0].rules[0].matcher.header-present=X-Tier",
+            "fluxgate.ratelimit.collect-headers=true",
+            "fluxgate.ratelimit.header-allowlist=x-tier")
         .run(context -> assertThat(warnings()).isEmpty());
   }
 

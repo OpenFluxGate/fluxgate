@@ -211,6 +211,28 @@ class RepositoryPolicyTest(unittest.TestCase):
                 with self.subTest(manifest=manifest):
                     self.assertEqual([], mvc_declarations(repository_pom(manifest)))
 
+    def test_no_pin_goes_back_behind_its_security_release(self):
+        # The releases that 0.5.1 and 0.7.0 moved to because of an advisory. Newer ones pass.
+        tomcat = "org.apache.tomcat.embed"
+        for manifest, group, count, oldest in (
+            ("fluxgate-envoy-extauth/pom.xml", tomcat, 3, (10, 1, 63)),
+            ("fluxgate-samples/pom.xml", tomcat, 3, (10, 1, 63)),
+            ("fluxgate-samples/fluxgate-sample-standalone-java11/pom.xml", tomcat, 3, (9, 0, 125)),
+            (BOOT3_MANIFEST, "org.springframework.security", 1, (6, 5, 10)),
+            ("pom.xml", "org.assertj", 1, (3, 27, 7)),
+        ):
+            pom = repository_pom(manifest)
+            pins = []
+            for dep in pom.iter(f"{{{MAVEN['m']}}}dependency"):
+                if dep.findtext("m:groupId", namespaces=MAVEN) == group:
+                    version = dep.findtext("m:version", namespaces=MAVEN)
+                    if version.startswith("${"):
+                        version = pom.findtext(f"m:properties/m:{version[2:-1]}", namespaces=MAVEN)
+                    pins.append(tuple(int(part) for part in version.split(".")))
+            with self.subTest(manifest=manifest, group=group):
+                self.assertEqual(count, len(pins))
+                self.assertGreaterEqual(min(pins), oldest)
+
 
 CORE_PATH = "+- io.github.openfluxgate:fluxgate-core:jar:0.5.0:compile"
 WEB_PATH = "+- org.springframework:spring-web:jar:5.3.39:compile (optional)"

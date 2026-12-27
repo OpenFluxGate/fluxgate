@@ -11,6 +11,7 @@ import org.fluxgate.core.ratelimiter.RateLimiter;
 import org.fluxgate.core.spi.RateLimitRuleSetProvider;
 import org.fluxgate.spring.annotation.EnableFluxgateAspect;
 import org.fluxgate.spring.aop.RateLimitAspect;
+import org.fluxgate.spring.filter.RequestContextFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,9 @@ import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.stereotype.Component;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Tests for {@link FluxgateAopAutoConfiguration}.
@@ -103,6 +106,31 @@ class FluxgateAopAutoConfigurationTest {
     }
 
     @Test
+    @DisplayName("should never collect the header that identity.api-key-header names")
+    void shouldNeverCollectTheCustomApiKeyHeader() {
+      MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users");
+      request.addHeader("X-Partner-Key", "partner-secret");
+      request.addHeader("X-Tenant-Id", "acme");
+
+      webContextRunner
+          .withUserConfiguration(EnabledConfig.class)
+          .withBean(TestHandler.class)
+          .withPropertyValues(
+              "fluxgate.ratelimit.identity.api-key-header=X-Partner-Key",
+              "fluxgate.ratelimit.collect-headers=true",
+              "fluxgate.ratelimit.header-allowlist=X-Partner-Key,X-Tenant-Id")
+          .run(
+              context -> {
+                RequestContextFactory factory =
+                    (RequestContextFactory)
+                        ReflectionTestUtils.getField(
+                            context.getBean(RateLimitAspect.class), "contextFactory");
+                assertThat(factory.create(request, "/api/users").getHeaders())
+                    .containsOnlyKeys("X-Tenant-Id");
+              });
+    }
+
+    @Test
     @DisplayName("should register no aspect when fluxgate.ratelimit.enabled=false")
     void shouldRegisterNoAspectWhenDisabled() {
       webContextRunner
@@ -145,6 +173,7 @@ class FluxgateAopAutoConfigurationTest {
             assertThat(context).hasNotFailed();
             assertThat(context).doesNotHaveBean(RateLimitAspect.class);
             assertThat(output).contains("limits nothing").contains(":spring-boot-starter-aop.");
+            assertThat(output).containsPattern("ERROR .*limits nothing");
           });
     }
 
@@ -290,7 +319,10 @@ class FluxgateAopAutoConfigurationTest {
                 assertThat(context.getStartupFailure())
                     .rootCause()
                     .isInstanceOf(MissingConfigurationException.class)
-                    .hasMessageContaining("neither a RateLimiter nor a RateLimitRuleSetProvider");
+                    .hasMessageContaining("neither a RateLimiter nor a RateLimitRuleSetProvider")
+                    .hasMessageContaining(
+                        "declare fluxgate.ratelimit.rule-sets, or enable fluxgate.mongo with the"
+                            + " fluxgate-mongo-adapter dependency");
               });
     }
 

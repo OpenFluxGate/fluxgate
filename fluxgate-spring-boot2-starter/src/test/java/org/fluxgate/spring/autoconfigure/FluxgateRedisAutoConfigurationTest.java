@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.core.env.StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
 
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.fluxgate.redis.config.RedisRateLimiterConfig;
@@ -166,11 +167,29 @@ class FluxgateRedisAutoConfigurationTest {
         .isEqualTo(List.of("redis://127.0.0.1:7100", "redis://127.0.0.1:7101"));
   }
 
+  @Test
+  void clusterModePassesOnTheTimeoutAndTheMaximumBucketTtl() {
+    FluxgateProperties properties = new FluxgateProperties();
+    properties.getRedis().setMode("cluster");
+    properties.getRedis().setUri("redis://127.0.0.1:7100");
+    properties.getRedis().setTimeoutMs(1234);
+    properties.getRedis().setMaxBucketTtl(Duration.ofDays(2));
+
+    List<?> arguments = constructorArguments(properties).get(0);
+
+    assertThat(arguments.get(2)).isEqualTo(Duration.ofMillis(1234));
+    assertThat(arguments.get(3)).isEqualTo(Duration.ofDays(2));
+  }
+
   /** Builds the limiter configuration bean and returns the arguments of each constructor call. */
   private static List<List<?>> constructorArguments(String mode, String uri) {
     FluxgateProperties properties = new FluxgateProperties();
     properties.getRedis().setMode(mode);
     properties.getRedis().setUri(uri);
+    return constructorArguments(properties);
+  }
+
+  private static List<List<?>> constructorArguments(FluxgateProperties properties) {
     List<List<?>> arguments = new ArrayList<>();
     try (MockedConstruction<RedisRateLimiterConfig> ignored =
         Mockito.mockConstruction(
