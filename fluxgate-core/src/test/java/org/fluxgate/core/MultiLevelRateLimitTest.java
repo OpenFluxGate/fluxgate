@@ -86,6 +86,8 @@ class MultiLevelRateLimitTest {
     System.out.println("Service A (API Key: service-a-key)");
     System.out.println();
 
+    long started = System.nanoTime();
+
     // 100 requests from IP1
     System.out.println("100 requests from IP 10.0.0.1...");
     for (int i = 0; i < 100; i++) {
@@ -121,8 +123,10 @@ class MultiLevelRateLimitTest {
     // Verify
     assertThat(ip1Check101.isAllowed()).isFalse(); // IP limit exceeded
     assertThat(ip2Check.isAllowed()).isTrue(); // New IP allowed
-    assertThat(service2Check.getRemainingTokens())
-        .isEqualTo(9898); // 10000 - 100(ip1 normal) - 1(ip1 101st service check) - 1(ip2) = 9898
+    // The service limit gets a token back every 60 ms, so a slow run has some more.
+    long refilled = Duration.ofNanos(System.nanoTime() - started).toMillis() / 60 + 1;
+    // 10000 - 100(ip1 normal) - 1(ip1 101st service check) - 1(ip2) = 9898
+    assertThat(service2Check.getRemainingTokens()).isBetween(9898L, 9898L + refilled);
 
     System.out.println("\n✓ Both levels of rate limiting verified");
   }
