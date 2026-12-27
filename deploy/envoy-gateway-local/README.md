@@ -1,6 +1,6 @@
 # 로컬 Envoy Gateway + FluxGate 시연
 
-이 예제에서 Envoy는 MongoDB나 Redis에 직접 연결하지 않는다. Envoy가 Java 판정 서비스로 요청을 보내면, 서비스가 MongoDB의 `fluxgate.rate_limit_rules`에서 규칙을 읽고 Redis의 버킷을 집행한다. 판정 이벤트는 MongoDB의 `rate_limit_events`에 기록된다. 샘플은 `/api/**`에 적용되는 전역 규칙 두 개를 사용하며, 더 엄격한 규칙이 2회/60초를 제한한다. 클라이언트가 보낸 `X-Forwarded-For`, 사용자 ID, rule-set ID는 판정에 사용하지 않는다. 사용자별 할당량은 신뢰 가능한 프록시 체인과 인증된 ID 전파를 별도로 설계한 다음 추가해야 한다.
+이 예제에서 Envoy는 MongoDB나 Redis에 직접 연결하지 않는다. Envoy가 Java 판정 서비스로 요청을 보내면, 서비스가 MongoDB의 `fluxgate.rate_limit_rules`에서 규칙을 읽고 Redis의 버킷을 집행한다. 판정 이벤트는 MongoDB의 `rate_limit_events`에 기록된다. 샘플은 `/api/**`에 적용되는 전역 규칙 두 개를 사용하며, 더 엄격한 규칙이 2회/60초를 제한한다. 클라이언트가 보낸 `X-Forwarded-For`, 사용자 ID, rule-set ID는 판정에 사용하지 않는다. 사용자별 할당량은 신뢰 가능한 프록시 체인과 인증된 ID 전파를 별도로 설계한 다음 추가해야 한다. 이 시연에서는 판정 서비스가 호출자를 확인하지 않는다(`FLUXGATE_ENVOY_ALLOWINSECURE=true`). 로컬 시연에만 쓰고, 호출자를 인증하는 구성은 아래의 mTLS 환경을 본다.
 
 ## 준비 및 배포
 
@@ -60,7 +60,7 @@ kubectl --context kind-fluxgate-eg -n fluxgate-pilot rollout status deployment/r
 
 판정 서비스를 `--replicas=0`으로 줄여 엔드포인트를 없앴을 때 이 조합의 실측 응답은 `500`이었다. `statusOnError: 503`을 설정해도 이 경우까지 503으로 고정되지는 않았다. 요청은 차단된다. 운영 정책에는 5xx 전체를 판정 계층 장애로 분류해야 한다.
 
-ACL `403`은 판정 서비스에 포함된 로컬 전용 프로필을 켜서 확인한다. `kubectl --context kind-fluxgate-eg -n fluxgate-pilot set env deployment/fluxgate-authz SPRING_PROFILES_ACTIVE=acl-demo` 후 `rollout status`를 기다려 요청하면 전역 키가 거부된다. `kubectl --context kind-fluxgate-eg -n fluxgate-pilot set env deployment/fluxgate-authz SPRING_PROFILES_ACTIVE-`로 원래 설정을 복구한다.
+ACL `403`은 판정 서비스에 포함된 로컬 전용 프로필을 켜서 확인한다. `kubectl --context kind-fluxgate-eg -n fluxgate-pilot set env deployment/fluxgate-authz SPRING_PROFILES_ACTIVE=acl-demo FLUXGATE_RULE_SET_ID=gateway-pilot` 후 `rollout status`를 기다려 요청하면 전역 키가 거부된다. `kubectl --context kind-fluxgate-eg -n fluxgate-pilot set env deployment/fluxgate-authz SPRING_PROFILES_ACTIVE- FLUXGATE_RULE_SET_ID=default-limits`로 원래 설정을 복구한다.
 
 이 샘플은 kind 기본 CNI에 NetworkPolicy 강제가 없으므로 echo 서비스에 대한 클러스터 내부 직접 접속까지 차단하지 않는다. 실제 배포에서는 NetworkPolicy를 집행하는 CNI에서 Gateway 프록시만 백엔드로 들어오게 제한하고, 서비스 간 통신·mTLS·프록시 신뢰 경계를 별도로 설정해야 한다. 여기서의 `200`은 Envoy extAuth **허용** 의미이며 애플리케이션 자체의 성공 상태와는 별개다.
 
@@ -101,7 +101,7 @@ curl -i http://127.0.0.1:8889/api/items
 
 Mongo URI는 연결·서버 선택·기존 socket 읽기에 각각 2초 제한(`connectTimeoutMS`, `serverSelectionTimeoutMS`, `socketTimeoutMS`)을 설정한다. Redis command timeout도 2초다. 이 설정은 연결된 저장소 프로세스가 정지한 경우에도 authz가 무기한 대기하지 않도록 한다.
 
-별도 plaintext 8081 listener는 `/healthz`와 `/readyz`만 제공한다. readiness는 설정된 모든 발행 정책이 존재하는지 확인하며 quota를 소비하지 않는다. authz Service에는 8443만 노출한다. NetworkPolicy는 Gateway에서 authz/backend로, authz에서 Mongo/Redis/DNS로 연결을 제한하도록 구성했다. **현재 kind 기본 CNI에서는 NetworkPolicy 강제를 검증하지 않았으며 egress 제어가 작동한다고 주장하지 않는다.** 집행 가능한 CNI에서 허용·차단 테스트가 추가로 필요하다. Pod probe의 kubelet 접근은 Kubernetes의 node 예외 의미에 의존한다.
+별도 plaintext 8081 listener는 `/healthz`, `/readyz`와 익명 집계인 `/diagnostics`, `/telemetry`만 제공한다. readiness는 설정된 모든 발행 정책이 존재하는지 확인하며 quota를 소비하지 않는다. authz Service에는 8443만 노출한다. NetworkPolicy는 Gateway에서 authz/backend로, authz에서 Mongo/Redis/DNS로 연결을 제한하도록 구성했다. **현재 kind 기본 CNI에서는 NetworkPolicy 강제를 검증하지 않았으며 egress 제어가 작동한다고 주장하지 않는다.** 집행 가능한 CNI에서 허용·차단 테스트가 추가로 필요하다. Pod probe의 kubelet 접근은 Kubernetes의 node 예외 의미에 의존한다.
 
 ### NetworkPolicy 집행을 검증하는 독립 Calico cluster
 

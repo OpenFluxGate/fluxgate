@@ -17,6 +17,7 @@ data:
       {id:'route-quota', name:'Route quota', enabled:true, scope:'GLOBAL', keyStrategyId:'global', onLimitExceedPolicy:'REJECT_REQUEST', ruleSetId:'default-limits', priority:20, pathPatterns:['/api/**'], bands:[{windowSeconds:NumberLong(60), capacity:NumberLong(3), label:'per-minute'}]},
       {id:'shared-quota', name:'Shared quota', enabled:true, scope:'GLOBAL', keyStrategyId:'global', onLimitExceedPolicy:'REJECT_REQUEST', ruleSetId:'default-limits', priority:10, pathPatterns:['/api/**'], bands:[{windowSeconds:NumberLong(60), capacity:NumberLong(2), label:'per-minute'}]}
     ]);
+    rules.rate_limit_rules.createIndex({ruleSetId: 1, id: 1}, {unique: true});
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -113,6 +114,10 @@ spec:
               value: mongodb://mongo.fluxgate-pilot.svc.cluster.local:27017/fluxgate
             - name: FLUXGATE_RULE_SET_ID
               value: default-limits
+            - name: FLUXGATE_ENVOY_PUBLISHEDPOLICIES
+              value: 'false'
+            - name: FLUXGATE_ENVOY_ALLOWINSECURE
+              value: 'true'
           ports: [{containerPort: 8080}]
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
