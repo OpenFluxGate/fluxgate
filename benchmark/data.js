@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798399692023,
+  "lastUpdate": 1798399934411,
   "repoUrl": "https://github.com/OpenFluxGate/fluxgate",
   "entries": {
     "FluxGate Standalone Benchmark": [
@@ -4130,6 +4130,102 @@ window.BENCHMARK_DATA = {
           {
             "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordRejectedEventSingleThread",
             "value": 0.0010595453075846512,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "41769568+rojae@users.noreply.github.com",
+            "name": "JaeSeong Oh",
+            "username": "rojae"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "57098d5d399ad7ff53c3d9a129a53517a4971000",
+          "message": "Merge pull request #145 from OpenFluxGate/chore/release-0.7.0\n\nFluxGate 0.7.0: Spring Boot 4 starter, published testkit, Boot 2 deprecation",
+          "timestamp": "2026-12-28T04:16:41+09:00",
+          "tree_id": "e095befff927e477ede15972b2e51f5dd922f122",
+          "url": "https://github.com/OpenFluxGate/fluxgate/commit/57098d5d399ad7ff53c3d9a129a53517a4971000"
+        },
+        "date": 1798399933427,
+        "tool": "jmh",
+        "benches": [
+          {
+            "name": "org.fluxgate.benchmark.MongoRuleLoadingBenchmark.findAllRules",
+            "value": 4.674543394802494,
+            "unit": "ops/ms",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoRuleLoadingBenchmark.loadRuleSetMultiThread",
+            "value": 4.832018095727269,
+            "unit": "ops/ms",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoRuleLoadingBenchmark.loadRuleSetSingleThread",
+            "value": 2.093654023625452,
+            "unit": "ops/ms",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoRuleLoadingBenchmark.findAllRules",
+            "value": 0.2145436980953226,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoRuleLoadingBenchmark.loadRuleSetMultiThread",
+            "value": 0.8283627004425439,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoRuleLoadingBenchmark.loadRuleSetSingleThread",
+            "value": 0.48086008586790674,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordAllowedEventSingleThread",
+            "value": 1364.0876988142272,
+            "unit": "ops/ms",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordEventMultiThread",
+            "value": 2289.4171028575283,
+            "unit": "ops/ms",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordRejectedEventSingleThread",
+            "value": 1337.7246857304356,
+            "unit": "ops/ms",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordAllowedEventSingleThread",
+            "value": 0.0007766376307912328,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordEventMultiThread",
+            "value": 0.002030382743438555,
+            "unit": "ms/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.MongoEventRecordingBenchmark.recordRejectedEventSingleThread",
+            "value": 0.0007309261215448809,
             "unit": "ms/op",
             "extra": "iterations: 5\nforks: 1\nthreads: 1"
           }
