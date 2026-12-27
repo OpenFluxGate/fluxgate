@@ -13,7 +13,8 @@ This sample showcases:
 - **LimitScope-based key resolution** (PER_IP, PER_USER, PER_API_KEY, CUSTOM)
 - **Composite key support** (IP + User ID combination)
 - **RequestContext customization** that derives a composite key attribute
-- **AOP-based rate limiting** with `@RateLimit` via `@EnableFluxgateAspect`, and a
+- **AOP-based rate limiting** with `@RateLimit` via `@EnableFluxgateAspect`, which needs
+  `spring-boot-starter-aop`, and a
   `@RestControllerAdvice` (`RateLimitExceptionHandler`) for `RateLimitExceededException`
 - Runtime rule management via REST API
 - Actuator health and Prometheus metrics
@@ -89,7 +90,8 @@ twice as fast.
 
 ### Step 1: Create the Rules
 
-`missing-rule-behavior` defaults to `DENY`: until a rule set exists, its endpoints answer 429.
+`missing-rule-behavior` defaults to `DENY`: until a rule set exists, its endpoints answer 429. A rule
+set that was missing is looked up again after 5 seconds.
 
 ```bash
 curl -X POST http://localhost:8085/api/admin/rules/standalone | jq
@@ -241,7 +243,7 @@ The `LimitScopeKeyResolver` resolves rate limit keys based on the rule's `LimitS
 | `GLOBAL` | `"global"` | Single bucket for all requests |
 | `PER_IP` | `RequestContext.clientIp` | One bucket per IP address |
 | `PER_USER` | `RequestContext.userId` | One bucket per user (authenticated principal; `X-User-Id` only with the demo opt-in below) |
-| `PER_API_KEY` | `RequestContext.apiKey` | One bucket per API key (authenticated principal; `X-API-Key` only with the demo opt-in below) |
+| `PER_API_KEY` | `RequestContext.apiKey` | One bucket per API key (`X-API-Key`, only with the demo opt-in below) |
 | `CUSTOM` | `attributes.get(keyStrategyId)` | Custom key from RequestContext attributes |
 
 ## Composite Key (IP + User)

@@ -26,7 +26,8 @@ This sample showcases:
   `FilterRegistrationBean`s (no `@EnableFluxgateFilter`)
 - **RequestContext customization**: IP+User composite key building on top of the identity and
   client IP the starter resolves (`fluxgate.ratelimit.identity.source`, `trusted-proxies`)
-- **AOP-based rate limiting** with `@RateLimit` via `@EnableFluxgateAspect`
+- **AOP-based rate limiting** with `@RateLimit` via `@EnableFluxgateAspect`, which needs
+  `spring-boot-starter-aop`
 - A `@RestControllerAdvice` (`RateLimitExceptionHandler`) that renders `RateLimitExceededException`
   as a 429 (limit exceeded) or a 503 (rate limiting unavailable) in the application's own JSON shape
 - Runtime rule management via REST API
@@ -127,6 +128,7 @@ curl -s "http://localhost:8085/api/test/composite?userId=alice" | jq
 
 `/api/test` is only checked by `apiFilter`, so it shows the 10 req/min `standalone-rules` limit in
 isolation. `missing-rule-behavior` defaults to `DENY`, so before step 1 the same requests answer 429.
+A rule set that was missing is looked up again after 5 seconds.
 
 ## Servlet Filter Configuration (`MultipleFiltersConfig`)
 

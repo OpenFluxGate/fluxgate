@@ -91,6 +91,10 @@ def verify(name, java, version, out, number, repository, redis_uri):
                 statuses = [request(base, "/actuator/health"), request(base, "/api/admin/rules/multi-filter", "POST")]
                 statuses += [request(base, "/api/test/multi-filter") for _ in range(11)]
                 wanted = [200] * 12 + [429]
+                # The filter and the aspect both charge this endpoint, 10 per minute allow 5 calls.
+                statuses += [request(base, "/api/admin/rules/standalone", "POST")]
+                statuses += [request(base, "/api/test/aop/aop-test1") for _ in range(6)]
+                wanted += [200] * 6 + [429]
             if statuses != wanted:
                 raise ValueError(f"{name}: expected {wanted}, got {statuses}. See {log}")
             print(f"PASS {name} on {java}: {statuses}", flush=True)
