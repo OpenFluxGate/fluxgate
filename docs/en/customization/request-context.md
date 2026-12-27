@@ -16,9 +16,9 @@ request, so what it contains decides which bucket gets spent.
 | `clientIp` | `remoteAddr`, or the forwarding header when it is trusted | `PER_IP` scope |
 | `userId` | the authenticated principal; the `X-User-Id` header only when `identity.source` opts into headers | `PER_USER` scope |
 | `apiKey` | the `X-API-Key` header only when `identity.source` opts into headers | `PER_API_KEY` scope |
-| `endpoint` | the normalized request path | metrics `endpoint` tag, logging |
-| `method` | the HTTP method | metrics `method` tag, logging |
-| `headers` | allow-listed request headers, only when `collect-headers=true` | your own code, metrics recorders |
+| `endpoint` | the normalized request path | rule matchers, metrics `endpoint` tag, logging |
+| `method` | the HTTP method | rule matchers, metrics `method` tag, logging |
+| `headers` | allow-listed request headers, only when `collect-headers=true` | rule matchers, metrics recorders, your own code |
 | `attributes` | nothing — this is yours | `CUSTOM` scope, your own code |
 
 There is no `path` field and no `ruleSetId` field. The path lives in `endpoint`, and the rule set id
@@ -168,11 +168,12 @@ fluxgate:
 
 Matching is case-insensitive. These headers are **never** copied, whatever the allow list says:
 
-`Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`, `X-API-Key`
+`Authorization`, `Authentication`, `WWW-Authenticate`, `Proxy-Authenticate`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`, `X-Auth-Token`, `X-CSRF-Token`, `X-XSRF-Token`, `X-Amz-Security-Token`
 
 `X-API-Key` populates `RequestContext.getApiKey()` only when identity headers are explicitly enabled;
 it never enters the header map. The same holds for the header that
-`fluxgate.ratelimit.identity.api-key-header` names instead.
+`fluxgate.ratelimit.identity.api-key-header` names instead. A rule whose `header-present` or
+`header-equals` condition names such a header therefore never applies.
 
 Collection is off by default because the context is handed to metrics recorders that may **persist**
 it — `MongoRateLimitMetricsRecorder` writes it to MongoDB. Treat anything you allow-list as data you

@@ -87,8 +87,9 @@ In a Spring Boot application the starter builds this bean from
 ### Logging
 
 Resolved key values are logged at **DEBUG** only, and masked to the first four characters plus
-`***`. A user id or API key never reaches the log in clear text. Fallback messages are DEBUG too —
-they used to be WARN, which produced one log line per request on the hot path.
+`***`. Fallback messages are DEBUG too — they used to be WARN, which produced one log line per
+request on the hot path. The MDC that the filter fills is different: `userId` and `clientIp` are there
+in clear text, and only `apiKey` is masked. [Structured logging](../../../README.md#structured-logging)
 
 ## Key value sanitisation
 
@@ -121,15 +122,17 @@ consequences:
 - **Allow/deny entries with a built-in prefix may be written either way.** `allowed-keys` /
   `denied-keys` entries are normalised like resolved keys (`user:a+1` becomes
   `user:h:a_1:<16 hex>`, with a `WARN`). An entry that is already in encoded form —
-  `user:h:a_1:<16 hex>` copied from a log or metric, or a bare `h:...` value — is kept as is, so
+  `user:h:a_1:<16 hex>` copied from a Redis key, or a bare `h:...` value — is kept as is, so
   normalising is idempotent. A raw value that merely looks encoded is re-encoded by the resolver, so
   such an entry only matches the identity whose encoding it is.
 - **Custom prefixes need the encoded form.** Only `ip:`, `user:`, `key:` and `custom:` are
   recognised; any other entry is sanitised as a whole, because `tenant:a+1` could equally be
   `RateLimitKey.of("tenant:", "a+1")` or `RateLimitKey.of("tenant:a+1")`. For keys built with
   `RateLimitKey.of("tenant:", value)`, a raw entry matches only when the value is clean
-  (`tenant:acme`). When the value gets rewritten, copy the encoded key from a log or metric
-  (`tenant:h:a_1:<16 hex>`); the raw `tenant:a+1` becomes `h:tenant:a_1:<16 hex>` and never matches.
+  (`tenant:acme`). When the value gets rewritten, write the encoded key
+  (`tenant:h:a_1:<16 hex>`), which `RateLimitKey.of("tenant:", "a+1").value()` returns. It is also part
+  of the Redis key, but no log and no metric shows it. The raw `tenant:a+1` becomes
+  `h:tenant:a_1:<16 hex>` and never matches.
 
 `:` is **allowed**, because composite `CUSTOM` keys use it as a separator. What sanitisation blocks
 is storage metacharacters: `{` and `}` cannot escape the cluster hash tag, and `*`, `?`, `[` cannot
@@ -165,7 +168,7 @@ Why `RateLimitKey.of(prefix, rawValue)` and not `RateLimitKey.of("tenant:" + ...
 
 - `of(String)` sanitises the **whole** string. One character outside `[A-Za-z0-9._:@-]` in a tenant id
   rewrites the prefix together with it (`h:tenant:...`), so the key no longer starts with `tenant:` and
-  cannot be found by prefix in Redis, logs or metrics.
+  cannot be found by prefix in Redis.
 - `of(prefix, rawValue)` keeps the constant `tenant:` prefix outside and sanitises only the value,
   exactly as the built-in resolver keeps `user:` outside the user id. The 256-character cap applies to
   the value only. The prefix must be a fixed, clean name ending in `:` such as `tenant:` (it is

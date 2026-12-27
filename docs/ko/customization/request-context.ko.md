@@ -16,9 +16,9 @@
 | `clientIp` | `remoteAddr`, 또는 전달 헤더를 신뢰할 때 그 값 | `PER_IP` 스코프 |
 | `userId` | 인증된 principal. `identity.source`가 헤더를 켠 경우에만 `X-User-Id` 헤더 | `PER_USER` 스코프 |
 | `apiKey` | `identity.source`가 헤더를 켠 경우에만 `X-API-Key` 헤더 | `PER_API_KEY` 스코프 |
-| `endpoint` | 정규화된 요청 경로 | 메트릭 `endpoint` 태그, 로깅 |
-| `method` | HTTP 메서드 | 메트릭 `method` 태그, 로깅 |
-| `headers` | `collect-headers=true`일 때만, 허용 목록에 있는 요청 헤더 | 사용자 코드, 메트릭 레코더 |
+| `endpoint` | 정규화된 요청 경로 | 규칙 매처, 메트릭 `endpoint` 태그, 로깅 |
+| `method` | HTTP 메서드 | 규칙 매처, 메트릭 `method` 태그, 로깅 |
+| `headers` | `collect-headers=true`일 때만, 허용 목록에 있는 요청 헤더 | 규칙 매처, 메트릭 레코더, 사용자 코드 |
 | `attributes` | 아무것도 없음 — 사용자 영역입니다 | `CUSTOM` 스코프, 사용자 코드 |
 
 `path` 필드와 `ruleSetId` 필드는 **없습니다**. 경로는 `endpoint`에 담기고, 룰셋 ID는
@@ -169,10 +169,11 @@ fluxgate:
 
 매칭은 대소문자를 구분하지 않습니다. 다음 헤더는 허용 목록에 넣어도 **절대** 복사되지 않습니다:
 
-`Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`, `X-API-Key`
+`Authorization`, `Authentication`, `WWW-Authenticate`, `Proxy-Authenticate`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`, `X-Auth-Token`, `X-CSRF-Token`, `X-XSRF-Token`, `X-Amz-Security-Token`
 
 `X-API-Key`는 신원 헤더를 명시적으로 켰을 때만 `RequestContext.getApiKey()`를 채웁니다.
 헤더 맵에는 들어가지 않습니다. `fluxgate.ratelimit.identity.api-key-header`로 바꾼 헤더도 마찬가지입니다.
+따라서 `header-present`나 `header-equals` 조건에 이런 헤더를 쓰는 규칙은 적용되지 않습니다.
 
 기본값이 꺼짐인 이유는 컨텍스트가 메트릭 레코더로 넘어가 **영속화**될 수 있기 때문입니다 —
 `MongoRateLimitMetricsRecorder`는 이를 MongoDB에 씁니다. 허용 목록에 넣는 헤더는 "저장하기로

@@ -308,7 +308,11 @@ ARGV[base + 5]          달력 정렬 FIXED_WINDOW의 윈도 끝(epoch 마이크
 ARGV[3 + 5 * n]         "1" = check-only. 결정만 하고 허용이어도 아무것도 쓰지 않음
 ```
 
-배열 크기는 `2 + 5 * bands.size()`이고, check-only 모드면 하나 더 붙습니다. 앞의 두 값(permits,
+위의 배열과 이 문서의 Java 코드는 0.4의 짧은 형식입니다. 스크립트는 지금도 이 형식을 받아들이지만,
+0.5.0부터 Java 클라이언트는 대역마다 키 세 개(버킷, 정책, 리비전)와 `4 + 6 * n`개의 인자를 쓰는
+[확장 형식](../../../../fluxgate-redis-ratelimiter/README.md#extended-form)으로 보냅니다.
+
+짧은 형식의 배열 크기는 `2 + 5 * bands.size()`이고, check-only 모드면 하나 더 붙습니다. 앞의 두 값(permits,
 TTL 상한)은 대역 수와 무관하게 자리가 고정되어 있어서, 대역 i의 인덱스는 언제나
 `2 + 5 * (i - 1)`부터 다섯 칸입니다. 환불 스크립트(`token_bucket_refund.lua`)도 같은 배열 모양을
 쓰되 `ARGV[2]`에 TTL 상한 대신 소비 때 돌려받은 Redis 시각(`now_micros`, 결과 `[8]`)을 넣습니다.
@@ -953,6 +957,9 @@ end
 잘못된 단위의 타임스탬프를 해석하려 시도하면 훨씬 이상한 결과가 나옵니다.
 
 ### 인자 파싱과 검증
+
+아래는 짧은 형식의 검증입니다. 확장 형식은 마지막 인자 `FENCED`로 구분하며, `band_count`는
+`#KEYS / 3`, 인자 수는 `4 + 6 * band_count`입니다.
 
 ```lua
 local band_count = #KEYS

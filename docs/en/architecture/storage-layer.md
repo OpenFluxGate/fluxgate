@@ -58,7 +58,9 @@ fluxgate:bucket:{api-limits:per-ip-rule:ip:192.168.1.100}:100-per-60s
 ```
 
 The `{...}` hash tag pins all bands of one rule and key to a single Redis Cluster slot, which is the
-precondition for the multi-key script being atomic there.
+precondition for the multi-key script being atomic there. Next to each bucket lies its policy data under
+`fluxgate:policy:<bucket key>`, and a published rule has a revision key per caller.
+[Key structure](../../../fluxgate-redis-ratelimiter/README.md#redis-key-structure)
 
 | Operation | Pattern |
 |-----------|---------|
@@ -76,7 +78,9 @@ stored under `fluxgate:ruleset:*`.
 └── token_bucket_refund.lua    gives a charged rule its permits back (cross-slot compensation)
 ```
 
-**Consume contract** (the header of `token_bucket_consume.lua` is the authoritative copy):
+**Consume contract.** This is the short form, which the script still accepts. The Java client always
+sends the [extended form](../../../fluxgate-redis-ratelimiter/README.md#extended-form) with three keys per
+band and the revisions of published rules:
 
 ```
 KEYS[1..n]          one bucket key per band, all in the same hash slot

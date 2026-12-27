@@ -76,14 +76,19 @@ factory extracted.
 @Bean
 public RequestContextCustomizer customizer() {
     return (builder, request) -> {
-        builder.attribute("tenantId", request.getHeader("X-Tenant-Id"));
+        Object tenant = request.getAttribute("verifiedTenantId");
+        if (tenant instanceof String) {
+            builder.attribute("tenantId", tenant);
+        }
         return builder;
     };
 }
 ```
 
-See [Request Context](../customization/request-context.md) for the authenticated-identity pattern,
-which is the customizer's most important use.
+An authentication filter of yours sets `verifiedTenantId` after it has checked the tenant of the user. A
+customizer must not copy a header that the caller controls. See
+[Request Context](../customization/request-context.md) for the authenticated-identity pattern, which is
+the customizer's most important use.
 
 ### Supporting types
 

@@ -216,9 +216,8 @@ contextFactory.create(request, path)  ───────┐
     │                                         │
     └─→ contextCustomizer.customize(builder, request) ← CUST
             │
-            ├─→ 헤더에서 X-Tenant-Id 추출
-            ├─→ Cloudflare IP 재정의
-            └─→ 커스텀 속성 추가
+            ├─→ 검증된 테넌트를 속성으로 추가
+            └─→ 그 밖의 커스텀 속성 추가
     ↓
 decide(context, permits) → handler.tryConsume(...)
     ↓
@@ -373,7 +372,8 @@ public interface RequestContextCustomizer {
 
 #### 📝 세 가지 구현 방식 비교
 
-같은 기능을 구현하는 세 가지 방법을 보여드립니다. **모두 동일하게 동작합니다.**
+같은 기능을 구현하는 세 가지 방법을 보여드립니다. `verifiedTenantId`는 먼저 실행되는 인증 필터가 사용자의
+테넌트를 확인한 뒤 설정하는 요청 속성입니다.
 
 **방식 1: 람다 표현식 (가장 간결)**
 
@@ -381,9 +381,9 @@ public interface RequestContextCustomizer {
 @Bean
 public RequestContextCustomizer requestContextCustomizer() {
     return (builder, request) -> {
-        String userId = request.getHeader("X-User-Id");
-        if (userId != null) {
-            builder.userId(userId);
+        Object tenant = request.getAttribute("verifiedTenantId");
+        if (tenant instanceof String) {
+            builder.attribute("tenantId", tenant);
         }
         return builder;
     };
@@ -404,9 +404,9 @@ public RequestContextCustomizer requestContextCustomizer() {
                 RequestContext.Builder builder,
                 HttpServletRequest request) {
             
-            String userId = request.getHeader("X-User-Id");
-            if (userId != null) {
-                builder.userId(userId);
+            Object tenant = request.getAttribute("verifiedTenantId");
+            if (tenant instanceof String) {
+                builder.attribute("tenantId", tenant);
             }
             return builder;
         }
@@ -424,10 +424,10 @@ public RequestContextCustomizer requestContextCustomizer() {
 @Component
 public class TenantContextCustomizer implements RequestContextCustomizer {
 
-    private final JwtParser jwtParser;  // 의존성 주입 가능
-    
-    public TenantContextCustomizer(JwtParser jwtParser) {
-        this.jwtParser = jwtParser;
+    private final TenantMemberships memberships;  // 의존성 주입 가능
+
+    public TenantContextCustomizer(TenantMemberships memberships) {
+        this.memberships = memberships;
     }
 
     @Override
@@ -435,18 +435,12 @@ public class TenantContextCustomizer implements RequestContextCustomizer {
             RequestContext.Builder builder,
             HttpServletRequest request) {
         
-        String userId = request.getHeader("X-User-Id");
-        if (userId != null) {
-            builder.userId(userId);
+        // 인증된 사용자의 테넌트를 조회하는 등의 복잡한 로직
+        Principal user = request.getUserPrincipal();
+        if (user != null) {
+            builder.attribute("tenantId", memberships.tenantOf(user.getName()));
         }
-        
-        // JWT 파싱 같은 복잡한 로직
-        String token = request.getHeader("Authorization");
-        if (token != null) {
-            Claims claims = jwtParser.parse(token);
-            builder.attribute("role", claims.getRole());
-        }
-        
+
         return builder;
     }
 }
@@ -461,9 +455,9 @@ public class TenantContextCustomizer implements RequestContextCustomizer {
 
 | 상황 | 추천 방식 |
 |------|----------|
-| 간단한 헤더 추출 (1~5줄) | 람다 표현식 |
+| 간단한 속성 추가 (1~5줄) | 람다 표현식 |
 | 여러 곳에서 재사용 | 별도 클래스 |
-| 다른 Bean 주입 필요 (JwtParser 등) | 별도 클래스 |
+| 다른 Bean 주입 필요 (테넌트 조회 서비스 등) | 별도 클래스 |
 | 단위 테스트 작성 필요 | 별도 클래스 |
 
 ---
@@ -476,8 +470,8 @@ public class TenantContextCustomizer implements RequestContextCustomizer {
 1. 당신이 작성한 코드 (람다든 클래스든)
    ┌────────────────────────────────────────┐
    │ return (builder, request) -> {        │
-   │     builder.userId(request.getHeader  │
-   │         ("X-User-Id"));               │
+   │     builder.attribute("tenantId",     │
+   │         verifiedTenant(request));     │
    │     return builder;                   │
    │ };                                    │
    └────────────────────────────────────────┘
@@ -541,22 +535,10 @@ public class RateLimitConfig {
   public RequestContextCustomizer requestContextCustomizer() {
     return (builder, request) -> {
       
-      // 1. 테넌트 ID 추출
-      String tenantId = request.getHeader("X-Tenant-Id");
-      if (tenantId != null) {
-        builder.attribute("tenantId", tenantId);
-      }
-
-      // 2. Cloudflare 뒤에 있는 경우 실제 IP 추출
-      String cfIp = request.getHeader("CF-Connecting-IP");
-      if (cfIp != null) {
-        builder.clientIp(cfIp);
-      }
-
-      // 3. 사용자 ID 추출
-      String userId = request.getHeader("X-User-Id");
-      if (userId != null) {
-        builder.userId(userId);
+      // 인증 필터가 사용자의 테넌트를 확인한 뒤 설정한 속성
+      Object tenant = request.getAttribute("verifiedTenantId");
+      if (tenant instanceof String) {
+        builder.attribute("tenantId", tenant);
       }
 
       return builder;
@@ -564,6 +546,12 @@ public class RateLimitConfig {
   }
 }
 ```
+
+커스터마이저는 마지막에 실행되므로 필터가 확인한 값을 덮어쓸 수 있습니다. 요청 헤더를 클라이언트 IP나
+사용자 ID로 복사하지 마세요. 호출자가 값을 바꿀 때마다 새 버킷을 받게 됩니다. 사용자 ID는
+`fluxgate.ratelimit.identity.source`로, 프록시 뒤의 클라이언트 IP는 `client-ip-header`,
+`trust-client-ip-header`, `trusted-proxies`로 설정합니다.
+[RequestContext 커스터마이징](ko/customization/request-context.ko.md)
 
 ---
 
@@ -597,7 +585,7 @@ public interface FluxgateRateLimitHandler {
         "Weighted permits are not supported by " + getClass().getName());
   }
 
-  /** 핸들러가 전혀 없을 때 쓰이는 최후 폴백. 모두 허용합니다. */
+  /** 모두 허용합니다. 핸들러가 없을 때는 실패 시 허용하도록 설정한 경우에만 쓰입니다. 기본값은 503 응답입니다. */
   FluxgateRateLimitHandler ALLOW_ALL = (context, ruleSetId) -> RateLimitResponse.allowed(-1, 0);
 }
 ```
@@ -1353,6 +1341,9 @@ fluxgate:bucket:{api-limits:per-ip-rule:ip:192.168.1.100}:100-per-60s
 `deleteAllBuckets()`가 `fluxgate:bucket:*`만 지우는 이유도 여기에 있습니다 — 이전 구현의
 `fluxgate:*`는 `fluxgate:ruleset:*`에 저장된 규칙 정의까지 삭제했습니다.
 
+버킷 옆에는 그 버킷이 따르는 정책 데이터가 `fluxgate:policy:<버킷 키>`에 저장되고, 게시된 규칙은 호출자마다
+리비전 키도 하나씩 가집니다. [키 구조](../fluxgate-redis-ratelimiter/README.md#redis-key-structure)
+
 ---
 
 ### 6.2 Lua 스크립트 (원자적 토큰 소비)
@@ -1363,7 +1354,9 @@ fluxgate:bucket:{api-limits:per-ip-rule:ip:192.168.1.100}:100-per-60s
 └── token_bucket_refund.lua    규칙 간 보상용 환불. 모든 대역을 먼저 검증한 뒤에만 기록
 ```
 
-**계약:**
+**계약:** 아래 계약과 6.1절의 Java 코드는 0.4의 짧은 형식입니다. 스크립트는 지금도 이 형식을 받아들이지만,
+0.5.0부터 Java 클라이언트는 대역마다 키 세 개와 리비전을 담은
+[확장 형식](../fluxgate-redis-ratelimiter/README.md#extended-form)으로 보냅니다.
 
 ```
 KEYS[1..n]    대역마다 하나의 버킷 키. 모두 같은 클러스터 슬롯에 있어야 합니다(한 규칙은 해시 태그로 보장)

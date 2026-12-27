@@ -330,6 +330,7 @@ private void populateRequestMdc(HttpServletRequest request, String path) {
   Optional.ofNullable(request.getHeader(USER_AGENT_HEADER))
       .ifPresent(v -> MDC.put(MdcKeys.USER_AGENT, LogSanitizer.sanitize(v)));
   Optional.ofNullable(request.getHeader(REFERER_HEADER))
+      .map(v -> logQueryString ? v : withoutParameters(v))
       .ifPresent(v -> MDC.put(MdcKeys.REFERER, LogSanitizer.sanitize(v)));
 
   // C-4: identity headers are client input. Log them as the caller's identity only when the
@@ -624,7 +625,7 @@ Javadoc의 첫 단락이 이유를 말합니다.
 > Before it existed the aspect populated only the client IP, which silently demoted every
 > {@code PER_USER}, {@code PER_API_KEY} and {@code CUSTOM} scope to per-IP limiting.
 
-`@RateLimit` 애너테이션(AOP 모드)은 클라이언트 IP만 채웠습니다. 그래서 같은 룰셋을 필터에서는
+`@RateLimit` 애노테이션(AOP 모드)은 클라이언트 IP만 채웠습니다. 그래서 같은 룰셋을 필터에서는
 `PER_USER`로, 애스펙트에서는 사실상 `PER_IP`로 강제했습니다. 설정은 하나인데 동작이 둘이었습니다.
 이제 두 경로가 같은 팩토리를 씁니다.
 
@@ -686,8 +687,8 @@ fluxgate:
 ```
 
 `RequestContext`는 메트릭 레코더로 전달되고, 레코더는 그것을 **저장할 수 있습니다.** `Authorization`
-헤더를 복사하면 재사용 가능한 비밀이 데이터베이스에 기록됩니다. 그래서 `NEVER_COLLECTED` 목록은
-allowlist에 명시해도 무시됩니다.
+헤더를 복사하면 재사용 가능한 비밀이 데이터베이스에 기록됩니다. 그래서 `NEVER_COLLECTED` 목록과
+`identity.api-key-header`로 바꾼 API 키 헤더는 allowlist에 명시해도 무시됩니다.
 
 ### 클라이언트 IP 추출: 0.4의 보안 수정
 
@@ -992,9 +993,9 @@ public final class RequestContext {
 
 ```java
 return (builder, request) -> {
-    // 이미 해석된 IP가 사설망이면 다른 헤더를 신뢰
-    if (builder.getClientIp() != null && builder.getClientIp().startsWith("10.")) {
-        builder.clientIp(request.getHeader("CF-Connecting-IP"));
+    // 이미 해석된 IP와 사용자를 묶어 CUSTOM 규칙의 키로 사용
+    if (builder.getClientIp() != null && builder.getUserId() != null) {
+        builder.attribute("ipUser", "ip:" + builder.getClientIp() + ":user:" + builder.getUserId());
     }
     return builder;
 };
@@ -1139,7 +1140,8 @@ public RequestContextCustomizer requestContextCustomizer() { ... }
 
 ### 세 가지 구현 방식 비교
 
-같은 기능을 구현하는 세 가지 방법을 보여드립니다. **모두 동일하게 동작합니다.**
+같은 기능을 구현하는 세 가지 방법을 보여드립니다. `verifiedTenantId`는 먼저 실행되는 인증 필터가 사용자의
+테넌트를 확인한 뒤 설정하는 요청 속성입니다.
 
 **방식 1: 람다 표현식 (가장 간결)**
 
@@ -1147,9 +1149,9 @@ public RequestContextCustomizer requestContextCustomizer() { ... }
 @Bean
 public RequestContextCustomizer requestContextCustomizer() {
     return (builder, request) -> {
-        String tenantId = request.getHeader("X-Tenant-Id");
-        if (tenantId != null) {
-            builder.attribute("tenantId", tenantId);
+        Object tenant = request.getAttribute("verifiedTenantId");
+        if (tenant instanceof String) {
+            builder.attribute("tenantId", tenant);
         }
         return builder;
     };
@@ -1170,9 +1172,9 @@ public RequestContextCustomizer requestContextCustomizer() {
                 RequestContext.Builder builder,
                 HttpServletRequest request) {
 
-            String tenantId = request.getHeader("X-Tenant-Id");
-            if (tenantId != null) {
-                builder.attribute("tenantId", tenantId);
+            Object tenant = request.getAttribute("verifiedTenantId");
+            if (tenant instanceof String) {
+                builder.attribute("tenantId", tenant);
             }
             return builder;
         }
@@ -1190,10 +1192,10 @@ public RequestContextCustomizer requestContextCustomizer() {
 @Component
 public class TenantContextCustomizer implements RequestContextCustomizer {
 
-    private final JwtParser jwtParser;  // 의존성 주입 가능
+    private final TenantMemberships memberships;  // 의존성 주입 가능
 
-    public TenantContextCustomizer(JwtParser jwtParser) {
-        this.jwtParser = jwtParser;
+    public TenantContextCustomizer(TenantMemberships memberships) {
+        this.memberships = memberships;
     }
 
     @Override
@@ -1201,12 +1203,10 @@ public class TenantContextCustomizer implements RequestContextCustomizer {
             RequestContext.Builder builder,
             HttpServletRequest request) {
 
-        // JWT 파싱 같은 복잡한 로직
-        String token = request.getHeader("Authorization");
-        if (token != null) {
-            Claims claims = jwtParser.parse(token);
-            builder.attribute("tenantId", claims.getTenantId());
-            builder.attribute("role", claims.getRole());
+        // 인증된 사용자의 테넌트를 조회하는 등의 복잡한 로직
+        Principal user = request.getUserPrincipal();
+        if (user != null) {
+            builder.attribute("tenantId", memberships.tenantOf(user.getName()));
         }
 
         return builder;
@@ -1217,8 +1217,8 @@ public class TenantContextCustomizer implements RequestContextCustomizer {
 - 복잡한 로직이나 의존성 주입이 필요할 때 사용
 - 테스트하기 쉬움
 
-> JWT에서 신원을 꺼내는 경우, `userId`는 커스터마이저 대신
-> `fluxgate.ratelimit.identity.source: PRINCIPAL`로 principal에서 받는 편이 안전합니다.
+> `userId`는 커스터마이저 대신 `fluxgate.ratelimit.identity.source: PRINCIPAL`(기본값)로 principal에서
+> 받는 편이 안전합니다.
 > 커스터마이저는 **추가 속성**(테넌트, 등급 등)을 채우는 데 쓰세요.
 
 ---
@@ -1227,9 +1227,9 @@ public class TenantContextCustomizer implements RequestContextCustomizer {
 
 | 상황                          | 추천 방식  |
 |-----------------------------|--------|
-| 간단한 헤더 추출 (1~5줄)            | 람다 표현식 |
+| 간단한 속성 추가 (1~5줄)            | 람다 표현식 |
 | 여러 곳에서 재사용                  | 별도 클래스 |
-| 다른 Bean 주입 필요 (JwtParser 등) | 별도 클래스 |
+| 다른 Bean 주입 필요 (테넌트 조회 서비스 등) | 별도 클래스 |
 | 단위 테스트 작성 필요                | 별도 클래스 |
 
 ---
@@ -1241,8 +1241,7 @@ public class TenantContextCustomizer implements RequestContextCustomizer {
    +----------------------------------------+
    | return (builder, request) -> {         |
    |     builder.attribute("tenantId",      |
-   |         request.getHeader              |
-   |             ("X-Tenant-Id"));          |
+   |         verifiedTenant(request));      |
    |     return builder;                    |
    | };                                     |
    +----------------------------------------+
@@ -1333,16 +1332,10 @@ public class RateLimitConfig {
     public RequestContextCustomizer requestContextCustomizer() {
         return (builder, request) -> {
 
-            // 1. 테넌트 ID를 CUSTOM 스코프용 속성으로 추가
-            String tenantId = request.getHeader("X-Tenant-Id");
-            if (tenantId != null) {
-                builder.attribute("tenantId", tenantId);
-            }
-
-            // 2. 요금제 등급을 속성으로 추가 (규칙 선택이나 메트릭 태그에 활용)
-            String grade = request.getHeader("X-Plan-Grade");
-            if (grade != null) {
-                builder.attribute("planGrade", grade);
+            // 인증 필터가 확인한 테넌트를 CUSTOM 스코프용 속성으로 추가
+            Object tenant = request.getAttribute("verifiedTenantId");
+            if (tenant instanceof String) {
+                builder.attribute("tenantId", tenant);
             }
 
             return builder;
@@ -1350,6 +1343,8 @@ public class RateLimitConfig {
     }
 }
 ```
+
+요청 헤더 `X-Tenant-Id`를 확인 없이 복사하면 호출자가 값을 바꿀 때마다 새 버킷을 받습니다.
 
 `tenantId` 속성을 쓰려면 규칙의 `keyStrategyId`를 그 이름으로 맞춥니다.
 
@@ -1365,8 +1360,10 @@ RateLimitRule.builder("per-tenant")
 겹치지 않습니다.
 
 > **클라이언트 IP를 덮어쓰는 경우.** Cloudflare 뒤에 있다면 커스터마이저에서 `CF-Connecting-IP`를
-> 읽는 대신 `fluxgate.ratelimit.client-ip-header: CF-Connecting-IP`와 `trusted-proxies`를
-> 설정하세요. 그러면 `ClientIpExtractor`의 신뢰 검증과 IP 리터럴 검증을 함께 받습니다.
+> 읽는 대신 `fluxgate.ratelimit` 아래에 `client-ip-header: CF-Connecting-IP`,
+> `trust-client-ip-header: true`, `trusted-proxies`를 모두 설정하세요. `trust-client-ip-header`를 켜지
+> 않으면 헤더를 무시하므로, 같은 프록시를 거친 방문자가 모두 버킷 하나를 함께 씁니다. 세 가지를 설정하면
+> `ClientIpExtractor`의 신뢰 검증과 IP 리터럴 검증을 함께 받습니다.
 > 커스터마이저에서 `builder.clientIp(request.getHeader(...))`로 직접 넣으면 그 두 방어를
 > 우회합니다.
 

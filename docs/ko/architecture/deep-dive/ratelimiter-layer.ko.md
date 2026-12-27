@@ -540,17 +540,22 @@ fluxgate:
 @ConditionalOnMissingBean(RateLimiter.class)
 public Bucket4jRateLimiter fluxgateInMemoryRateLimiter() {
   RateLimitProperties rateLimitProps = properties.getRatelimit();
-  if (rateLimitProps.getMode() == RateLimiterMode.REDIS) {
+  boolean redisEnabled = properties.getRedis().isEnabled();
+  if (redisEnabled || rateLimitProps.getMode() == RateLimiterMode.REDIS) {
     log.warn(
-        "fluxgate.ratelimit.mode=REDIS but no Redis rate limiter is available "
-            + "(fluxgate.redis.enabled={}). Falling back to the in-memory limiter.",
-        properties.getRedis().isEnabled());
+        "Creating in-memory Bucket4jRateLimiter although Redis is configured "
+            + "(fluxgate.ratelimit.mode={}, fluxgate.redis.enabled={}). Rate limits are enforced "
+            + "PER INSTANCE and are NOT distributed. A shared limit needs "
+            + "fluxgate.redis.enabled=true, mode AUTO or REDIS, and the "
+            + "fluxgate-redis-ratelimiter dependency.",
+        rateLimitProps.getMode(),
+        redisEnabled);
+  } else {
+    log.info(
+        "Creating in-memory Bucket4jRateLimiter (mode={}). Rate limits are enforced PER INSTANCE "
+            + "and are NOT distributed; enable fluxgate.redis for a shared limit.",
+        rateLimitProps.getMode());
   }
-
-  log.info(
-      "Creating in-memory Bucket4jRateLimiter (mode={}). Rate limits are enforced PER INSTANCE "
-          + "and are NOT distributed; enable fluxgate.redis for a shared limit.",
-      rateLimitProps.getMode());
   return new Bucket4jRateLimiter(
       rateLimitProps.getFallback().getMaxBuckets(),
       rateLimitProps.getFallback().getExpireAfterAccess());
@@ -885,6 +890,10 @@ Java가 넘기는 것:
 ---
 
 #### STEP 1: 인자 파싱과 검증
+
+아래는 0.4의 짧은 형식을 검증하는 코드이고, 이 문서의 호출 예시도 모두 짧은 형식입니다. 스크립트는 지금도
+이 형식을 받아들이지만, 0.5.0부터 Java 클라이언트는 대역마다 키 세 개와 리비전을 담은
+[확장 형식](../../../../fluxgate-redis-ratelimiter/README.md#extended-form)으로 보냅니다.
 
 ```lua
 -- ══════════════════════════════════════════════════════════════

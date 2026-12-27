@@ -17,6 +17,22 @@ Upstream Spring maintenance differs by starter. Spring still maintains Boot 4 as
 Boot 2.7 and 3.5 receive no further public Spring fixes. See the
 [support matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix).
 
+Boot 2.7.18, Boot 3.5.16 and the Spring libraries they manage have open critical advisories
+without a public fix (checked in December 2026). Look whether your application uses one of these
+features:
+
+- `EndpointRequest` or `PathRequest` in security rules: [GHSA-qrf8-rpgm-gx6r](https://github.com/advisories/GHSA-qrf8-rpgm-gx6r)
+- Server-Sent Events from functional endpoints: [GHSA-cqhh-73qg-8434](https://github.com/advisories/GHSA-cqhh-73qg-8434)
+- Server-Sent Events with rendered view fragments, Boot 3.5 only: [GHSA-j9f9-w8pj-32f8](https://github.com/advisories/GHSA-j9f9-w8pj-32f8)
+- `XsltView`: [GHSA-pc63-qcmh-9cmg](https://github.com/advisories/GHSA-pc63-qcmh-9cmg)
+- HTTP Invoker, Boot 2.7 only: [GHSA-4wrc-f8pq-fpqp](https://github.com/advisories/GHSA-4wrc-f8pq-fpqp)
+- Response headers of Spring Security in a servlet application, Boot 2.7 only: [GHSA-mf92-479x-3373](https://github.com/advisories/GHSA-mf92-479x-3373)
+- Header conditions of WebFlux functional endpoints: [GHSA-9qf2-26p9-2q2q](https://github.com/advisories/GHSA-9qf2-26p9-2q2q)
+
+FluxGate uses none of them, and neither does the Envoy service, which bundles Boot 3.5.16. Scanners
+report most of them all the same, because the older starters, Control Support and the Envoy service
+depend on Spring. Boot 4.0.10, 4.1.3 and later contain the fixes.
+
 The Boot 2 starter is deprecated in 0.7.0 and removed in 0.8.0. Fixes for FluxGate's own code in
 it continue on 0.7.x for at least 90 days after the 0.7.0 release, even if 0.8.0 ships earlier.
 From 0.8.0 every FluxGate module requires Java 17.
@@ -79,7 +95,7 @@ Spring Boot auto-configuration ships hardened defaults, so a version upgrade alo
 | `fluxgate.ratelimit.trusted-proxies` | `[]` (empty) | Nothing is trusted to set a forwarding header until you say so |
 | `fluxgate.ratelimit.collect-headers` | `false` | Request headers are not copied into `RequestContext`, which metrics recorders may persist |
 | `fluxgate.ratelimit.header-allowlist` | `[]` (empty) | Even with collection enabled, only explicitly listed headers are copied |
-| `fluxgate.ratelimit.log-query-string` | `false` | Query strings routinely carry tokens, so they stay out of the logging MDC |
+| `fluxgate.ratelimit.log-query-string` | `false` | Query strings routinely carry tokens, so they stay out of the logging MDC. The `Referer` header is cut at the first `?`, `#` or `;`, because a fragment can hold a token too, and the path a `;jsessionid` |
 | `fluxgate.redis.fail-fast` | `false` | Redis being down does not fail startup; the limiter degrades and reconnects, and `failure-behavior` decides what requests get |
 
 Applications that intentionally need fail-open behavior can opt in with `ALLOW`. A better option for most deployments is `fluxgate.ratelimit.fallback.mode=IN_MEMORY`, which keeps limits in force per instance during a Redis outage instead of choosing between "allow everything" and "reject everything".
@@ -106,9 +122,20 @@ Your proxy must also strip incoming client-supplied forwarding headers. FluxGate
 
 ### Identity headers are client input
 
-By default `PER_USER` reads `RequestContext.userId` and `PER_API_KEY` reads `RequestContext.apiKey`, and the servlet filter populates both **from request headers** (`X-User-Id` and `X-API-Key`). A client therefore chooses which bucket it spends: sending a different `X-User-Id` per request bypasses a per-user limit, and sending someone else's identifier exhausts their quota.
+`PER_USER` reads `RequestContext.userId` and `PER_API_KEY` reads `RequestContext.apiKey`. Since 0.4 the servlet filter ignores the identity headers unless you ask for them. It takes the user id from the authenticated principal and sets no API key:
 
-This is the correct behaviour for a gateway sitting behind an authenticating edge that rewrites those headers. In every other deployment, set the values from the authenticated principal with a `RequestContextCustomizer`, which runs last and overrides whatever the filter extracted:
+```yaml
+fluxgate:
+  ratelimit:
+    identity:
+      source: PRINCIPAL          # the default; also HEADERS | PRINCIPAL_THEN_HEADERS
+```
+
+This holds with or without Spring Security, and the effective value is logged once at startup. A request without a principal follows `missing-key-behavior`.
+
+`HEADERS` reads both values **from request headers** (`user-id-header` and `api-key-header`, by default `X-User-Id` and `X-API-Key`). `PRINCIPAL_THEN_HEADERS` does so too, except that an authenticated principal wins over the user id header. A client then chooses which bucket it spends: sending a different `X-User-Id` per request bypasses a per-user limit, and sending someone else's identifier exhausts their quota. Use these sources only for a gateway behind an authenticating edge that sets or strips those headers. Startup logs a WARN naming them.
+
+To decide in code, register a `RequestContextCustomizer`. It runs last and overrides whatever the filter extracted:
 
 ```java
 @Bean
@@ -129,29 +156,18 @@ Two further points:
 - **The default `fluxgate.ratelimit.filter-order=1` already runs after Spring Security** (whose chain defaults to `-100`), so you do not need to configure anything. Only a deliberately negative value breaks this — see [Filter order trade-off](#filter-order-trade-off).
 - Combine it with `fluxgate.ratelimit.missing-key-behavior=REJECT` if an unauthenticated request must not fall back to the IP-based bucket and inherit the authenticated tier's quota.
 
-Since 0.4 you can also get this without writing a bean:
-
-```yaml
-fluxgate:
-  ratelimit:
-    identity:
-      source: PRINCIPAL          # HEADERS | PRINCIPAL | PRINCIPAL_THEN_HEADERS
-```
-
-Unset, `source` is `PRINCIPAL` (since 0.4), with or without Spring Security, and the effective value is logged once at startup. `PRINCIPAL` ignores the identity headers entirely; a request without a principal follows `missing-key-behavior`. `HEADERS` and `PRINCIPAL_THEN_HEADERS` are an explicit opt-in for deployments whose trusted proxy sets or strips `user-id-header` / `api-key-header`, and startup logs a WARN naming those headers whenever one of them is in effect.
-
 ### Filter order trade-off
 
 There are two defensible places to put the filter, and the choice is a real trade-off rather than a best practice:
 
 | `filter-order` | Runs | What works | What you give up |
 |----------------|------|-----------|------------------|
-| `1` (default) | After Spring Security (`-100`) | `PER_USER`, `PER_API_KEY` and `CUSTOM` from the authenticated principal; `identity.source=PRINCIPAL` | Authentication runs before the limit, so a flood still pays for JWT validation or a session lookup |
+| `1` (default) | After Spring Security (`-100`) | `PER_USER` from the authenticated principal (`identity.source=PRINCIPAL`); `CUSTOM` and `PER_API_KEY` from what a `RequestContextCustomizer` sets | Authentication runs before the limit, so a flood still pays for JWT validation or a session lookup |
 | `< -100` | Before Spring Security | `PER_IP` only, as a cheap pre-auth shield that sheds load before any crypto | No principal exists yet, so a principal-based customizer and `identity.source=PRINCIPAL` silently resolve nothing — every identity scope degrades per `missing-key-behavior` |
 
 Registering **two** filters is often the right answer: a pre-auth `PER_IP` filter with a generous limit, and a post-auth filter with the real per-user quotas. Give them different `include-patterns` and rule set ids.
 
-`X-API-Key` is never copied into `RequestContext.getHeaders()`, even when header collection is enabled and the header is allow-listed, but it does still populate `RequestContext.getApiKey()`. `Session-Id` is likewise no longer collected — it used to be copied unconditionally.
+`X-API-Key` and the header named by `identity.api-key-header` are never copied into `RequestContext.getHeaders()`, even when header collection is enabled and the header is allow-listed. When `identity.source` reads headers, the value still fills `RequestContext.getApiKey()`. `Session-Id` is likewise no longer collected — it used to be copied unconditionally.
 
 ### Key sanitisation
 
@@ -159,14 +175,15 @@ Resolved key values are namespaced and normalised before they become part of a b
 
 - Each value carries a scope prefix: `ip:`, `user:`, `key:`, `custom:`, or the constant `global`. A `userId` that happens to look like `10.0.0.5` can no longer share a bucket with a real client IP.
 - The value after the prefix is encoded **injectively**, so a value cannot inject **storage metacharacters** or break out of the cluster hash tag (`{` and `}` cannot escape the `{...}` tag, and `*`, `?`, `[` cannot smuggle a glob into a `SCAN` pattern), and two identities can never share a bucket because sanitising made them look alike:
-  - a value of at most 256 characters from `[A-Za-z0-9._:@-]` that does not start with `h:` is kept unchanged;
+  - a value of at most 256 characters from `[A-Za-z0-9._:@-]` that does not start with `h:` is kept unchanged, so with `PER_API_KEY` the API key itself is part of the Redis key and anyone who can read Redis can read it. To avoid that, let a `RequestContextCustomizer` replace the key with a hash of it;
   - any other value of at most 237 characters becomes `h:` + the value with every disallowed character replaced by `_` + `:` + the first 16 hex digits (a 64-bit truncated digest) of its SHA-256, so `a+1` becomes `h:a_1:<16 hex>` and no longer collides with `a_1`;
   - a longer value becomes `h:<64 hex>`, the full SHA-256, which bounds key length and Redis memory per caller.
 - The scope prefix stays outside the encoding: `user:h:a_1:<16 hex>`, `user:h:<64 hex>`. The 256-character limit applies to the value; the prefix comes on top.
 - Sanitising is **not idempotent** (no injective encoding can be): a value starting with `h:` is encoded again, so sanitise a raw value exactly once. `LimitScopeKeyResolver` sanitises the value and builds the key with `RateLimitKey.ofSanitized`; a custom `KeyResolver` should use `RateLimitKey.of(prefix, rawValue)` for the same shape, while `RateLimitKey.of(full)` sanitises the whole string, prefix included. Either way a custom resolver cannot bypass sanitisation.
-- `allowed-keys` / `denied-keys` entries are normalised the same way; an entry already in encoded form (`user:h:...`, copied from a log) is kept as is. Only the built-in prefixes (`ip:`, `user:`, `key:`, `custom:`) are recognised, so an entry with a custom prefix (`tenant:`) whose value gets rewritten must be written in encoded form (`tenant:h:a_1:<16 hex>`).
+- `allowed-keys` / `denied-keys` entries are normalised the same way; an entry already in encoded form (`user:h:...`, copied from a Redis key) is kept as is. Only the built-in prefixes (`ip:`, `user:`, `key:`, `custom:`) are recognised, so an entry with a custom prefix (`tenant:`) whose value gets rewritten must be written in encoded form (`tenant:h:a_1:<16 hex>`).
 - `:` is deliberately **allowed**, because a composite `CUSTOM` key uses it as a separator (`ip:10.0.0.1:user:u-1`). The consequence is that you should keep `:` out of your own **rule ids** and **rule set ids** — those are identifiers you choose, and keeping them colon-free keeps a bucket key unambiguously parseable.
-- Key values never reach the logs in clear text: they are masked to the first four characters plus `***`, and only at DEBUG.
+- Log messages mask key values: a line shows at most the first four characters plus `***`. Before 0.7.0 the Redis module logged whole bucket keys at `DEBUG`, and the `WARN` about an `allowed-keys` or `denied-keys` entry that gets rewritten showed nearly all of it.
+- The logging MDC is different. The filter puts `userId` and `clientIp` there in clear text and only `apiKey` masked, so a log format that prints the MDC, such as the JSON one in the README, stores both with every line of a request. Leave them out of the format when your logs must not hold personal data.
 
 When you build a composite `CUSTOM` key yourself, prefix each component (`"ip:" + ip + ":user:" + userId`) so the components stay unambiguous after sanitisation.
 
@@ -180,7 +197,7 @@ Bucket deletion is scoped: `deleteAllBuckets()` matches `fluxgate:bucket:*` only
 
 Redis URIs are logged as `host:port[/db]` only — a URI of the form `redis://:password@host` is never logged in clear text. Both the Redis module (`RedisUriUtils.mask`) and the Spring starter go through the same masking; the starter previously had its own implementation that did not.
 
-Redis Cluster integration tests are opt-in through the `redis-cluster-it` Maven profile so local unit tests remain deterministic. CI enables the profile when the Redis Cluster service is available.
+Redis Cluster integration tests are opt-in through the `redis-cluster-it` Maven profile so local unit tests remain deterministic. CI always enables the profile and fails when the cluster is missing.
 
 ## Rule Reload Pub/Sub Messages
 
@@ -188,7 +205,7 @@ The hot reload channel (`fluxgate.reload.pubsub.channel`, default `fluxgate:rule
 
 FluxGate hardens the consumer side:
 
-- Messages carry an explicit schema `version` (currently `1`). An absent version is read as `1` for older publishers; an unknown version is rejected.
+- Messages carry an explicit schema `version` (currently `2`). An absent version is read as `1` for older publishers, and signed version 1 messages are accepted while `fluxgate.reload.pubsub.accept-legacy-signed` is `true` (the default). An unknown version is rejected.
 - A message that is empty, not valid JSON, not a JSON object, or carries an unknown version is logged at WARN and **ignored**. It used to be treated as a full reload, which meant one malformed message wiped every bucket — an unauthenticated global rate limit bypass window.
 - Two payloads are a deliberate full reload: the literal `"*"` and a JSON object with `{"fullReload": true}`. Everything else must name a rule set.
 - Reload listeners run in a defined order, cache invalidation before bucket reset, and a failed invalidation skips the reset rather than resetting buckets against a stale cache.
@@ -200,7 +217,7 @@ A signature proves who published, not that Redis is private. Protect the channel
 
 - Require Redis AUTH and use TLS (`rediss://`) for anything crossing a network boundary.
 - Restrict network reachability of Redis to the application and control plane.
-- Use Redis ACLs to limit `PUBLISH` on the reload channel to the control plane's user, and consider a dedicated Redis database or instance for the control channel.
+- Use Redis ACLs to limit `PUBLISH` on the reload channel to the control plane's user. The starters subscribe on `fluxgate.redis.uri`, the Redis of the buckets, so a dedicated Redis for the channel needs a `RuleReloadStrategy` bean of your own. A separate database number does not help, because Pub/Sub ignores it.
 - Monitor `RuleChangeNotifierMetrics.getFailedNotifications()` — a rising count means the data plane may be running stale rules.
 
 ## Path Normalisation Limits and Proxy Responsibility
@@ -240,7 +257,7 @@ Also prefer `exclude-patterns` that cannot be widened by a path trick — exclud
 
 Two paths take request data out of the request and into storage. Both are opt-in, and both need a decision from you.
 
-**`collect-headers` feeds a persistent store.** When it is on, allow-listed headers are copied into `RequestContext`, and `RequestContext` is handed to every `RateLimitMetricsRecorder`. `MongoRateLimitMetricsRecorder` writes it to MongoDB. So a header you allow-list is a header you have chosen to **store**. `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`, `X-API-Key` and the header named by `identity.api-key-header` are never copied whatever the allow list says, but anything else you list will be.
+**`collect-headers` feeds a persistent store.** When it is on, allow-listed headers are copied into `RequestContext`, and `RequestContext` is handed to every `RateLimitMetricsRecorder`. `MongoRateLimitMetricsRecorder` writes it to MongoDB. So a header you allow-list is a header you have chosen to **store**. Credential headers such as `Authorization`, `Cookie` and `X-API-Key`, and the header named by `identity.api-key-header`, are never copied whatever the allow list says ([full list](docs/en/customization/request-context.md#header-collection)), but anything else you list will be.
 
 **`fluxgate.mongo.event-collection` stores one document per decision.** Each carries `clientIp`, `userId` and an API key fingerprint — personal data and credential material. Two consequences:
 
@@ -252,7 +269,7 @@ fluxgate:
 ```
 
 - **Set a retention period.** The default creates a 30-day TTL index. `0` disables the index, in which case you are responsible for expiry — and an old backup stays a breach for as long as it exists.
-- **Decide whether you need the identifiers at all.** If you only want volumes and rejection rates, hash or omit `userId` and `clientIp` with a custom `RateLimitMetricsRecorder`. Rate limiting works perfectly well without a per-caller audit trail.
+- **Decide whether you need the identifiers at all.** If you only want volumes and rejection rates, hash or omit `userId` and `clientIp` with a custom `RateLimitMetricsRecorder` and leave `event-collection` unset, because the built-in recorder keeps writing next to yours. Rate limiting works perfectly well without a per-caller audit trail.
 
 **Metrics cardinality is also a data decision.** `fluxgate.metrics.include-endpoint=true` produces one time series per endpoint. Normalisation (`endpoint-normalization`, on by default) replaces numeric, UUID and 24-hex segments with `{id}`, which removes most identifiers from label values. `max-endpoint-tags` (default 1000) then caps the rest across **every** FluxGate meter — counters, timers and gauges alike — and anything past the cap is tagged `endpoint="other"` rather than dropped, so a cardinality flood degrades the detail instead of the metric. A `MeterFilter` remains behind that as defence in depth for custom recorders.
 
@@ -293,9 +310,6 @@ management:
   endpoint:
     health:
       show-details: when_authorized     # never `always` on a reachable endpoint
-      status:
-        http-mapping:
-          DEGRADED: 503
 fluxgate:
   actuator:
     health:
@@ -303,7 +317,7 @@ fluxgate:
 ```
 
 - **`show-details: always` plus `include-endpoint-details: true` publishes reconnaissance** — internal Redis and MongoDB `host:port`, cluster node counts, and dependency failure messages. `include-endpoint-details` is `false` by default for exactly this reason; the payload still reports the status and the exception type, and the full message is logged at WARN where it belongs.
-- **One gap to be aware of:** `FluxgateMongoAutoConfiguration` still masks the MongoDB URI with its own local regex rather than going through a shared masker, unlike the Redis path. Prefer supplying the Mongo URI through an environment variable so the value never appears in a committed configuration file in the first place.
+- **MongoDB URIs are logged as hosts and database only.** Still supply the URI through an environment variable, so that the value never appears in a committed configuration file.
 - **Keep the actuator port and path off your public ingress.** `management.server.port` on a separate port is the simplest way.
 
 ## Local Development Compose Files
@@ -312,21 +326,13 @@ The files under `docker/` are labelled **local development only**. They publish 
 
 ## FluxGate Studio
 
-[FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio) is a separate repository with its own security policy. It writes the rules this library enforces, so its authorization boundary is part of your rate limiting boundary. Before exposing it anywhere:
+[FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio) is a separate repository. It writes the rules this library enforces, so its authorization boundary is part of your rate limiting boundary. Before exposing it, follow its [production checklist](https://github.com/OpenFluxGate/fluxgate-studio#production-checklist). Write access to the reload channel is write access to every bucket, so give Studio its own Redis user.
 
-- [ ] **Run it with `SPRING_PROFILES_ACTIVE=prod`.** Without that profile, JWT audience validation is off and the Swagger UI is served — the development defaults, not a hardened configuration.
-- [ ] **Decide an access policy for `/api-docs/**` and the Swagger UI.** They are `permitAll` outside the prod profile and describe every mutating endpoint.
-- [ ] **Require an admin role on the mutating endpoints.** Authentication alone means every logged-in user can delete every rule.
-- [ ] **Add security response headers to the UI** (`X-Frame-Options` or a `frame-ancestors` CSP, `X-Content-Type-Options`), otherwise the admin console is clickjackable.
-- [ ] **Validate path segments in the BFF proxy allow list.** A prefix check is not enough: percent-encoded dot segments walk out of an allowed prefix into any backend path. Decode first, reject `..` and encoded separators, then match whole segments.
-- [ ] **Bound request body size and collection sizes** on the proxy and the import endpoint.
-- [ ] **Never point Studio at the same Redis database as your data plane's reload channel** without an ACL. Write access to that channel is write access to every bucket.
-
-Findings in Studio or in its demo deployments belong in that repository's tracker, not this one — with the exception of anything that turns out to be a defect in a library SPI, which belongs here.
+Report a vulnerability in Studio privately in that repository ("Security" tab → "Report a vulnerability"). A defect in a library SPI belongs here.
 
 ## Operational Signals
 
-Monitor `/actuator/health/fluxgate` for `DEGRADED`, `dependencyIssues=true`, `failureBehavior`, and `missingRuleBehavior`. `DEGRADED` maps to HTTP 200 unless you add `management.endpoint.health.status.http-mapping.DEGRADED=503`.
+Monitor `/actuator/health/fluxgate` for `DEGRADED`, `dependencyIssues=true`, `failureBehavior`, and `missingRuleBehavior`. `DEGRADED` answers HTTP 503 by default, so a load balancer that probes this endpoint takes the instance out of rotation while Redis or MongoDB is down. `fluxgate.actuator.health.degraded-http-status` changes the code; `0` leaves the mapping to Spring Boot, which answers 200. Without `management.endpoint.health.show-components: always` a probe that does not log in gets 404 from this address; `/actuator/health` works without it.
 
 Monitor `fluxgate.limiter.failures` and alert on:
 

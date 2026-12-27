@@ -1402,8 +1402,10 @@ RedisRateLimiter → RedisTokenBucketStore → Lua
  */
 ```
 
-The key point is that request threads never attempt to connect. One unreachable Redis no longer
-escalates into **thread pool exhaustion.**
+The key point is that request threads never attempt to connect, so a Redis that is unreachable at
+startup does not escalate into **thread pool exhaustion.** When an established connection breaks, each
+request still waits up to `fluxgate.redis.timeout-ms` until the circuit breaker opens.
+[Limitations](../../../README.md#limitations)
 
 ```java
 // LazyRedisRateLimiter.java - actual code
@@ -1444,8 +1446,17 @@ ACL SETUSER fluxgate on >secret ~fluxgate:* +@read +@write +@scripting +time +pi
     +cluster|nodes +cluster|info
 ```
 
-Without the two cluster subcommands a healthy cluster is reported DOWN with `cluster_state unknown
-(CLUSTER INFO failed or returned nothing)` or `no cluster nodes reported`.
+Without `+cluster|nodes` the client cannot connect to a Redis Cluster at all, and with the default
+settings every limited request is answered with 503. Without `+cluster|info` a healthy cluster is
+reported DOWN with `cluster_state unknown (CLUSTER INFO failed or returned nothing)`.
+
+If the same user also receives rule changes over Pub/Sub, add `+subscribe +unsubscribe
+&fluxgate:rule-reload`, with the value of your `fluxgate.reload.pubsub.channel`. The user of the control
+plane needs `+publish &fluxgate:rule-reload`, and on a Redis Cluster also `+cluster|nodes`, because its
+client reads the topology when it connects.
+
+On a Redis Cluster both users also need `+info` when the application runs on Spring Boot 2.7. Its Redis
+client, Lettuce 6.1, otherwise fails to connect with a `NullPointerException`.
 
 ---
 

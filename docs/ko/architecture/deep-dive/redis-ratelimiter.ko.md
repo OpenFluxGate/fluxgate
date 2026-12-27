@@ -1392,8 +1392,9 @@ RedisRateLimiter → RedisTokenBucketStore → Lua
  */
 ```
 
-요청 스레드가 연결을 시도하지 않는다는 점이 핵심입니다. Redis 하나가 닿지 않는 상황이
-**스레드 풀 고갈**로 번지지 않습니다.
+요청 스레드가 연결을 시도하지 않는다는 점이 핵심입니다. 그래서 시작할 때 Redis에 접속하지 못해도
+**스레드 풀 고갈**로 번지지 않습니다. 다만 맺어진 연결이 끊기면 서킷 브레이커가 열릴 때까지 요청마다
+최대 `fluxgate.redis.timeout-ms`를 기다립니다. [한계](../../../../README.ko.md#한계)
 
 ```java
 // LazyRedisRateLimiter.java - 실제 코드
@@ -1434,8 +1435,17 @@ ACL SETUSER fluxgate on >secret ~fluxgate:* +@read +@write +@scripting +time +pi
     +cluster|nodes +cluster|info
 ```
 
-두 클러스터 하위 명령 권한이 없으면 정상 클러스터도 `cluster_state unknown (CLUSTER INFO failed or
-returned nothing)` 또는 `no cluster nodes reported`와 함께 DOWN으로 보고됩니다.
+`+cluster|nodes`가 없으면 클라이언트가 Redis Cluster에 아예 연결하지 못해서, 기본 설정에서는 제한 대상
+요청에 모두 503으로 응답합니다. `+cluster|info`가 없으면 정상 클러스터도 `cluster_state unknown
+(CLUSTER INFO failed or returned nothing)`과 함께 DOWN으로 보고됩니다.
+
+같은 사용자가 Pub/Sub으로 규칙 변경 알림도 받으면 `+subscribe +unsubscribe &fluxgate:rule-reload`를
+추가하세요. 채널 이름은 `fluxgate.reload.pubsub.channel` 값입니다. 컨트롤 플레인의 사용자에게는
+`+publish &fluxgate:rule-reload`가 필요하고, Redis Cluster에서는 클라이언트가 접속할 때 토폴로지를 읽으므로
+`+cluster|nodes`도 필요합니다.
+
+애플리케이션이 Spring Boot 2.7이면 Redis Cluster에서 두 사용자 모두에게 `+info`도 필요합니다. 없으면
+Redis 클라이언트인 Lettuce 6.1이 `NullPointerException`으로 연결에 실패합니다.
 
 ---
 
