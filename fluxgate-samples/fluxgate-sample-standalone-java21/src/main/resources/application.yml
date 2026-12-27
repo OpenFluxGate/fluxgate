@@ -18,7 +18,7 @@ fluxgate:
     # DDL auto mode: validate (the library default) or create. create builds the collections and
     # the unique (ruleSetId, id) index, so the sample starts against a fresh MongoDB.
     ddl-auto: create
-  # Redis configuration (FluxgateConfig reads fluxgate.redis.uri)
+  # Redis configuration. The starter creates the limiter from it.
   redis:
     enabled: true
     uri: redis://localhost:6379

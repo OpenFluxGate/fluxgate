@@ -7,7 +7,7 @@ on Java 21 / Spring Boot 3.
 
 This sample showcases:
 - Direct MongoDB connection for rule storage (the starter's `fluxgate.mongo.*` auto-configuration)
-- Direct Redis connection for rate limiting (`FluxgateConfig` builds the `RedisRateLimiter`)
+- Direct Redis connection for rate limiting (the starter's `fluxgate.redis.*` auto-configuration)
 - **Multiple rate limit filters with different rule sets**, registered by hand as
   `FilterRegistrationBean`s in `MultipleFiltersConfig` (no `@EnableFluxgateFilter`)
 - **LimitScope-based key resolution** (PER_IP, PER_USER, PER_API_KEY, CUSTOM)
@@ -205,7 +205,8 @@ curl http://localhost:8085/api/test/info | jq
 Each registration also sets a servlet URL pattern (`/api/test/composite/*`,
 `/api/test/multi-filter/*`, `/api/test/*`); the include/exclude patterns above decide which of those
 requests the filter actually limits. All three filters share the `StandaloneRateLimitHandler` bean and
-the `RequestContextFactory`, which hands them the identity, proxy and header settings of `fluxgate.ratelimit`.
+the `RequestContextFactory`, which hands them the identity, proxy and request header settings of
+`fluxgate.ratelimit`.
 They also follow its `failure-behavior`, and `enabled: false` removes them.
 
 ### Important: Excluding Overlapping URL Patterns
@@ -507,7 +508,9 @@ public class StandaloneJava21Application {
 }
 ```
 
-No `@EnableFluxgateFilter` here: the three servlet filters come from `MultipleFiltersConfig`.
+No `@EnableFluxgateFilter` here: the three servlet filters come from `MultipleFiltersConfig`. The
+`RateLimiter`, the rule repository, the rule set provider and the key resolver come from the starter's
+auto-configuration, which reads `fluxgate.redis.*`, `fluxgate.resilience.*` and `fluxgate.mongo.*`.
 
 ### MultipleFiltersConfig.java
 
@@ -518,15 +521,9 @@ registrations described under [Architecture](#architecture).
 
 Custom `FluxgateRateLimitHandler` used by the filters and the `@RateLimit` aspect. It:
 1. Looks up the rule set from MongoDB via `RateLimitRuleSetProvider`
-2. Applies rate limiting via Redis using `RedisRateLimiter`
+2. Applies rate limiting via Redis using `RateLimiter`
 3. Applies `fluxgate.ratelimit.missing-rule-behavior` when the rule set does not exist (`DENY`:
    429; `ALLOW`: allowed)
-
-### FluxgateConfig.java
-
-Redis beans only: `RedisRateLimiterConfig` (from `fluxgate.redis.uri`), `RedisTokenBucketStore` and
-`RedisRateLimiter`, and closes the connection on shutdown. MongoDB, the rule repository, the rule set
-provider and the key resolver come from the starter's auto-configuration.
 
 ### advice/RateLimitExceptionHandler.java
 

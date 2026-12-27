@@ -31,10 +31,10 @@ This sample showcases:
 - A `@RestControllerAdvice` (`RateLimitExceptionHandler`) that renders `RateLimitExceededException`
   as a 429 (limit exceeded) or a 503 (rate limiting unavailable) in the application's own JSON shape
 - Runtime rule management via REST API
-- No manual Redis wiring: unlike the Java 21 sample's `FluxgateConfig`, this module has **no**
-  custom `@Configuration` class for Mongo/Redis beans — `fluxgate-spring-boot2-starter`'s
-  auto-configuration creates the `RateLimitRuleSetProvider` and `RateLimiter` beans from
-  `fluxgate.mongo.*` / `fluxgate.redis.*` properties alone
+- No manual Redis wiring: this module has **no** custom `@Configuration` class for Mongo/Redis
+  beans — `fluxgate-spring-boot2-starter`'s auto-configuration creates the
+  `RateLimitRuleSetProvider` and `RateLimiter` beans from `fluxgate.mongo.*` / `fluxgate.redis.*`
+  properties alone
 
 ## Prerequisites
 
@@ -143,7 +143,7 @@ Three `FluxgateRateLimitFilter`s are registered as separate `FilterRegistrationB
 Servlet URL patterns (`addUrlPatterns`) choose which requests reach a filter; the filter's own
 Ant-style include/exclude patterns then decide which of those it checks. A pattern such as
 `/api/test/composite/**` also matches `/api/test/composite` itself, so `apiFilter`'s excludes keep it
-from checking the two dedicated endpoints a second time. Patterns are matched against the literal
+from checking the two dedicated endpoints a second time. Patterns are matched against the normalised
 request path.
 
 All three filters follow `fluxgate.ratelimit.failure-behavior`, and `fluxgate.ratelimit.enabled: false`

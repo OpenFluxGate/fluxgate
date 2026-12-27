@@ -180,8 +180,7 @@ fluxgate-sample-redis/
 │   ├── RedisSampleApplication.java          # Main application
 │   ├── config/
 │   │   ├── DynamicRuleSetProvider.java      # RateLimitRuleSetProvider over RedisRuleSetStore
-│   │   ├── OpenApiConfig.java               # Swagger / OpenAPI configuration
-│   │   └── RedisConfig.java                 # RedisRateLimiterConfig, RateLimiter, RedisRuleSetStore
+│   │   └── OpenApiConfig.java               # Swagger / OpenAPI configuration
 │   └── controller/
 │       ├── ApiController.java               # /api/test, /api/hello, /api/status
 │       ├── RateLimitController.java         # POST /api/ratelimit/check
@@ -189,6 +188,7 @@ fluxgate-sample-redis/
 ├── src/main/resources/
 │   └── application.yml                      # Configuration
 └── src/test/java/org/fluxgate/sample/redis/
+    ├── RedisSampleSettingsTest.java         # mode and timeout reach the connection, no Redis
     ├── RedisSampleStartupTest.java          # shipped application.yml, Testcontainers Redis
     └── config/OpenApiConfigTest.java
 ```
@@ -240,11 +240,11 @@ logging:
     org.fluxgate.sample: DEBUG
 ```
 
-The sample's own code reads only `fluxgate.redis.uri` (`RedisConfig`, default
-`redis://localhost:6379`). The `fluxgate.ratelimit.*` keys configure the starter's servlet filter,
-which is only registered by `@EnableFluxgateFilter`, and the `@RateLimit` aspect, which needs
-`@EnableFluxgateAspect`; this sample has neither, so they have no effect here. They are kept to show
-the settings a filter-based data-plane would use.
+The starter creates the `RateLimiter` and the `RedisRuleSetStore` from the `fluxgate.redis.*` keys. The
+`fluxgate.ratelimit.*` keys above configure the starter's servlet filter, which is only registered by
+`@EnableFluxgateFilter`, and the `@RateLimit` aspect, which needs `@EnableFluxgateAspect`; this sample
+has neither, so they have no effect here. They are kept to show the settings a filter-based data-plane
+would use.
 
 ### Configuration Reference
 
@@ -252,6 +252,8 @@ the settings a filter-based data-plane would use.
 |----------|---------|-------------|
 | `fluxgate.redis.enabled` | `false` | Enable the starter's Redis auto-configuration |
 | `fluxgate.redis.uri` | `redis://localhost:6379` | Redis URI; comma-separated URIs select cluster mode |
+| `fluxgate.redis.mode` | `auto` | `standalone`, `cluster`, or `auto` (cluster when the URI lists several nodes) |
+| `fluxgate.redis.timeout-ms` | `5000` | Timeout for connecting and for each command, in milliseconds |
 | `fluxgate.ratelimit.enabled` | `true` | Master switch for the filter and the `@RateLimit` aspect |
 | `fluxgate.ratelimit.default-rule-set-id` | unset | Rule set of the filter (filter mode only) |
 | `fluxgate.ratelimit.include-patterns` | unset (-> `@EnableFluxgateFilter.includePatterns`, and when that is empty too `/**`) | URL patterns to rate-limit (filter mode only) |
@@ -390,14 +392,17 @@ return {1, 0, tokens - permits, 0, ...}
 
 ### Redis Cluster
 
-`RedisRateLimiterConfig` switches to cluster mode when the URI lists several nodes, each with its
-own scheme (Redis Sentinel URIs are not supported):
+The starter connects in cluster mode when the URI lists several nodes, each with its own scheme
+(Redis Sentinel URIs are not supported):
 
 ```yaml
 fluxgate:
   redis:
     uri: redis://node1:6379,redis://node2:6379,redis://node3:6379
 ```
+
+With `mode: cluster` one node is enough. The application must reach the addresses that the cluster
+announces.
 
 ## Comparison with Other Samples
 
