@@ -11,8 +11,10 @@ import java.util.Optional;
 import org.fluxgate.core.context.RequestContext;
 import org.fluxgate.spring.filter.IdentitySource;
 import org.fluxgate.spring.filter.RequestContextFactory;
+import org.fluxgate.spring.util.RequestPathResolver;
 import org.fluxgate.spring.util.TrustedProxies;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.UriUtils;
 
 /** Adapts the HTTP extAuth request after authenticating the gateway-to-service connection. */
 @Component
@@ -28,6 +30,8 @@ public final class EnvoyRequestAdapter {
     this.identityResolvers = List.copyOf(identityResolvers);
     List<String> headers =
         properties.headerAllowlist().stream()
+            // The factory ignores spaces around a name, so the filter has to ignore them too.
+            .map(String::trim)
             .filter(
                 h ->
                     !h.equalsIgnoreCase(SECRET_HEADER)
@@ -114,15 +118,16 @@ public final class EnvoyRequestAdapter {
       int colon = host.indexOf(':');
       host = colon < 0 ? host : host.substring(0, colon);
     }
-    final String originalPath = path;
+    // Routes and rules name a path as the application reads it, decoded and without a slash at the
+    // end. The path with this slash and the path as the client wrote it are other ways to read it.
+    final String writtenPath = path;
+    final String decodedPath = UriUtils.decode(path, StandardCharsets.UTF_8);
+    final String originalPath = RequestPathResolver.normalize(decodedPath);
     final String originalHost = host;
     Optional<EnvoyProperties.Route> route =
         properties.routes().stream()
             .filter(
-                r ->
-                    r.pathPrefix().equals("/")
-                        || originalPath.equals(r.pathPrefix())
-                        || originalPath.startsWith(r.pathPrefix() + "/"))
+                r -> isUnder(r.pathPrefix(), originalPath) || isUnder(r.pathPrefix(), writtenPath))
             .filter(
                 r ->
                     r.hosts().isEmpty()
@@ -132,11 +137,13 @@ public final class EnvoyRequestAdapter {
     if (route.isEmpty()) {
       return Optional.empty();
     }
-    RequestContext base = contextFactory.create(request, path);
+    RequestContext base = contextFactory.create(request, originalPath);
     RequestContext.Builder builder =
         RequestContext.builder()
             .clientIp(base.getClientIp())
             .endpoint(base.getEndpoint())
+            .alternativeEndpoint(writtenPath)
+            .alternativeEndpoint(decodedPath)
             .method(base.getMethod())
             .userId(base.getUserId())
             .attribute("host", host);
@@ -159,6 +166,10 @@ public final class EnvoyRequestAdapter {
     }
     builder.attribute("host", host);
     return Optional.of(new AdaptedRequest(route.get(), builder.build()));
+  }
+
+  private static boolean isUnder(String prefix, String path) {
+    return prefix.equals("/") || path.equals(prefix) || path.startsWith(prefix + "/");
   }
 
   public record AdaptedRequest(EnvoyProperties.Route route, RequestContext context) {}

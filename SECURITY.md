@@ -235,6 +235,8 @@ Include and exclude patterns, and the path patterns of rules, are matched agains
 | Context path, also when it is not written plainly (`/shop;x/api/users`, `/x/../shop/api/users`) | Yes — normalised like the rest and removed, so matching is context-path independent |
 | Undecodable path (malformed `%`), or one that ends above the root or outside the context path | Treated as **in scope**, not passed through raw |
 
+This table is about the starters. The Envoy service (`fluxgate-envoy-extauth`) also decodes the path and removes a trailing slash. It answers 400 to a path with `%2e`, `%2f`, `%5c`, `;`, `\`, `//` or a dot segment.
+
 Spring MVC looks for a controller with the path as the client wrote it. It keeps dot segments, and by default an encoded slash does not end a segment for it. `/api/../token` can reach a controller for `/api/{version}/token` with the version `..`, although the normalised path is `/token`. Since 0.7.0 the starters therefore also match the path as Spring MVC reads it. A request is limited when one of these paths falls under your patterns. Metrics, logs and events show the normalised path.
 
 What FluxGate cannot fix:

@@ -158,6 +158,10 @@ mTLS에는 같은 파일의 `BackendTLSPolicy`와 `EnvoyProxy.backendTLS.clientC
 
 `x-api-key`는 서버의 매핑으로 검증합니다. 클라이언트가 임의로 보낸 identity나 ruleset 헤더를 인증 결과로 사용하지 않습니다.
 
+FluxGate는 Envoy가 보낸 경로로 규칙과 route를 비교합니다. Envoy Gateway는 기본으로 경로를 정규화합니다. 직접 구성한 Envoy에서는 HTTP connection manager에 `normalize_path: true`, `merge_slashes: true`, `path_with_escaped_slashes_action: UNESCAPE_AND_REDIRECT`를 설정하세요. 그래야 서비스와 애플리케이션이 같은 경로를 읽습니다.
+
+규칙의 패턴은 `/api/my file`처럼 읽을 수 있는 형태로 적으세요. 클라이언트가 글자를 인코딩해도 적용됩니다. 제외 패턴은 디코딩한 경로와 클라이언트가 쓴 그대로의 경로에 모두 맞아야 합니다. 클라이언트가 인코딩하는 경로를 제외하려면 `/api/my file`과 `/api/my%20file`처럼 두 형태를 모두 적으세요.
+
 ## 5. 실제 서비스 Pod 연결
 
 예시는 `fluxgate-resilience` 네임스페이스에 다음 리소스가 이미 있다고 가정합니다.

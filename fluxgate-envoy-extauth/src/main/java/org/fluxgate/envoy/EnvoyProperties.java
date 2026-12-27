@@ -121,8 +121,10 @@ public record EnvoyProperties(
                       host.isBlank()
                           || host.contains("*")
                           || host.contains(" ")
-                          || host.contains("/"))) {
-        throw new IllegalArgumentException("Route methods and hosts must be explicit valid values");
+                          || host.contains("/")
+                          || host.replaceFirst("^\\[[^\\]]*\\]", "").contains(":"))) {
+        throw new IllegalArgumentException(
+            "Route methods and hosts must be explicit valid values, hosts without a port");
       }
       if (pathPrefix.length() > 1 && pathPrefix.endsWith("/")) {
         pathPrefix = pathPrefix.substring(0, pathPrefix.length() - 1);
