@@ -362,6 +362,7 @@ public class RedisRuleChangeNotifier implements RuleChangeNotifier {
   }
 
   private RedisURI createRedisUri(String uri) {
+    RedisUris.requireEncodedCredentials(uri);
     RedisURI redisURI;
     try {
       redisURI = RedisURI.create(uri);
@@ -369,8 +370,12 @@ public class RedisRuleChangeNotifier implements RuleChangeNotifier {
       // The parser's message (and the URISyntaxException behind it) quotes the whole URI,
       // password included, so neither may reach a log line.
       throw new IllegalArgumentException(
-          "Invalid Redis URI (" + e.getClass().getSimpleName() + "); check the configured URI");
+          "Invalid Redis URI ("
+              + e.getClass().getSimpleName()
+              + "); check the configured URI. Every node needs its own scheme, for example"
+              + " redis://node1:6379,redis://node2:6379");
     }
+    RedisUris.requireHost(redisURI.getHost());
     redisURI.setTimeout(timeout);
     return redisURI;
   }

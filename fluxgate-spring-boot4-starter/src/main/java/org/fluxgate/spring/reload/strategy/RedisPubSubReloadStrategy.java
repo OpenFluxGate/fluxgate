@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 import org.fluxgate.core.reload.ReloadSource;
 import org.fluxgate.core.reload.RuleReloadEvent;
 import org.fluxgate.core.util.HmacSigner;
+import org.fluxgate.core.util.RedisUris;
 import org.fluxgate.redis.connection.RedisConnectionProvider.RedisMode;
 import org.fluxgate.redis.connection.RedisUriUtils;
 import org.fluxgate.spring.util.LogSanitizer;
@@ -447,6 +448,7 @@ public class RedisPubSubReloadStrategy extends AbstractReloadStrategy {
   }
 
   private RedisURI createRedisUri(String uri) {
+    RedisUris.requireEncodedCredentials(uri);
     RedisURI redisURI;
     try {
       redisURI = RedisURI.create(uri);
@@ -454,8 +456,12 @@ public class RedisPubSubReloadStrategy extends AbstractReloadStrategy {
       // The parser's message (and the URISyntaxException behind it) quotes the whole URI,
       // password included, so neither may reach a log line.
       throw new IllegalArgumentException(
-          "Invalid Redis URI (" + e.getClass().getSimpleName() + "); check the configured URI");
+          "Invalid Redis URI ("
+              + e.getClass().getSimpleName()
+              + "); check the configured URI. Every node needs its own scheme, for example"
+              + " redis://node1:6379,redis://node2:6379");
     }
+    RedisUris.requireHost(redisURI.getHost());
     redisURI.setTimeout(timeout);
     return redisURI;
   }

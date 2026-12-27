@@ -1030,7 +1030,9 @@ public static List<String> splitNodes(String uri) {
 ### RedisUriUtils: URI masking
 
 Connection failure messages and initialization logs otherwise carry the URI verbatim. A dedicated
-utility keeps the credentials of `redis://user:secret@host` from leaking into logs.
+utility keeps the credentials of `redis://user:secret@host` from leaking into logs. In a password, `/`, `?`,
+`#` and `@` must be percent-encoded (`%2F`, `%3F`, `%23`, `%40`). When FluxGate can tell that a part of the
+password would be taken for the host, it refuses the address with an error that shows no part of it.
 
 ```java
 // RedisRateLimiterConfig.java - actual code

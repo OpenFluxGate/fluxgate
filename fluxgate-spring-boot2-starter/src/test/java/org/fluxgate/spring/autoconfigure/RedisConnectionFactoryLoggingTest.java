@@ -13,7 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
-/** Lives here because the Redis module has no logging backend in its tests. */
+/** Checks the log with the logging backend of this Spring Boot version. */
 @ExtendWith(OutputCaptureExtension.class)
 class RedisConnectionFactoryLoggingTest {
 

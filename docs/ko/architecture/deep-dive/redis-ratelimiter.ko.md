@@ -1021,7 +1021,9 @@ public static List<String> splitNodes(String uri) {
 ### RedisUriUtils: URI 마스킹
 
 연결 실패 메시지와 초기화 로그에는 URI가 그대로 실립니다. `redis://user:secret@host`의 자격 증명이
-로그로 새지 않도록 전용 유틸을 통과시킵니다.
+로그로 새지 않도록 전용 유틸을 통과시킵니다. 비밀번호에 든 `/`, `?`, `#`, `@`는 퍼센트 인코딩해야
+합니다(`%2F`, `%3F`, `%23`, `%40`). 비밀번호의 일부가 호스트로 읽힐 주소라는 것을 알 수 있으면
+FluxGate는 그 주소를 거부하고, 오류에 주소의 어떤 부분도 드러내지 않습니다.
 
 ```java
 // RedisRateLimiterConfig.java - 실제 코드

@@ -27,6 +27,8 @@ import java.util.concurrent.TimeUnit;
 import org.fluxgate.core.util.HmacSigner;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
@@ -349,5 +351,21 @@ class RedisRuleChangeNotifierLifecycleTest {
       assertThat(String.valueOf(t.getMessage())).doesNotContain("top secret");
     }
     notifier.close();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"redis://:top#secret@localhost:6379", "redis://:topsecret"})
+  @DisplayName("An address whose password would be the host fails before a client is created")
+  void shouldNotConnectWithThePasswordAsHost(String uri) {
+    try (MockedStatic<RedisClient> statik = stubClientFactory(List.of(new Generation(true, 1L)))) {
+      RedisRuleChangeNotifier notifier = new RedisRuleChangeNotifier(uri, "fluxgate:rule-reload");
+
+      assertThatThrownBy(() -> notifier.notifyChange("orders"))
+          .isInstanceOf(RuleChangeNotificationException.class)
+          .hasCauseInstanceOf(IllegalArgumentException.class);
+
+      statik.verify(() -> RedisClient.create(any(RedisURI.class)), never());
+      notifier.close();
+    }
   }
 }

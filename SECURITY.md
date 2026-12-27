@@ -195,7 +195,7 @@ In shared Redis deployments, use tenant-specific rule set IDs or include a valid
 
 Bucket deletion is scoped: `deleteAllBuckets()` matches `fluxgate:bucket:*` only and `deleteBucketsByRuleSetId(id)` uses `RedisRateLimiter.bucketKeyPattern(id)` with glob metacharacters escaped, so a reload can never delete rule definitions stored under `fluxgate:ruleset:*`. Deletion uses `SCAN` + `UNLINK`, not `KEYS` + `DEL`, so a reset does not block a single-threaded Redis for O(N).
 
-Redis URIs are logged as `host:port[/db]` only — a URI of the form `redis://:password@host` is never logged in clear text. Both the Redis module (`RedisUriUtils.mask`) and the Spring starter go through the same masking; the starter previously had its own implementation that did not.
+Redis URIs are logged as `host:port[/db]` only, by Control Support as `redis://host:port` — a URI of the form `redis://:password@host` is never logged in clear text. In a password, `/`, `?`, `#` and `@` must be percent-encoded (`%2F`, `%3F`, `%23`, `%40`). On Spring Boot 2.7 this also holds for an `@` in the user name, and the host name must not contain an underscore, because its Redis client, Lettuce 6.1, otherwise takes the rest of the password for the host. When FluxGate can tell that a part of the password would be taken for the host, it refuses the address with an error that shows no part of it. Both the Redis module (`RedisUriUtils.mask`) and the Spring starter go through the same masking; the starter previously had its own implementation that did not.
 
 Redis Cluster integration tests are opt-in through the `redis-cluster-it` Maven profile so local unit tests remain deterministic. CI always enables the profile and fails when the cluster is missing.
 

@@ -956,7 +956,10 @@ Use it instead of hand-rolling string splits:
 | `mask(String uri)` | Renders a URI as `host:port[/db]` only |
 
 `mask` matters: the `redis://:password@host` form that the documentation recommends used to be logged
-in clear text, and the old `maskPassword` regex did not match a URI with no username.
+in clear text, and the old `maskPassword` regex did not match a URI with no username. In a password,
+`/`, `?`, `#` and `@` must be percent-encoded (`%2F`, `%3F`, `%23`, `%40`). When FluxGate can tell that a
+part of the password would be taken for the host, it refuses the address with an error that shows no part
+of it.
 
 ## Deprecated API
 
