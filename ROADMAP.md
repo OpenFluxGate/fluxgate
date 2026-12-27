@@ -37,8 +37,8 @@ request issue template. [CHANGELOG.md](CHANGELOG.md) is the record of what each 
 There was no 0.4 release. This work was developed as the 0.4 line and is part of 0.5.0.
 
 * Prometheus and Micrometer metrics, structured JSON logging with correlation IDs.
-* Redis Cluster support, with cross-rule consumption in one Lua call per slot and compensation
-  across slots.
+* Redis Cluster support, with cross-rule consumption in one Lua call when all keys share a slot,
+  otherwise rule by rule with a refund.
 * Sliding window, fixed window and calendar quotas (daily, weekly, monthly).
 * Rule matching by path, method and header; scoped key prefixes.
 * IETF `RateLimit-*` and `RateLimit-Policy` headers, legacy header sets and RFC 9457 problem

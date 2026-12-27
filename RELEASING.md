@@ -76,6 +76,14 @@ Use Maven Versions plugin — do **not** edit pom files manually:
 git commit -am "chore(release): bump version to 0.7.0"
 ```
 
+Documents, issue templates, the `Dockerfile` of the Envoy service and the scripts under `deploy/`
+name the version too. List them with the number and the line of the previous release and the SNAPSHOT
+number, and change every line that means the current release in the same commit:
+
+```bash
+git grep -nE "0\.5\.(1|x)|0\.7\.0-SNAPSHOT" -- ':!CHANGELOG.md' ':!docs/release-*' ':!*pom.xml'
+```
+
 Verify the parent and all child modules show the new version:
 
 ```bash
@@ -120,9 +128,11 @@ triggers on pushes to branches matching `release/[0-9]+.[0-9]+.[0-9]+` or
 it.
 
 ```bash
-git tag -s v0.7.0 -m "Release 0.7.0"
+git tag -s -u 15B43B5AFC7552E0B1AE9AE5AA145AD232EC597B v0.7.0 -m "Release 0.7.0"
 git push origin release/0.7.0 v0.7.0
 ```
+
+`-u` names the pinned release key. Without it Git looks for a key with your own name and address.
 
 Pushing the branch triggers `.github/workflows/release.yml`, which:
 
@@ -158,7 +168,8 @@ Pushing the branch triggers `.github/workflows/release.yml`, which:
 
 After the workflow succeeds:
 
-* Open the GitHub Release page for `v0.7.0`.
+* Open the GitHub Release page for `v0.7.0`. Put a link to the release notes on top of the generated
+  text: `https://github.com/OpenFluxGate/fluxgate/blob/v0.7.0/docs/release-0.7.0.md`.
 * Confirm all JARs (core, redis, mongo, boot2-starter, boot3-starter, boot4-starter, control-support, envoy-extauth, testkit) are listed.
 * Confirm `bom.json` and `SHA256SUMS` are attached as release assets.
 * Confirm the attestations exist and match what Maven Central serves. Download a JAR from Central
@@ -201,6 +212,9 @@ python3 -c "import json; d=json.load(open('bom.json')); print(d['bomFormat'], d[
 git checkout main && git pull
 git checkout -b chore/0.8.0-snapshot
 ./mvnw versions:set -DnewVersion=0.8.0-SNAPSHOT -DgenerateBackupPoms=false
+# the Envoy image and the local deployments copy the JAR by its full name
+git grep -lF 'fluxgate-envoy-extauth-0.7.0.jar' -- fluxgate-envoy-extauth deploy |
+  xargs perl -pi -e 's/fluxgate-envoy-extauth-0\.7\.0\.jar/fluxgate-envoy-extauth-0.8.0-SNAPSHOT.jar/'
 # edit CHANGELOG.md: add an empty "## [Unreleased]" heading at the top
 git commit -am "chore: prepare for next development iteration 0.8.0-SNAPSHOT"
 git push origin chore/0.8.0-snapshot
@@ -213,7 +227,8 @@ git push origin chore/0.8.0-snapshot
 * After a minor release, release FluxGate Studio under the same first two numbers, built on the
   version that is now on Maven Central.
 * Announce on GitHub Discussions and update the FluxGate Studio README if the
-  release includes API changes.
+  release includes API changes. For 0.7.0 create and pin the Discussion that announces the end of the
+  Boot 2 starter and of Java 11, which [GOVERNANCE.md](GOVERNANCE.md#end-of-life) names.
 
 ---
 
@@ -225,11 +240,14 @@ publishing needs two people. FluxGate has one maintainer
 branch and cannot approve the run they started. Until a second approver exists, the maintainer may
 use the administrator bypass on the waiting deployment, under all of these conditions:
 
-1. The release branch was cut from a `main` commit on which every required check passed (Java 11 /
-   Boot 2, Java 17 / Boot 3, Java 21 all modules, Dependency Review), and the only commits on top
-   of it are the CHANGELOG and version commits of steps 2 and 3.
+1. The release branch was cut from a `main` commit on which every required build passed (Java 11 /
+   Boot 2, Java 17 / Boot 3, Java 21 all modules). For a patch release it is a commit of
+   `maintenance/X.Y.x` with the same builds passed. Dependency Review runs only on pull requests,
+   so it passed on the pull request that brought the commit to that branch. The only commits on top
+   are the CHANGELOG and version commits of steps 2 and 3.
 2. The run was started by pushing `release/X.Y.Z` together with the signed tag `vX.Y.Z` on its
-   head, and every step before the approval passed, the full test suite included.
+   head. The approval comes before the first step, because the workflow is a single job. That job
+   then runs the full test suite and publishes only if it passes.
 3. Nothing was pushed to the release branch after the tag.
 4. The maintainer records the bypass before approving: a comment on the release pull request (or
    the release tracking issue) with the workflow run URL, the commit, the tag and the reason
@@ -279,6 +297,7 @@ pin only together with its tag comment.
 | `central-publishing-maven-plugin` | 0.12.0 | root `pom.xml` |
 | `cyclonedx-maven-plugin` | 2.9.1 | root `pom.xml` |
 | `maven-help-plugin` | 3.6.0 | `release.yml` |
+| `versions-maven-plugin` | 2.26.0 | root `pom.xml` |
 
 ---
 
@@ -298,7 +317,10 @@ If you need to patch a released version while `main` already has unrelated in-pr
 
 If the workflow fails before "Publish to Maven Central", nothing is published and the job can run
 again. If it fails in or after that step, look the version up in the Central portal first. When it
-is there, do not run the job again; create the GitHub Release by hand with the jars and `bom.json`.
+is there, do not run the job again. Create the GitHub Release by hand with the jars that Maven
+Central serves, `bom.json` and a `SHA256SUMS` file of them. From 0.7.0 on, Maven Central also has
+`bom.json`, as `fluxgate-X.Y.Z-cyclonedx.json` next to the parent POM. Provenance can only be attested by the
+run that built the files, so say in the release notes which attestations are missing.
 
 Maven Central deployments cannot be deleted. If a broken release reaches Central:
 

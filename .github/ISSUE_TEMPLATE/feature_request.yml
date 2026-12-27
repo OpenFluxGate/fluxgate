@@ -1,6 +1,6 @@
 name: Feature Request
 description: Propose a new capability or improvement.
-labels: ["enhancement", "needs-triage"]
+labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
@@ -28,7 +28,7 @@ body:
     id: spring-boot-version
     attributes:
       label: Spring Boot version
-      placeholder: "3.3.5"
+      placeholder: "4.2.0"
     validations:
       required: true
 

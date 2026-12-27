@@ -311,6 +311,13 @@
     <build>
         <pluginManagement>
             <plugins>
+                <!-- Sets the version of a release and of the next development line -->
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>versions-maven-plugin</artifactId>
+                    <version>2.26.0</version>
+                </plugin>
+
                 <!-- Compiler: Java ${java.version} baseline -->
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
