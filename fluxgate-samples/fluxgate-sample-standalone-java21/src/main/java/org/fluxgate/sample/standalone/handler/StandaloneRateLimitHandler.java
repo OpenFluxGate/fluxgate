@@ -6,8 +6,8 @@ import org.fluxgate.core.handler.FluxgateRateLimitHandler;
 import org.fluxgate.core.handler.RateLimitResponse;
 import org.fluxgate.core.ratelimiter.RateLimitResult;
 import org.fluxgate.core.ratelimiter.RateLimitRuleSet;
+import org.fluxgate.core.ratelimiter.RateLimiter;
 import org.fluxgate.core.spi.RateLimitRuleSetProvider;
-import org.fluxgate.redis.RedisRateLimiter;
 import org.fluxgate.spring.properties.FluxgateProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * Rate limit handler for the standalone sample.
  *
  * <p>This handler: 1. Looks up rules from MongoDB via RateLimitRuleSetProvider 2. Applies rate
- * limiting via Redis using RedisRateLimiter 3. Returns rate limit response to the filter
+ * limiting via Redis using RateLimiter 3. Returns rate limit response to the filter
  *
  * <p>The behavior when no rule is found can be configured via:
  *
@@ -33,12 +33,12 @@ public class StandaloneRateLimitHandler implements FluxgateRateLimitHandler {
   private static final Logger log = LoggerFactory.getLogger(StandaloneRateLimitHandler.class);
 
   private final RateLimitRuleSetProvider ruleSetProvider;
-  private final RedisRateLimiter rateLimiter;
+  private final RateLimiter rateLimiter;
   private final boolean denyWhenRuleMissing;
 
   public StandaloneRateLimitHandler(
       RateLimitRuleSetProvider ruleSetProvider,
-      RedisRateLimiter rateLimiter,
+      RateLimiter rateLimiter,
       FluxgateProperties properties) {
     this.ruleSetProvider = ruleSetProvider;
     this.rateLimiter = rateLimiter;

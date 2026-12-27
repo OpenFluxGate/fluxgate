@@ -41,6 +41,7 @@ import org.springframework.context.annotation.ConditionContext;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.type.AnnotatedTypeMetadata;
+import org.springframework.util.ClassUtils;
 
 /**
  * Auto-configuration for FluxGate rule hot reload support.
@@ -260,7 +261,10 @@ public class FluxgateReloadAutoConfiguration {
     ReloadProperties reloadProps = properties.getReload();
     ReloadStrategy strategy = reloadProps.getStrategy();
     RuleCache ruleCache = ruleCacheProvider.getIfAvailable();
-    boolean redisEnabled = properties.getRedis().isEnabled();
+    // Reload messages need classes of the Redis module, which an application can forget to add.
+    boolean redisEnabled =
+        properties.getRedis().isEnabled()
+            && ClassUtils.isPresent("org.fluxgate.redis.connection.RedisUriUtils", null);
 
     log.info("Configuring rule reload strategy: {}", strategy);
 
@@ -272,7 +276,9 @@ public class FluxgateReloadAutoConfiguration {
         return createPollingStrategy(ruleSetProvider, ruleCache);
       case PUBSUB:
         if (!redisEnabled) {
-          log.warn("PUBSUB strategy requested but Redis is not enabled. Falling back to POLLING.");
+          log.warn(
+              "PUBSUB strategy requested but Redis is not enabled or the fluxgate-redis-ratelimiter"
+                  + " dependency is missing. Falling back to POLLING.");
           return createPollingStrategy(ruleSetProvider, ruleCache);
         }
         return createPubSubStrategyWithBackstop(ruleSetProvider, ruleCache);
@@ -291,7 +297,7 @@ public class FluxgateReloadAutoConfiguration {
           log.info("AUTO strategy: Redis enabled, using Pub/Sub with a polling backstop");
           return createPubSubStrategyWithBackstop(ruleSetProvider, ruleCache);
         } else {
-          log.info("AUTO strategy: Redis not enabled, using Polling");
+          log.info("AUTO strategy: Redis is not enabled or its module is missing, using Polling");
           return createPollingStrategy(ruleSetProvider, ruleCache);
         }
       default:
@@ -426,7 +432,8 @@ public class FluxgateReloadAutoConfiguration {
    * orderedStream()}.
    */
   @Bean
-  @ConditionalOnBean(RedisTokenBucketStore.class)
+  // Named as text, because Spring Framework 7 logs a warning for a class that is not there.
+  @ConditionalOnBean(type = "org.fluxgate.redis.store.RedisTokenBucketStore")
   @Conditional(FluxgateRateLimiterAutoConfiguration.NotInMemoryModeCondition.class)
   public BucketResetHandler bucketResetHandler(
       ObjectProvider<RedisTokenBucketStore> tokenBucketStoreProvider) {

@@ -1,6 +1,6 @@
 name: Bug Report
 description: Something is not working as documented.
-labels: ["bug", "needs-triage"]
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
@@ -12,8 +12,8 @@ body:
     id: fluxgate-version
     attributes:
       label: FluxGate version
-      description: "e.g. `0.4.0` — from `pom.xml` or `build.gradle`"
-      placeholder: "0.4.0"
+      description: "e.g. `0.5.1` — from `pom.xml` or `build.gradle`"
+      placeholder: "0.5.1"
     validations:
       required: true
 
@@ -30,8 +30,8 @@ body:
     id: spring-boot-version
     attributes:
       label: Spring Boot version
-      description: "e.g. `3.3.5`"
-      placeholder: "3.3.5"
+      description: "e.g. `4.2.0`"
+      placeholder: "4.2.0"
     validations:
       required: true
 
@@ -49,9 +49,11 @@ body:
     attributes:
       label: Which starter are you using?
       options:
+        - "fluxgate-spring-boot4-starter"
         - "fluxgate-spring-boot3-starter"
         - "fluxgate-spring-boot2-starter"
         - "fluxgate-core directly"
+        - "fluxgate-envoy-extauth"
     validations:
       required: true
 

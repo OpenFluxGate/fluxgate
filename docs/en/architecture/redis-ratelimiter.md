@@ -1,6 +1,6 @@
 # Redis RateLimiter Module Deep Dive
 
-> This document reflects FluxGate **0.4**. For what changed from 0.3.x see the
+> This document reflects FluxGate **0.7**. For what changed from 0.3.x see the
 > [0.4 migration guide](../operations/migration-0.4.md); for a walk-through of every layer in a single
 > document see [Architecture Deep Dive (한국어)](../../ARCHITECTURE_DEEP_DIVE.ko.md).
 
@@ -49,7 +49,8 @@ fluxgate-redis-ratelimiter/src/main/java/org/fluxgate/redis/
     └── RedisHealthCheckerImpl.java    # health check implementation
 
 fluxgate-redis-ratelimiter/src/main/resources/lua/
-└── token_bucket_consume.lua           # multi-band token bucket script
+├── token_bucket_consume.lua           # multi-band consume and check script
+└── token_bucket_refund.lua            # gives a charged rule its permits back
 ```
 
 ### What disappeared in 0.4: the process-global script SHA
@@ -79,7 +80,7 @@ keep compiling; the replacement carrying instance state is `LuaScriptRegistry`.
 |  RedisRateLimiter |  ← RateLimiter interface implementation
 +-------------------+
          |
-         | uses (one call per rule)
+         | uses (one call, or one per rule)
          v
 +------------------------+       +---------------------+
 |  RedisTokenBucketStore |-owns->|  LuaScriptRegistry  |  ← independent SHA per store
@@ -239,7 +240,9 @@ public class RedisRateLimiter implements RateLimiter, AutoCloseable {
 
       List<String> bucketKeys = new ArrayList<>(bands.size());
       for (RateLimitBand band : bands) {
-        bucketKeys.add(buildBucketKey(ruleSet.getId(), rule.getId(), logicalKey, band));
+        String bucketKey = buildBucketKey(ruleSet.getId(), rule.getId(), logicalKey, band);
+        String epoch = counterEpoch(rule);
+        bucketKeys.add(epoch.isEmpty() ? bucketKey : bucketKey + ":epoch:" + epoch);
       }
       calls.add(new RuleCall(rule, logicalKey, bands, bucketKeys));
     }
@@ -278,7 +281,20 @@ public class RedisRateLimiter implements RateLimiter, AutoCloseable {
       allBands.addAll(call.bands);
     }
 
-    BucketState state = tokenBucketStore.tryConsume(allKeys, allBands, permits);
+    List<Long> revisions = new ArrayList<>();
+    List<String> epochs = new ArrayList<>();
+    boolean published = false;
+    for (RuleCall candidate : calls) {
+      long revision = counterRevision(candidate.rule);
+      String epoch = counterEpoch(candidate.rule);
+      published |= revision != 0 || !epoch.isEmpty();
+      revisions.addAll(java.util.Collections.nCopies(candidate.bands.size(), revision));
+      epochs.addAll(java.util.Collections.nCopies(candidate.bands.size(), epoch));
+    }
+    BucketState state =
+        published
+            ? tokenBucketStore.tryConsumeFenced(allKeys, allBands, permits, revisions, epochs)
+            : tokenBucketStore.tryConsume(allKeys, allBands, permits);
 
     RuleCall call = calls.get(0);
     int localIndex = state.bandIndex();
@@ -314,7 +330,12 @@ public class RedisRateLimiter implements RateLimiter, AutoCloseable {
       RuleCall call = calls.get(index);
       BucketState state;
       try {
-        state = tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits);
+        long revision = counterRevision(call.rule);
+        String epoch = counterEpoch(call.rule);
+        state =
+            revision != 0 || !epoch.isEmpty()
+                ? tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits, revision, epoch)
+                : tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits);
       } catch (RuntimeException e) {
         refund(charged, chargedStates, permits);
         throw e;
@@ -379,13 +400,18 @@ passes, so the outcome is all-or-nothing.
 // RedisRateLimiter.java - actual code (collect phase, then consumeWithCompensation)
 List<String> bucketKeys = new ArrayList<>(bands.size());
 for (RateLimitBand band : bands) {
-  bucketKeys.add(buildBucketKey(ruleSet.getId(), rule.getId(), logicalKey, band));
+  String bucketKey = buildBucketKey(ruleSet.getId(), rule.getId(), logicalKey, band);
+  String epoch = counterEpoch(rule);
+  bucketKeys.add(epoch.isEmpty() ? bucketKey : bucketKey + ":epoch:" + epoch);
 }
 calls.add(new RuleCall(rule, logicalKey, bands, bucketKeys));
 
 // ...
 
-state = tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits);
+state =
+    revision != 0 || !epoch.isEmpty()
+        ? tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits, revision, epoch)
+        : tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits);
 ```
 
 ### Across rules: one call, or compensation
@@ -519,8 +545,8 @@ private static long bucketTtlSeconds(RateLimitBand band) {
 }
 ```
 
-Run a 30-day-window rule with the default cap (7 days) and the bucket expires every 7 days; an
-expired bucket is **re-created full** on the next request. What the rule actually enforces is
+Run a 30-day-window rule with the default cap (7 days) and the bucket expires after 7 days without a
+request; an expired bucket is **re-created full** on the next request. What the rule actually enforces is
 therefore not a 30-day limit — which is why this logs one WARN per rule instead of passing silently.
 
 ### Keys never appear in plaintext in logs
@@ -616,6 +642,9 @@ fluxgate:bucket:{api-limits:per-ip-rule:ip:192.168.1.100}:100-per-60s
 └──── prefix ───┘└──────────── hash tag ────────────────┘└─ band label ─┘
 ```
 
+A `FIXED_WINDOW` band adds `:fw` to the label, and a rule published with a counter epoch then adds
+`:epoch:<epoch in unpadded base64url>`.
+
 Each of the three parts exists for a reason.
 
 #### (1) The `fluxgate:bucket:` prefix
@@ -654,11 +683,32 @@ to work in a cluster.
 #### (3) The `band.getKeyLabel()` segment
 
 ```java
-// RateLimitBand.java - actual code
+// RateLimitBand.java - actual code (excerpt)
 public String getKeyLabel() {
   if (label != null && !label.trim().isEmpty()) {
     return label;
   }
+
+  // TOKEN_BUCKET: keep existing stable format unchanged
+  if (algorithm == RateLimitAlgorithm.TOKEN_BUCKET) {
+    return derivedLabelTokenBucket();
+  }
+
+  // other algorithms: use extended window format with algorithm suffix
+  String windowStr = formatWindowForNewAlgorithm();
+  switch (algorithm) {
+    case SLIDING_WINDOW:
+      return capacity + "-per-" + windowStr + "-sw";
+    case FIXED_WINDOW:
+      if (quotaPeriod == null) {
+        return capacity + "-per-" + windowStr + "-fw";
+      }
+      // ... -daily, -weekly, -monthly
+  }
+}
+
+/** Derives the key label using the original (0.3.x) format for TOKEN_BUCKET bands. */
+private String derivedLabelTokenBucket() {
   int nanoOfSecond = window.getNano();
   if (nanoOfSecond == 0) {
     return capacity + "-per-" + window.getSeconds() + "s";
@@ -670,7 +720,8 @@ public String getKeyLabel() {
 }
 ```
 
-Without a label it is **derived from the configuration.** 0.3.x used `"default"` for unlabelled
+Without a label it is **derived from the configuration.** For the other algorithms a window of whole
+days is written in days, for example `1000-per-1d-daily`. 0.3.x used `"default"` for unlabelled
 bands, so two unlabelled bands of one rule **shared the same bucket** — meaning a 10/sec and a
 100/min band overwrote each other in a single bucket.
 
@@ -815,12 +866,12 @@ public interface RedisConnectionProvider extends AutoCloseable {
     boolean exists(String key);
     long ttl(String key);
 
-    /** KEYS. Dangerous on a large keyspace */
+    /** All matching keys in one list. Built-in providers use SCAN, not KEYS */
     java.util.List<String> keys(String pattern);
 
-    /** SCAN. The default implementation delegates to keys() */
+    /** SCAN. The default implementation fails: a custom provider must implement SCAN */
     default java.util.List<String> scanKeys(String pattern, long count) {
-        return keys(pattern);
+        throw new UnsupportedOperationException("This provider must implement incremental SCAN");
     }
 
     /** SCAN, page by page; the default delivers scanKeys(pattern, count) as one page */
@@ -851,11 +902,12 @@ The bucket-reset path used to use `KEYS` and `DEL`, which was the problem.
 /**
  * Incrementally scans keys matching the given pattern.
  *
- * <p>Unlike {@link #keys(String)}, this method is safe for production-sized keyspaces because it
- * uses Redis SCAN semantics instead of blocking the server for a full keyspace scan.
+ * <p>Uses incremental Redis SCAN semantics. Results are not an atomic snapshot: concurrent
+ * additions/removals may or may not be observed. Custom providers must implement SCAN; the
+ * default fails explicitly rather than silently falling back to blocking KEYS.
  */
 default java.util.List<String> scanKeys(String pattern, long count) {
-  return keys(pattern);
+  throw new UnsupportedOperationException("This provider must implement incremental SCAN");
 }
 ```
 
@@ -882,8 +934,9 @@ each page as it arrives, so the keys of a large rule set are never held in memor
 | `KEYS pattern` | **blocks** single-threaded Redis for a full keyspace scan | `SCAN` (cursor-based, in batches) |
 | `DEL k1..kn` | bulk delete reclaims memory **on the event loop** | `UNLINK` (background reclaim) |
 
-Both are `default` methods, so a custom provider that overrides neither — or one talking to a server
-older than Redis 4 — keeps working.
+`unlink` falls back to `DEL`, so a custom provider that does not override it — or one talking to a
+server older than Redis 4 — keeps working. SCAN has no fallback: a custom provider must implement one
+of the two `scanKeys` overloads, or a bucket reset fails with an `UnsupportedOperationException`.
 
 ### StandaloneRedisConnection
 
@@ -1030,7 +1083,11 @@ public static List<String> splitNodes(String uri) {
 ### RedisUriUtils: URI masking
 
 Connection failure messages and initialization logs otherwise carry the URI verbatim. A dedicated
-utility keeps the credentials of `redis://user:secret@host` from leaking into logs.
+utility keeps the credentials of `redis://user:secret@host` from leaking into logs. In a password, `/`, `?`,
+`#` and `@` must be percent-encoded (`%2F`, `%3F`, `%23`, `%40`). On Spring Boot 2.7 this also holds for an
+`@` in the user name, and the host name must not contain an underscore, because its Redis client, Lettuce
+6.1, otherwise takes the rest of the password for the host. When FluxGate can tell that a part of the
+password would be taken for the host, it refuses the address with an error that shows no part of it.
 
 ```java
 // RedisRateLimiterConfig.java - actual code
@@ -1402,8 +1459,10 @@ RedisRateLimiter → RedisTokenBucketStore → Lua
  */
 ```
 
-The key point is that request threads never attempt to connect. One unreachable Redis no longer
-escalates into **thread pool exhaustion.**
+The key point is that request threads never attempt to connect, so a Redis that is unreachable at
+startup does not escalate into **thread pool exhaustion.** When an established connection breaks, each
+request still waits up to `fluxgate.redis.timeout-ms` until the circuit breaker opens.
+[Limitations](../../../README.md#limitations)
 
 ```java
 // LazyRedisRateLimiter.java - actual code
@@ -1444,8 +1503,17 @@ ACL SETUSER fluxgate on >secret ~fluxgate:* +@read +@write +@scripting +time +pi
     +cluster|nodes +cluster|info
 ```
 
-Without the two cluster subcommands a healthy cluster is reported DOWN with `cluster_state unknown
-(CLUSTER INFO failed or returned nothing)` or `no cluster nodes reported`.
+Without `+cluster|nodes` the client cannot connect to a Redis Cluster at all, and with the default
+settings every limited request is answered with 503. Without `+cluster|info` a healthy cluster is
+reported DOWN with `cluster_state unknown (CLUSTER INFO failed or returned nothing)`.
+
+If the same user also receives rule changes over Pub/Sub, add `+subscribe +unsubscribe
+&fluxgate:rule-reload`, with the value of your `fluxgate.reload.pubsub.channel`. The user of the control
+plane needs `+publish &fluxgate:rule-reload`, and on a Redis Cluster also `+cluster|nodes`, because its
+client reads the topology when it connects.
+
+On a Redis Cluster both users also need `+info` when the application runs on Spring Boot 2.7. Its Redis
+client, Lettuce 6.1, otherwise fails to connect with a `NullPointerException`.
 
 ---
 

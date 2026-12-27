@@ -251,6 +251,15 @@ public final class FluxgateTestRules {
     }
 
     /**
+     * Adds a band built elsewhere, for an algorithm or quota period the short forms do not cover.
+     * The in memory limiter only approximates sliding and fixed windows, see the testkit README.
+     */
+    public RuleBuilder band(RateLimitBand band) {
+      bands.add(Objects.requireNonNull(band, "band must not be null"));
+      return this;
+    }
+
+    /**
      * Builds the rule on its own, without a rule set.
      *
      * @return the rule

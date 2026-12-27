@@ -57,8 +57,13 @@ fluxgate:bucket:{<ruleSetId>:<ruleId>:<keyValue>}:<bandKeyLabel>
 fluxgate:bucket:{api-limits:per-ip-rule:ip:192.168.1.100}:100-per-60s
 ```
 
+A FIXED_WINDOW band adds `:fw` to the key, and a rule published with a counter epoch then adds
+`:epoch:<epoch in unpadded base64url>`.
+
 The `{...}` hash tag pins all bands of one rule and key to a single Redis Cluster slot, which is the
-precondition for the multi-key script being atomic there.
+precondition for the multi-key script being atomic there. Next to each bucket lies its policy data under
+`fluxgate:policy:<bucket key>`, and a published rule has a revision key per caller.
+[Key structure](../../../fluxgate-redis-ratelimiter/README.md#redis-key-structure)
 
 | Operation | Pattern |
 |-----------|---------|
@@ -76,7 +81,9 @@ stored under `fluxgate:ruleset:*`.
 └── token_bucket_refund.lua    gives a charged rule its permits back (cross-slot compensation)
 ```
 
-**Consume contract** (the header of `token_bucket_consume.lua` is the authoritative copy):
+**Consume contract.** This is the short form, which the script still accepts. The Java client always
+sends the [extended form](../../../fluxgate-redis-ratelimiter/README.md#extended-form) with three keys per
+band and the revisions of published rules:
 
 ```
 KEYS[1..n]          one bucket key per band, all in the same hash slot
@@ -106,7 +113,7 @@ returns 8 integers:
   [4] micros_to_wait          longest wait of all rejecting bands, 0 when allowed
   [5] reset_time_millis       TOKEN_BUCKET: bucket full again; SLIDING_WINDOW: everything counted
                               now has left the window, rounded up to the millisecond;
-                              FIXED_WINDOW: window end
+                              FIXED_WINDOW: window end; 0 for an allow in check-only mode
   [6] limit                   capacity of the binding band
   [7] binding_band_index      1-based index of the binding band (= [2] on reject)
   [8] now_micros              the Redis TIME of the decision; the refund script needs it
@@ -117,7 +124,7 @@ state per algorithm:
                   - fields of another geometry, or outside the current window, are ignored
                     and deleted on the next admitted request
   FIXED_WINDOW    hash {count, window_end_micros}, PEXPIREAT at the window end
-every number written via string.format('%.0f', v)
+times and token counts written via string.format('%.0f', v)
 TTL (TOKEN_BUCKET, SLIDING_WINDOW): min(max_bucket_ttl, max(1, ceil(window_seconds * 1.1)))
 ```
 
@@ -137,10 +144,11 @@ written, since Redis does not roll a script back.
 **Two passes:** check every band first, without writing; only then consume from all of them, or
 from none. Pass 1 keeps checking after a band rejects, so the reported wait is the longest of all
 rejecting bands: a Retry-After taken from the first one would send the client back while another
-band still rejects. On rejection (and in check-only mode) no token, counter or sub-bucket is
-written; only the TTLs of the TOKEN_BUCKET and SLIDING_WINDOW keys are refreshed with `EXPIRE` - a
+band still rejects. On rejection (and in check-only mode) no token is taken and nothing is counted.
+A rejection refreshes the TTLs of the TOKEN_BUCKET and SLIDING_WINDOW keys with `EXPIRE` - a
 no-op for a key that does not exist, so a band that was never charged is not created - and a
-FIXED_WINDOW counter found without an expiry gets its `PEXPIREAT`.
+FIXED_WINDOW counter found without an expiry gets its `PEXPIREAT`. The first consumption after a
+change of a band also rewrites its bucket for the new configuration, admitted or not.
 
 **Sliding window wait.** A rejecting SLIDING_WINDOW band walks its counted sub-buckets oldest to
 newest and waits for the first sub-bucket `k` whose departure lets the request fit

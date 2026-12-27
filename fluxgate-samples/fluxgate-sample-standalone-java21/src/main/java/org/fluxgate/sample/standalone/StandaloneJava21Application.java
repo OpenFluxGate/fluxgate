@@ -11,7 +11,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  *
  * <ul>
  *   <li>MongoDB rule storage through the starter's {@code fluxgate.mongo.*} auto-configuration
- *   <li>Direct Redis connection for rate limiting ({@code FluxgateConfig})
+ *   <li>Redis rate limiting with the limiter that the starter creates
  *   <li>Multiple rate limit filters with different rule sets and orders ({@code
  *       MultipleFiltersConfig})
  *   <li>RequestContext customization for a composite IP+User key attribute

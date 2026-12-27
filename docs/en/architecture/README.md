@@ -115,6 +115,12 @@ flowchart TB
         end
     end
 
+    subgraph Reload["Hot Reload"]
+        POLL[PollingReloadStrategy]
+        PUBSUB[RedisPubSubReloadStrategy]
+        RESET[BucketResetHandler]
+    end
+
     subgraph External["External API Server"]
         API[FluxGate API Server]
     end
@@ -219,7 +225,7 @@ flowchart TB
         E1["IP + UserId Composite Key"]
         E2["100/sec + 1000/min + 10000/hour"]
         E3["WAIT_FOR_REFILL vs REJECT"]
-        E4["X-Tenant-Id Header Extraction"]
+        E4["Verified tenant as an attribute"]
     end
 
     RC --> E4
@@ -237,7 +243,7 @@ flowchart TB
 
 | Point | Interface | Purpose |
 |-------|-----------|---------|
-| **RequestContextCustomizer** | `RequestContextCustomizer` | IP extraction, user ID, custom attributes |
+| **RequestContextCustomizer** | `RequestContextCustomizer` | Verified identity, custom attributes |
 | **KeyResolver** | `KeyResolver` | Rate limit key generation logic |
 | **FluxgateRateLimitHandler** | `FluxgateRateLimitHandler` | Full rate limiting flow control |
 | **RateLimitRuleSetProvider** | `RateLimitRuleSetProvider` | Rule source (DB, File, etc.) |
@@ -255,20 +261,20 @@ public class TenantContextCustomizer implements RequestContextCustomizer {
             RequestContext.Builder builder,
             HttpServletRequest request) {
 
-        // Extract tenant from header
-        String tenantId = request.getHeader("X-Tenant-Id");
-        builder.attribute("tenantId", tenantId);
-
-        // Override client IP (e.g., from Cloudflare)
-        String cfIp = request.getHeader("CF-Connecting-IP");
-        if (cfIp != null) {
-            builder.clientIp(cfIp);
+        // Set by your authentication filter after it has checked the tenant of the user
+        Object tenant = request.getAttribute("verifiedTenantId");
+        if (tenant instanceof String) {
+            builder.attribute("tenantId", tenant);
         }
 
         return builder;
     }
 }
 ```
+
+Do not copy a request header into the client IP or the user here: the customizer runs last, so the caller
+would choose its own bucket. Behind a proxy set `client-ip-header`, `trust-client-ip-header` and
+`trusted-proxies`. [Trusted client IP](../customization/request-context.md#trusted-client-ip)
 
 ---
 
@@ -308,7 +314,6 @@ flowchart TB
 
         subgraph Bucket4j["Bucket4j Integration"]
             B4J[Bucket4jRateLimiter]
-            BCONF[BandwidthConfiguration]
         end
     end
 
@@ -462,7 +467,7 @@ return {1, 0, binding_remaining, 0, reset_millis, binding_capacity, binding, now
 
 Time is in **microseconds**, not nanoseconds: Redis runs Lua 5.1, where every number is a double with
 an exact integer range of 2^53, and nanoseconds since the epoch (≈ 1.76e18) fall outside it. Every
-value written to a hash goes through `string.format('%.0f', v)`.
+time and token count written to a hash goes through `string.format('%.0f', v)`.
 
 ---
 
@@ -511,7 +516,7 @@ flowchart TB
   "ruleSetId": "api-limits",
   "name": "API Rate Limit",
   "scope": "PER_IP",
-  "keyStrategyId": null,
+  "keyStrategyId": "ip",
   "onLimitExceedPolicy": "REJECT_REQUEST",
   "bands": [
     { "label": "per-second", "capacity": 100, "windowSeconds": 1, "algorithm": "TOKEN_BUCKET" },
@@ -594,7 +599,6 @@ flowchart TB
 
         subgraph Annotation["Annotation"]
             ENABLE[@EnableFluxgateFilter]
-            SEL[FilterConfigurationSelector]
         end
 
         subgraph Metrics["Metrics"]
@@ -604,12 +608,10 @@ flowchart TB
 
         subgraph Actuator["Actuator"]
             HEALTH[FluxgateHealthIndicator]
-            INFO[FluxgateInfoContributor]
         end
     end
 
-    ENABLE --> SEL
-    SEL --> FAC
+    ENABLE --> FAC
     FAC --> FLT
     FAC --> REG
     PROP --> FAC & MAC & RAC
@@ -621,15 +623,15 @@ flowchart TB
     style FLT fill:#e8f5e9
 ```
 
-#### Spring Boot 2.x vs 3.x
+#### The three starters
 
-| Feature | Boot 2.x Starter | Boot 3.x Starter |
-|---------|------------------|------------------|
-| Java Version | 11+ | 17+ |
-| Servlet API | `javax.servlet` | `jakarta.servlet` |
-| Auto-Config | `spring.factories` | `AutoConfiguration.imports` |
-| Caffeine | 2.x | 3.x |
-| Micrometer | 1.9.x | 1.13.x |
+| Feature | Boot 2.7 (deprecated in 0.7.0) | Boot 3.5 | Boot 4.0 to 4.2 |
+|---------|------------------|------------------|------------------|
+| Java Version | 11+ | 17+ | 17+ |
+| Servlet API | `javax.servlet` | `jakarta.servlet` 6.0 | `jakarta.servlet` 6.1 |
+| Auto-Config | `AutoConfiguration.imports`, `spring.factories` for older tools | `AutoConfiguration.imports` | `AutoConfiguration.imports` |
+| Caffeine | 2.x | 3.x | 3.x |
+| Micrometer managed by Spring Boot | 1.9.x | 1.15.x | 1.16.x to 1.18.x |
 
 #### Configuration Properties
 

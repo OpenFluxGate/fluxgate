@@ -10,7 +10,7 @@
 
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate</artifactId>
-    <version>0.5.0</version>
+    <version>0.7.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>FluxGate</name>
@@ -24,8 +24,10 @@
         <module>fluxgate-redis-ratelimiter</module>
         <module>fluxgate-spring-boot2-starter</module>
         <module>fluxgate-spring-boot3-starter</module>
+        <module>fluxgate-spring-boot4-starter</module>
         <module>fluxgate-control-support</module>
         <module>fluxgate-testkit</module>
+        <module>fluxgate-integration-tests</module>
         <module>fluxgate-benchmarks</module>
         <module>fluxgate-envoy-extauth</module>
         <module>fluxgate-samples</module>
@@ -47,10 +49,10 @@
         <caffeine.version>3.1.8</caffeine.version>
         <slf4j.version>2.0.18</slf4j.version>
         <!--
-          logback-classic for the tests of fluxgate-core and fluxgate-control-support: the version of
-          the public security-patched 1.6.x line (Java 11 runtime). A property, not a dependencyManagement entry, on purpose: managing
-          it here would override the Logback 1.2.x of the Spring Boot 2.7 BOM in the boot2 starter and
-          the Java 11 sample.
+          Logback for the tests of the modules without Spring Boot. This public line gets security
+          fixes and runs on Java 11. It is a property and not a managed dependency, because a managed
+          version would replace the older Logback of Spring Boot 2.7 in the Boot 2 starter and in the
+          Java 11 sample.
         -->
         <logback.version>1.6.5</logback.version>
         <lettuce.version>6.8.2.RELEASE</lettuce.version>
@@ -309,6 +311,13 @@
     <build>
         <pluginManagement>
             <plugins>
+                <!-- Sets the version of a release and of the next development line -->
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>versions-maven-plugin</artifactId>
+                    <version>2.26.0</version>
+                </plugin>
+
                 <!-- Compiler: Java ${java.version} baseline -->
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
@@ -450,7 +459,7 @@
                             <artifact>fluxgate-sample-filter</artifact>
                             <artifact>fluxgate-sample-standalone-java21</artifact>
                             <artifact>fluxgate-sample-standalone-java11</artifact>
-                            <artifact>fluxgate-testkit</artifact>
+                            <artifact>fluxgate-integration-tests</artifact>
                             <artifact>fluxgate-benchmarks</artifact>
                         </excludeArtifacts>
                     </configuration>
@@ -591,6 +600,20 @@
                     </execution>
                 </executions>
                 <configuration>
+                    <!-- The Central extension skips Maven's default deploy even for published
+                         modules. Select our release modules explicitly for the aggregate SBOM. -->
+                    <skipNotDeployed>false</skipNotDeployed>
+                    <excludeArtifactId>
+                        <artifactId>fluxgate-samples</artifactId>
+                        <artifactId>fluxgate-sample-mongo</artifactId>
+                        <artifactId>fluxgate-sample-redis</artifactId>
+                        <artifactId>fluxgate-sample-api</artifactId>
+                        <artifactId>fluxgate-sample-filter</artifactId>
+                        <artifactId>fluxgate-sample-standalone-java21</artifactId>
+                        <artifactId>fluxgate-sample-standalone-java11</artifactId>
+                        <artifactId>fluxgate-integration-tests</artifactId>
+                        <artifactId>fluxgate-benchmarks</artifactId>
+                    </excludeArtifactId>
                     <outputFormat>json</outputFormat>
                     <outputName>bom</outputName>
                     <schemaVersion>1.5</schemaVersion>

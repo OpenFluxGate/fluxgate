@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class RedisRuleChangeNotifierTest {
 
@@ -92,6 +94,18 @@ class RedisRuleChangeNotifierTest {
     } finally {
       notifier.close();
     }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"localhost:6379", "redis://n1:6379,n2:6379"})
+  void theErrorAboutANodeWithoutASchemeAsksForOne(String uri) {
+    RedisRuleChangeNotifier notifier = new RedisRuleChangeNotifier(uri, "channel");
+
+    assertThatThrownBy(() -> notifier.notifyChange("rule-id"))
+        .cause()
+        .isExactlyInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Every node needs its own scheme");
+    notifier.close();
   }
 
   @Test

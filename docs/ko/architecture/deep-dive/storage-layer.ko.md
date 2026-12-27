@@ -1,6 +1,6 @@
 # Storage Layer Deep Dive
 
-> 이 문서는 FluxGate **0.4**의 코드를 기준으로 합니다. 0.3.x에서 무엇이 바뀌었는지는
+> 이 문서는 FluxGate **0.7**의 코드를 기준으로 합니다. 0.3.x에서 무엇이 바뀌었는지는
 > [0.4 마이그레이션](../../operations/migration-0.4.ko.md)에, 전체 계층을 한 문서로 훑는 서술은
 > [아키텍처 Deep Dive](../../../ARCHITECTURE_DEEP_DIVE.ko.md)에 있습니다.
 
@@ -169,7 +169,13 @@ public BucketState tryConsume(String bucketKey, RateLimitBand band, long permits
  * @throws ScriptExecutionException if the Lua script fails or returns an unexpected result
  */
 public BucketState tryConsume(List<String> bucketKeys, List<RateLimitBand> bands, long permits) {
-  return evaluate(bucketKeys, bands, permits, false);
+  return evaluate(
+      bucketKeys,
+      bands,
+      permits,
+      false,
+      Collections.nCopies(bands.size(), 0L),
+      Collections.nCopies(bands.size(), ""));
 }
 
 /**
@@ -189,11 +195,22 @@ public BucketState tryConsume(List<String> bucketKeys, List<RateLimitBand> bands
  * @throws ScriptExecutionException if the Lua script fails or returns an unexpected result
  */
 public BucketState check(List<String> bucketKeys, List<RateLimitBand> bands, long permits) {
-  return evaluate(bucketKeys, bands, permits, true);
+  return evaluate(
+      bucketKeys,
+      bands,
+      permits,
+      true,
+      Collections.nCopies(bands.size(), 0L),
+      Collections.nCopies(bands.size(), ""));
 }
 
 private BucketState evaluate(
-    List<String> bucketKeys, List<RateLimitBand> bands, long permits, boolean checkOnly) {
+    List<String> bucketKeys,
+    List<RateLimitBand> bands,
+    long permits,
+    boolean checkOnly,
+    List<Long> revisions,
+    List<String> epochs) {
   Objects.requireNonNull(bucketKeys, "bucketKeys must not be null");
   Objects.requireNonNull(bands, "bands must not be null");
 
@@ -247,24 +264,35 @@ private BucketState evaluate(
     }
   }
 
-  // KEYS[1..n] = bucketKeys
-  // ARGV[1] = permits, ARGV[2] = max_bucket_ttl_seconds, then 5 values per band:
-  //   capacity, window_micros, algorithm_code, buckets_or_zero, window_end_micros_or_zero
-  // and, in check-only mode, a trailing "1"
-  String[] keys = bucketKeys.toArray(new String[0]);
-  String[] args = scriptArgs(permits, maxBucketTtlSeconds, bands);
-  if (checkOnly) {
-    args = Arrays.copyOf(args, args.length + 1);
-    args[args.length - 1] = CHECK_ONLY_FLAG;
+  // n buckets + n metadata + n rule/epoch fences. No legacy Java caller bypasses fences.
+  int count = bands.size();
+  if (revisions.size() != count || epochs.size() != count) {
+    throw new IllegalArgumentException("one revision and epoch required per band");
   }
+  String[] keys = new String[3 * count];
+  String[] args = Arrays.copyOf(scriptArgs(permits, maxBucketTtlSeconds, bands), 4 + 6 * count);
+  java.util.Map<String, Long> fenceRevisions = new java.util.HashMap<>();
+  for (int i = 0; i < count; i++) {
+    long revision = revisions.get(i);
+    if (revision < 0 || revision > 9_007_199_254_740_991L) {
+      throw new IllegalArgumentException(
+          "revision must be in the exact nonnegative Lua integer range");
+    }
+    keys[i] = bucketKeys.get(i);
+    keys[count + i] = metadataKey(keys[i]);
+    String epoch = Objects.requireNonNull(epochs.get(i), "epoch");
+    // Epoch changes reset buckets, never the monotonic rule fence.
+    keys[2 * count + i] = revisionKey(keys[i]);
+    Long previous = fenceRevisions.putIfAbsent(keys[2 * count + i], revision);
+    if (previous != null && previous.longValue() != revision) {
+      throw new IllegalArgumentException("inconsistent revisions for the same rule fence");
+    }
+    args[2 + 5 * count + i] = String.valueOf(revision);
+  }
+  args[args.length - 2] = checkOnly ? CHECK_ONLY_FLAG : "0";
+  args[args.length - 1] = "FENCED";
 
-  List<Long> result =
-      executeScriptWithFallback(
-          scripts.getTokenBucketConsumeSha(),
-          scripts.getTokenBucketConsumeScript(),
-          SCRIPT_NAME,
-          keys,
-          args);
+  List<Long> result = consumeAcrossPeriodEnd(keys, args, permits, bands);
 
   // [allowed, rejecting_band_index, min_remaining, micros_to_wait,
   //  reset_time_millis, limit, binding_band_index, redis_time_micros]
@@ -308,7 +336,11 @@ ARGV[base + 5]          달력 정렬 FIXED_WINDOW의 윈도 끝(epoch 마이크
 ARGV[3 + 5 * n]         "1" = check-only. 결정만 하고 허용이어도 아무것도 쓰지 않음
 ```
 
-배열 크기는 `2 + 5 * bands.size()`이고, check-only 모드면 하나 더 붙습니다. 앞의 두 값(permits,
+위의 배열은 짧은 형식입니다. 스크립트는 지금도 이 형식을 받아들이지만,
+0.5.0부터 Java 클라이언트는 대역마다 키 세 개(버킷, 정책, 리비전)와 `4 + 6 * n`개의 인자를 쓰는
+[확장 형식](../../../../fluxgate-redis-ratelimiter/README.md#extended-form)으로 보냅니다.
+
+짧은 형식의 배열 크기는 `2 + 5 * bands.size()`이고, check-only 모드면 하나 더 붙습니다. 앞의 두 값(permits,
 TTL 상한)은 대역 수와 무관하게 자리가 고정되어 있어서, 대역 i의 인덱스는 언제나
 `2 + 5 * (i - 1)`부터 다섯 칸입니다. 환불 스크립트(`token_bucket_refund.lua`)도 같은 배열 모양을
 쓰되 `ARGV[2]`에 TTL 상한 대신 소비 때 돌려받은 Redis 시각(`now_micros`, 결과 `[8]`)을 넣습니다.
@@ -385,7 +417,7 @@ for (RateLimitBand band : bands) {
 | Redis TIME 사용 | `System.nanoTime()` 대신 Redis 서버 시간 (Clock Drift 방지) |
 | 마이크로초 시간 기반 | Lua 5.1 double의 정확한 정수 범위(2^53) 안에 머무름 |
 | 한 번의 호출 = 넘겨받은 모든 대역 | 2패스로 처리, 전부 차감 또는 전무. `RedisRateLimiter`는 한 슬롯에 모인 여러 규칙의 대역을 한 번에 넘깁니다 |
-| 거부 시 토큰·카운터 미변경 | TOKEN_BUCKET·SLIDING_WINDOW 버킷의 TTL만 갱신 (만료가 없는 FIXED_WINDOW 카운터는 `PEXPIREAT`) |
+| 거부 시 차감 없음 | TOKEN_BUCKET·SLIDING_WINDOW 버킷의 TTL을 갱신 (만료가 없는 FIXED_WINDOW 카운터는 `PEXPIREAT`). 대역 설정이 바뀐 뒤의 첫 소비는 거부되어도 버킷을 새 설정에 맞춰 다시 씀 |
 | check-only | `check()`는 같은 결정을 하되 아무것도 차감하지 않음 |
 | 환불 | `refund()`가 규칙 간 보상을 위해 `now_micros`로 차감한 상태만 되돌림 |
 | binding 대역 보고 | 용량·리셋 시각을 HTTP 헤더에 쓸 수 있게 반환 |
@@ -826,6 +858,20 @@ DESIGN NOTES:
     the first sub-bucket k after whose departure total - freed + permits <= capacity sets the
     wait to (k + buckets) * sub_duration - now. A burst inside one sub-bucket therefore waits
     almost a whole window, not just until the next sub-bucket starts.
+12. A band may keep its label, and so its bucket, while its configuration changes. A new capacity
+    applies to the usage counted so far: a caller above a lowered limit waits until enough of it has
+    drained. A published rule (revision > 0) may change its window or algorithm only together with a
+    new counter epoch; without one the call fails with POLICY_RESET_REQUIRED. A rule without a
+    published revision has no epochs, so it has to keep working, and until a change has reached every
+    node, nodes with the old and with the new configuration take turns on the bucket:
+      - TOKEN_BUCKET: the usage counts on, at the new rate from now on. Usage above the capacity can
+        take many windows to drain, so the field 'debt_until' says when it is forgiven: about a
+        window after the change, or after the first call that finds such a bucket without the field,
+        as 0.5.0 left them. The expiry of the key cannot say it, because 'aside' may need the key.
+      - Any other change of window, sub-bucket count or algorithm: each configuration has a counter
+        of its own. The bucket holds the counter used last; the field 'aside' keeps the others
+        until they have no effect any more, and a configuration takes its counter up again on its
+        next turn. Starting over on every turn would lift the limit while the nodes disagree.
 
 PRECISION: Redis runs Lua 5.1, which has no integer type — every number is an
 IEEE-754 double with an exact integer range of 2^53 (about 9.0e15). Microseconds
@@ -919,7 +965,7 @@ Redis의 Lua 5.1에는 정수 타입이 없습니다. 모든 수가 IEEE-754 dou
 두 가지 대응이 함께 들어갔습니다.
 
 1. 시간 단위를 마이크로초로 낮춤 (1.76e15는 안전 범위)
-2. 해시에 쓰는 **모든** 값을 `string.format('%.0f', v)`로 통과시킴
+2. 해시에 쓰는 **시각과 토큰 수**를 모두 `string.format('%.0f', v)`로 통과시킴
 
 ```lua
 redis.call('HMSET', KEYS[i],
@@ -930,9 +976,9 @@ redis.call('HMSET', KEYS[i],
 0.3.x 문서와 주석의 **"정수 연산만 사용(integer arithmetic only)"** 은 사실이 아니었습니다.
 Lua 5.1에는 정수가 없습니다. 정확히 말하면 "double의 정확한 정수 범위 안에 머무르는 산술"입니다.
 
-중간 곱 `elapsed * capacity`는 두 항이 모두 크면 여전히 2^53을 넘을 수 있습니다. 헤더가 제시하는
-안전 조건은 `capacity × window_micros ≤ 2^53`입니다. 이후의 나눗셈이 토큰 오차를 1e-9 아래로
-유지하지만, 극단적 설정에서는 이 한계를 의식해야 합니다.
+중간 곱 `remainder * capacity`의 `remainder`는 윈도보다 짧으므로, 안전 조건은
+`capacity × window_micros ≤ 2^53`입니다. 이 조건을 넘는 TOKEN_BUCKET 대역은 Java가 Redis에 가기 전에
+`InvalidRuleConfigException`으로 거부합니다.
 
 ### 필드 이름이 바뀐 이유와 업그레이드 영향
 
@@ -954,16 +1000,23 @@ end
 
 ### 인자 파싱과 검증
 
+마지막 인자가 `FENCED`이면 확장 형식입니다. 이때 `band_count`는 `#KEYS / 3`, 인자 수는
+`4 + 6 * band_count`입니다.
+
 ```lua
-local band_count = #KEYS
+local extended = ARGV[#ARGV] == 'FENCED'
+local band_count = extended and (#KEYS / 3) or #KEYS
 if band_count < 1 then
     return redis.error_reply("at least one bucket key is required")
 end
-if #ARGV ~= 2 + 5 * band_count and #ARGV ~= 3 + 5 * band_count then
+if (extended and (#KEYS % 3 ~= 0 or #ARGV ~= 4 + 6 * band_count))
+    or (not extended and #ARGV ~= 2 + 5 * band_count and #ARGV ~= 3 + 5 * band_count) then
     return redis.error_reply(
         "expected " .. (2 + 5 * band_count) .. " arguments for " .. band_count .. " band(s)")
 end
-local check_only = #ARGV == 3 + 5 * band_count and ARGV[#ARGV] == '1'
+local check_only = extended and ARGV[#ARGV - 1] == '1'
+    or (not extended and #ARGV == 3 + 5 * band_count and ARGV[#ARGV] == '1')
+-- ... 모든 키를 한 번씩 읽어 타입, 저장된 값, 리비전을 확인 ...
 
 local permits = tonumber(ARGV[1])
 if permits == nil or permits <= 0 then
@@ -1007,6 +1060,7 @@ for i = 1, band_count do
     if alg == ALG_SLIDING_WINDOW and math.floor(win_micros / buckets) < 1000 then
         return redis.error_reply("sliding window sub-bucket must be at least 1 ms")
     end
+    -- ... 알고리즘 코드 확인, 설정이 바뀐 대역의 카운터 교대(note 12) ...
 
     capacities[i]    = capacity
     windows[i]       = win_micros
@@ -1016,9 +1070,9 @@ for i = 1, band_count do
 end
 ```
 
-인자 개수를 `2 + 5 * band_count`(check-only 플래그가 있으면 `3 + 5 * band_count`)로 검증하는 것이
-첫 방어선입니다. 개수가 맞지 않으면 인덱스가 어긋나 엉뚱한 값을 capacity로 읽게 되므로, 조용히 잘못
-동작하기 전에 거부합니다. 1 ms 미만 윈도와 1 ms 미만 서브 버킷은 0 나눗셈이나 정확한 정수 범위를
+인자 개수를 `2 + 5 * band_count`(check-only 플래그가 있으면 `3 + 5 * band_count`, 확장 형식은
+`4 + 6 * band_count`)로 검증하는 것이 첫 방어선입니다. 개수가 맞지 않으면 인덱스가 어긋나 엉뚱한
+값을 capacity로 읽게 되므로, 조용히 잘못 동작하기 전에 거부합니다. 1 ms 미만 윈도와 1 ms 미만 서브 버킷은 0 나눗셈이나 정확한 정수 범위를
 벗어나는 인덱스를 만들기 때문에 거부합니다. 환불 스크립트도 같은 조건을 같은 메시지로 거부합니다.
 
 ### Redis TIME과 TTL
@@ -1055,12 +1109,15 @@ TTL = min(max_bucket_ttl, max(1, ceil(window_seconds * 1.1)))
 규칙마다 한 번 WARN으로 알립니다.
 
 이 상한은 TOKEN_BUCKET과 SLIDING_WINDOW에만 걸립니다. FIXED_WINDOW 카운터는 `PEXPIREAT`로 윈도 끝에
-정확히 만료되므로 상한과 무관합니다.
+정확히 만료되므로 상한과 무관합니다. 대역 설정이 바뀌면 바뀌기 전의 사용량이 효력을 잃을 때까지 키가
+더 오래 남을 수 있습니다(`band_ttl`).
 
 ### Pass 1: 모든 대역을 읽고 확인만 한다
 
-Pass 1은 대역마다 상태를 읽고 요청을 서비스할 수 있는지 확인만 합니다. 쓰기는 하지 않습니다. 부족한
-대역을 만나도 **즉시 반환하지 않고** `reject()`로 기록한 뒤 다음 대역을 계속 확인합니다(헤더 note 10).
+스크립트는 모든 키를 먼저 읽고 검증합니다. 소비라면 이어서 정책 해시를 기록하고, 설정이 바뀐 대역의
+버킷을 새 설정에 맞춰 다시 씁니다(헤더 note 12). 그다음 Pass 1은 대역마다 요청을 서비스할 수 있는지
+확인만 하고, 토큰이나 카운터는 쓰지 않습니다. 부족한 대역을 만나도 **즉시 반환하지 않고** `reject()`로
+기록한 뒤 다음 대역을 계속 확인합니다(헤더 note 10).
 
 ```lua
 -- TOKEN_BUCKET
@@ -1071,7 +1128,6 @@ local tb_refills = {}   -- next refill timestamp (micros)
 local sw_sub_dur = {}   -- sub-bucket duration (micros)
 local sw_cur_sub = {}   -- current sub-bucket index
 local sw_sums    = {}   -- sum of active request counts
-local sw_raw     = {}   -- raw HGETALL output, reused in pass 2 to avoid a second round-trip
 
 -- FIXED_WINDOW
 local fw_counts  = {}   -- current counter value
@@ -1089,6 +1145,20 @@ end
 TOKEN_BUCKET 분기:
 
 ```lua
+-- Refill using the STORED rate before a capacity transition, then carry signed usage debt.
+-- Separate whole windows from the remainder so elapsed*capacity stays within the Java guard.
+local function refill(tokens, last_refill, capacity, window)
+    local elapsed = math.max(0, now_micros - last_refill)
+    local full_windows = math.floor(elapsed / window)
+    local remainder = elapsed - full_windows * window
+    local to_add = full_windows * capacity + math.floor(remainder * capacity / window)
+    local refilled = math.min(capacity, tokens + to_add)
+    local next_refill = last_refill
+    if to_add > 0 then next_refill = last_refill + math.floor(to_add / capacity * window) end
+    if refilled >= capacity then next_refill = now_micros end
+    return refilled, next_refill
+end
+
 for i = 1, band_count do
     local capacity   = capacities[i]
     local win_micros = windows[i]
@@ -1096,9 +1166,8 @@ for i = 1, band_count do
 
     -- ---- TOKEN_BUCKET ----
     if alg == ALG_TOKEN_BUCKET then
-        local data       = redis.call('HMGET', KEYS[i], 'tokens', 'last_refill_micros')
-        local cur_tokens = tonumber(data[1])
-        local last_refill = tonumber(data[2])
+        local cur_tokens  = tonumber(bucket_states[i][1])
+        local last_refill = tonumber(bucket_states[i][2])
 
         -- Missing bucket (or a 0.3.x bucket whose 'last_refill_micros' is absent):
         -- start full, which allows the initial burst.
@@ -1107,33 +1176,30 @@ for i = 1, band_count do
             last_refill = now_micros
         end
 
-        -- math.max handles a clock that moved backwards; math.min caps at one window so
-        -- elapsed * capacity stays inside the 2^53 safe range (the Java caller validates this).
-        local elapsed = math.min(math.max(0, now_micros - last_refill), win_micros)
-
-        -- Only whole tokens are credited, and the timestamp advances only by the time those
-        -- tokens cost, so the sub-token remainder is carried into the next call.
-        local to_add      = math.floor(elapsed * capacity / win_micros)
-        local next_refill = last_refill
-        if to_add > 0 then
-            next_refill = last_refill + math.floor(to_add * win_micros / capacity)
-        end
-        local refilled = math.min(capacity, cur_tokens + to_add)
-        if refilled >= capacity then
-            -- Bucket is full; no deficit to carry.
-            next_refill = now_micros
+        local refilled, next_refill
+        if tb_tokens[i] ~= nil then
+            refilled, next_refill = tb_tokens[i], tb_refills[i]
+        else
+            refilled, next_refill = refill(cur_tokens, last_refill, capacity, win_micros)
         end
 
         tb_tokens[i]  = refilled
         tb_refills[i] = next_refill
 
         if refilled < permits then
-            local tokens_needed = permits - refilled
-            local wait          = math.ceil(tokens_needed * win_micros / capacity)
-            local deficit       = capacity - refilled
-            local full_micros   = deficit > 0 and math.ceil(deficit * win_micros / capacity) or 0
-            local reset_millis  = math.floor((now_micros + full_micros) / 1000)
-            reject(i, refilled, wait, reset_millis)
+            -- Counted from the state the next request will find, not from now: a part of the next
+            -- token is already earned.
+            local from_tokens, from_micros = cur_tokens, last_refill
+            if changed_bands[i] then
+                from_tokens, from_micros = refilled, next_refill
+            end
+            local ready_micros = from_micros + math.ceil((permits - from_tokens) * win_micros / capacity)
+            local full_micros  = from_micros + math.ceil((capacity - from_tokens) * win_micros / capacity)
+            if debt_ends[i] then
+                ready_micros = math.min(ready_micros, debt_ends[i])
+                full_micros  = math.min(full_micros, debt_ends[i])
+            end
+            reject(i, math.max(0, refilled), math.max(1, ready_micros - now_micros), math.floor(full_micros / 1000))
         end
     ...
 ```
@@ -1143,7 +1209,7 @@ SLIDING_WINDOW 분기는 `HGETALL`로 현재 기하(`<index>@<sub_dur>`)의 서�
 
 ```lua
         if total + permits > capacity then
-            local remaining = capacity - total
+            local remaining = math.max(0, capacity - total)
             -- micros_to_wait (note 11): sub-bucket k stops counting at (k + buckets) * sub_dur, and
             -- the sub-buckets leave oldest first. Wait for the first one whose departure frees
             -- enough: total - freed + permits <= capacity. permits <= capacity, so the newest
@@ -1174,16 +1240,16 @@ FIXED_WINDOW 분기는 `{count, window_end_micros}`를 읽어 같은 윈도인�
         if count + permits > capacity then
             -- A counter must never be left without a TTL, or it would stay resident for good.
             if redis.call('PTTL', KEYS[i]) == -1 then
-                redis.call('PEXPIREAT', KEYS[i], string.format('%.0f', fixed_window_expire_millis(win_end)))
+                redis.call('PEXPIREAT', KEYS[i], string.format('%.0f', fixed_window_expire_millis(i, win_end)))
             end
-            local remaining    = capacity - count
+            local remaining    = math.max(0, capacity - count)
             local wait         = math.max(0, win_end - now_micros)
             local reset_millis = math.floor(win_end / 1000)
             reject(i, remaining, wait, reset_millis)
         end
 ```
 
-Pass 1이 끝나면 거부가 하나라도 있었을 때 TTL만 갱신하고 대기가 가장 긴 거부를 반환합니다.
+Pass 1이 끝나면 거부가 하나라도 있었을 때 TTL을 갱신하고 대기가 가장 긴 거부를 반환합니다.
 
 ```lua
 if rejection ~= nil then
@@ -1196,10 +1262,23 @@ end
 -- Refresh TTLs for TOKEN_BUCKET and SLIDING_WINDOW keys on the reject path.
 -- EXPIRE is a no-op on keys that do not exist yet; FIXED_WINDOW keys are not touched
 -- because PEXPIREAT (an absolute timestamp) must not be overridden with a relative one.
+-- The metadata of a consumption already got its TTL when it was written.
+-- ...
+local function band_ttl(i)
+    local needed_until = kept_until[i]
+    if algorithms[i] == ALG_FIXED_WINDOW then
+        -- The counter is not capped, and without its metadata a changed band would go unnoticed.
+        needed_until = math.max(needed_until, fixed_window_end(i))
+    end
+    return math.max(ttl_for_window(windows[i]), debt_ttls[i] or 0, math.ceil((needed_until - now_micros) / 1000000))
+end
 local function refresh_ttls()
     for j = 1, band_count do
-        if algorithms[j] == ALG_TOKEN_BUCKET or algorithms[j] == ALG_SLIDING_WINDOW then
-            redis.call('EXPIRE', KEYS[j], ttl_for_window(windows[j]))
+        if (algorithms[j] == ALG_TOKEN_BUCKET or algorithms[j] == ALG_SLIDING_WINDOW) and not keep_ttl[j] then
+            redis.call('EXPIRE', KEYS[j], band_ttl(j))
+            if extended and check_only then
+                redis.call('EXPIRE', KEYS[band_count + j], band_ttl(j))
+            end
         end
     end
 end
@@ -1210,11 +1289,9 @@ end
 이 부분이 미묘하지만 중요합니다.
 
 ```lua
-local to_add      = math.floor(elapsed * capacity / win_micros)
+local to_add = full_windows * capacity + math.floor(remainder * capacity / window)
 local next_refill = last_refill
-if to_add > 0 then
-    next_refill = last_refill + math.floor(to_add * win_micros / capacity)
-end
+if to_add > 0 then next_refill = last_refill + math.floor(to_add / capacity * window) end
 ```
 
 0.3.x는 성공 시 `last_refill`을 **현재 시각으로** 갱신했습니다. `math.floor`로 버려진 1토큰 미만의
@@ -1247,7 +1324,9 @@ end
 
 #### 거부 시 TTL만 갱신
 
-거부 경로가 아무 상태도 안 쓰는 것이 아니라 **만료 시각은 갱신합니다.** 헤더 note 4가 이유를 설명합니다.
+거부 경로가 아무 상태도 안 쓰는 것이 아니라 **만료 시각은 갱신합니다.** 대역 설정이 바뀐 뒤의 첫 소비는
+거부되더라도 새 설정으로 바꾼 버킷을 Pass 1 전에 이미 저장했습니다(note 12). 만료 시각을 갱신하는
+이유는 헤더 note 4가 설명합니다.
 
 > only the TTLs of TB/SW buckets are refreshed so buckets that see nothing but rejections still
 > expire on schedule.
@@ -1267,14 +1346,17 @@ FIXED_WINDOW 키는 건너뜁니다. 윈도 끝의 절대 시각(`PEXPIREAT`)을
 
 | 값 | 의미 | 계산 |
 |---|------|------|
-| `micros_to_wait` (`wait`) | **요청 1개**를 처리할 만큼 리필될 때까지 | `ceil(tokens_needed * window / capacity)` |
-| `reset_time_millis` (`reset_millis`) | 버킷이 **가득 찰** 시각 | `floor((now + ceil(deficit * window / capacity)) / 1000)` |
+| `micros_to_wait` | **요청 1개**를 처리할 만큼 리필될 때까지 | `max(1, last_refill + ceil((permits - tokens) * window / capacity) - now)` |
+| `reset_time_millis` | 버킷이 **가득 찰** 시각 | `floor((last_refill + ceil((capacity - tokens) * window / capacity)) / 1000)` |
+
+`tokens`와 `last_refill`은 저장된 값입니다. 0.5.1부터 대기 시간은 지금이 아니라 마지막 리필부터 셉니다.
+두 시각 모두 `debt_until`이 있으면 그보다 늦지 않습니다.
 
 ```
-용량 100, 윈도 60초, 현재 토큰 0, permits 1
+용량 100, 윈도 60초, 저장된 토큰 0, permits 1, 마지막 리필 뒤 0.2초
 
-wait        = ceil(1 * 60,000,000 / 100)   = 600,000 μs  = 0.6초
-full_micros = ceil(100 * 60,000,000 / 100) = 60,000,000 μs = 60초
+대기     = ceil(1 * 60,000,000 / 100)   - 200,000 = 400,000 μs    = 0.4초
+가득 참  = ceil(100 * 60,000,000 / 100) - 200,000 = 59,800,000 μs = 59.8초 뒤
 ```
 
 전자가 `Retry-After`가 되고, 후자가 `RateLimit-Reset`이 됩니다. 두 헤더가 다른 질문에 답하는 이유이며,
@@ -1326,7 +1408,8 @@ for i = 1, band_count do
         redis.call('HMSET', KEYS[i],
             'tokens',             string.format('%.0f', remaining),
             'last_refill_micros', string.format('%.0f', tb_refills[i]))
-        redis.call('EXPIRE', KEYS[i], ttl_for_window(win_micros))
+        if bucket_states[i][6] then redis.call('HDEL', KEYS[i], 'debt_until') end
+        redis.call('EXPIRE', KEYS[i], band_ttl(i))
         tb_tokens[i] = remaining   -- updated for reset_time_millis calculation below
 
         if binding_remaining == nil or remaining < binding_remaining then
@@ -1352,8 +1435,8 @@ if binding_alg == ALG_TOKEN_BUCKET then
     -- Time until the binding bucket is completely full again (computed AFTER consumption).
     local remaining   = tb_tokens[binding]   -- already updated in pass 2
     local deficit     = binding_capacity - remaining
-    local full_micros = deficit > 0 and math.ceil(deficit * windows[binding] / binding_capacity) or 0
-    reset_millis = math.floor((now_micros + full_micros) / 1000)
+    local full_micros = tb_refills[binding] + math.ceil(deficit * windows[binding] / binding_capacity)
+    reset_millis = math.floor(math.max(now_micros, full_micros) / 1000)
 
 elseif binding_alg == ALG_SLIDING_WINDOW then
     -- End of the current sub-bucket cycle (when all requests in current sub expire), rounded UP
@@ -1527,9 +1610,10 @@ private static final int DELETE_BATCH_SIZE = 500;      // UNLINK 배치 크기
 배치 크기의 의미: `UNLINK k1 k2 ... k100000`은 커맨드 하나가 거대해져 다시 이벤트 루프를 붙잡습니다.
 500개씩 나누면 각 커맨드가 짧게 끝나고 다른 요청이 사이에 끼어들 수 있습니다.
 
-`scanKeys`와 `unlink`는 모두 `RedisConnectionProvider`의 `default` 메서드이므로, 구형 서버나
-커스텀 프로바이더에서는 `keys` / `del`로 자동 강등됩니다. Lettuce 실패는 스크립트와 같은 규칙으로
-FluxGate 예외로 번역됩니다(`driverFailed`).
+`unlink`는 `RedisConnectionProvider`의 `default` 메서드이므로, 구형 서버나 커스텀 프로바이더에서는
+`del`로 자동 강등됩니다. SCAN은 강등되지 않습니다. 커스텀 프로바이더는 `scanKeys` 오버로드 중 하나를
+구현해야 하며, 그러지 않으면 `UnsupportedOperationException`이 납니다. Lettuce 실패는 스크립트와 같은
+규칙으로 FluxGate 예외로 번역됩니다(`driverFailed`).
 
 ---
 
@@ -1641,7 +1725,10 @@ public final class BucketState {
 
 ```java
 // RedisRateLimiter.java - 실제 코드 (규칙별 호출 경로)
-state = tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits);
+state =
+    revision != 0 || !epoch.isEmpty()
+        ? tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits, revision, epoch)
+        : tokenBucketStore.tryConsume(call.bucketKeys, call.bands, permits);
 ...
 RateLimitBand bindingBand = bandAt(call.bands, state.bandIndex());
 ```
@@ -1673,9 +1760,10 @@ RateLimitHeaderWriter
 | `limit` + `windowSeconds` | - | `RateLimit-Policy: <limit>;w=<window>` |
 | `retryAfterMillis` | `Retry-After` (거부 시, 최소 1) | 같음 |
 
-`-1`(알 수 없음)인 값은 헤더로 나가지 않습니다. `getRetryAfterSeconds()` 같은 헬퍼는
-`BucketState`가 아니라 `RateLimitHeaderWriter.retryAfterSeconds(RateLimitResponse)`에 있습니다.
-초 단위 변환은 HTTP 계층의 관심사이고, 저장소는 나노초까지의 사실만 전달합니다.
+`-1`(알 수 없음)인 값은 헤더로 나가지 않습니다. `Retry-After`의 초 단위 변환은
+`RateLimitHeaderWriter.retryAfterSeconds(RateLimitResponse)`가 합니다.
+`BucketState.getRetryAfterSeconds()`도 초 단위로 올린 값을 돌려주지만(기다릴 필요가 없으면 0),
+스타터는 쓰지 않습니다.
 
 ## MongoDB 규칙 저장소의 접근 제어 복사
 

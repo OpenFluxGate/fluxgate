@@ -81,6 +81,63 @@ class RequestContextFactoryTest {
     }
 
     @Test
+    void shouldNeverCollectACustomApiKeyHeader() {
+      MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users");
+      request.addHeader("X-Partner-Key", "partner-secret");
+      request.addHeader("X-Tenant-Id", "acme");
+
+      for (IdentitySource source : IdentitySource.values()) {
+        RequestContext context =
+            new RequestContextFactory(
+                    "X-Forwarded-For",
+                    false,
+                    null,
+                    true,
+                    Arrays.asList("x-partner-key", "x-tenant-id"),
+                    null,
+                    source,
+                    null,
+                    "x-PARTNER-key")
+                .create(request, "/api/users");
+
+        assertThat(context.getHeaders()).as(source.name()).containsOnlyKeys("X-Tenant-Id");
+        assertThat(context.getApiKey())
+            .as(source.name())
+            .isEqualTo(source == IdentitySource.PRINCIPAL ? null : "partner-secret");
+      }
+    }
+
+    /** A properties file keeps a space at the end of a value, but no header has one in its name. */
+    @Test
+    void shouldIgnoreASpaceAfterAHeaderName() {
+      MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users");
+      request.addHeader("X-Partner-Key", "partner-secret");
+      request.addHeader("X-Partner-User", "bob");
+      request.addHeader("X-Real-IP", "203.0.113.7");
+
+      RequestContext context =
+          new RequestContextFactory(
+                  "X-Real-IP ",
+                  true,
+                  null,
+                  true,
+                  Collections.singletonList("X-Partner-Key"),
+                  null,
+                  IdentitySource.HEADERS,
+                  "X-Partner-User ",
+                  "X-Partner-Key ")
+              .create(request, "/api/users");
+
+      assertThat(context)
+          .extracting(
+              RequestContext::getHeaders,
+              RequestContext::getApiKey,
+              RequestContext::getUserId,
+              RequestContext::getClientIp)
+          .containsExactly(Collections.emptyMap(), "partner-secret", "bob", "203.0.113.7");
+    }
+
+    @Test
     void shouldStillPopulateTheApiKeyFieldFromTheDenyListedHeader() {
       // X-API-Key is never copied into the headers map, but it is what identifies the caller.
       MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users");
@@ -268,6 +325,51 @@ class RequestContextFactoryTest {
 
       assertThat(context.getUserId()).isEqualTo("header-user");
       assertThat(context.getApiKey()).isEqualTo("header-key");
+    }
+  }
+
+  // Ways to read an unusual path
+
+  @Nested
+  class AlternativeEndpoints {
+
+    @Test
+    void shouldAddTheOtherWaysToReadAnUnusualPath() {
+      RequestContext context = factory(false, null).create(get("/api/../token"));
+
+      assertThat(context.getEndpoint()).isEqualTo("/token");
+      assertThat(context.getAlternativeEndpoints()).containsExactly("/api/../token");
+    }
+
+    @Test
+    void shouldAddNothingToAnOrdinaryPath() {
+      RequestContext context = factory(false, null).create(get("/api/token"));
+
+      assertThat(context.getEndpoint()).isEqualTo("/api/token");
+      assertThat(context.getAlternativeEndpoints()).isEmpty();
+    }
+
+    @Test
+    void shouldAddThePathWithTheSlashAtItsEnd() {
+      RequestContext context = factory(false, null).create(get("/api/token/"));
+
+      assertThat(context.getEndpoint()).isEqualTo("/api/token");
+      assertThat(context.getAlternativeEndpoints()).containsExactly("/api/token/");
+    }
+
+    @Test
+    void shouldKeepAnEndpointThatTheCallerChose() {
+      RequestContext ordinary = factory(false, null).create(get("/api/token"), "token");
+      RequestContext unusual = factory(false, null).create(get("/api/../token"), "token");
+
+      assertThat(ordinary.getEndpoint()).isEqualTo("token");
+      assertThat(ordinary.getAlternativeEndpoints()).isEmpty();
+      assertThat(unusual.getEndpoint()).isEqualTo("token");
+      assertThat(unusual.getAlternativeEndpoints()).containsExactly("/api/../token");
+    }
+
+    private MockHttpServletRequest get(String uri) {
+      return new MockHttpServletRequest("GET", uri);
     }
   }
 

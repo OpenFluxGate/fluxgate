@@ -7,13 +7,14 @@ on Java 21 / Spring Boot 3.
 
 This sample showcases:
 - Direct MongoDB connection for rule storage (the starter's `fluxgate.mongo.*` auto-configuration)
-- Direct Redis connection for rate limiting (`FluxgateConfig` builds the `RedisRateLimiter`)
+- Direct Redis connection for rate limiting (the starter's `fluxgate.redis.*` auto-configuration)
 - **Multiple rate limit filters with different rule sets**, registered by hand as
   `FilterRegistrationBean`s in `MultipleFiltersConfig` (no `@EnableFluxgateFilter`)
 - **LimitScope-based key resolution** (PER_IP, PER_USER, PER_API_KEY, CUSTOM)
 - **Composite key support** (IP + User ID combination)
 - **RequestContext customization** that derives a composite key attribute
-- **AOP-based rate limiting** with `@RateLimit` via `@EnableFluxgateAspect`, and a
+- **AOP-based rate limiting** with `@RateLimit` via `@EnableFluxgateAspect`, which needs
+  `spring-boot-starter-aop`, and a
   `@RestControllerAdvice` (`RateLimitExceptionHandler`) for `RateLimitExceededException`
 - Runtime rule management via REST API
 - Actuator health and Prometheus metrics
@@ -40,7 +41,7 @@ docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7.2.5-alpine
 
 > Run `./mvnw -B install -DskipTests` (JDK 21) once from the project root first, or
 > `./mvnw -B install -DskipTests -pl fluxgate-samples/fluxgate-sample-standalone-java21 -am` (JDK 21):
-> the samples depend on the `0.5.0` modules (see [Build Once](../README.md#build-once)).
+> the samples depend on the `0.5.1` modules (see [Build Once](../README.md#build-once)).
 
 ```bash
 ./mvnw spring-boot:run -pl fluxgate-samples/fluxgate-sample-standalone-java21
@@ -89,7 +90,8 @@ twice as fast.
 
 ### Step 1: Create the Rules
 
-`missing-rule-behavior` defaults to `DENY`: until a rule set exists, its endpoints answer 429.
+`missing-rule-behavior` defaults to `DENY`: until a rule set exists, its endpoints answer 429. A rule
+set that was missing is looked up again after 5 seconds.
 
 ```bash
 curl -X POST http://localhost:8085/api/admin/rules/standalone | jq
@@ -203,7 +205,9 @@ curl http://localhost:8085/api/test/info | jq
 Each registration also sets a servlet URL pattern (`/api/test/composite/*`,
 `/api/test/multi-filter/*`, `/api/test/*`); the include/exclude patterns above decide which of those
 requests the filter actually limits. All three filters share the `StandaloneRateLimitHandler` bean and
-the `RequestContextCustomizer`.
+the `RequestContextFactory`, which hands them the identity, proxy and request header settings of
+`fluxgate.ratelimit`.
+They also follow its `failure-behavior`, and `enabled: false` removes them.
 
 ### Important: Excluding Overlapping URL Patterns
 
@@ -240,7 +244,7 @@ The `LimitScopeKeyResolver` resolves rate limit keys based on the rule's `LimitS
 | `GLOBAL` | `"global"` | Single bucket for all requests |
 | `PER_IP` | `RequestContext.clientIp` | One bucket per IP address |
 | `PER_USER` | `RequestContext.userId` | One bucket per user (authenticated principal; `X-User-Id` only with the demo opt-in below) |
-| `PER_API_KEY` | `RequestContext.apiKey` | One bucket per API key (authenticated principal; `X-API-Key` only with the demo opt-in below) |
+| `PER_API_KEY` | `RequestContext.apiKey` | One bucket per API key (`X-API-Key`, only with the demo opt-in below) |
 | `CUSTOM` | `attributes.get(keyStrategyId)` | Custom key from RequestContext attributes |
 
 ## Composite Key (IP + User)
@@ -504,7 +508,9 @@ public class StandaloneJava21Application {
 }
 ```
 
-No `@EnableFluxgateFilter` here: the three servlet filters come from `MultipleFiltersConfig`.
+No `@EnableFluxgateFilter` here: the three servlet filters come from `MultipleFiltersConfig`. The
+`RateLimiter`, the rule repository, the rule set provider and the key resolver come from the starter's
+auto-configuration, which reads `fluxgate.redis.*`, `fluxgate.resilience.*` and `fluxgate.mongo.*`.
 
 ### MultipleFiltersConfig.java
 
@@ -515,15 +521,9 @@ registrations described under [Architecture](#architecture).
 
 Custom `FluxgateRateLimitHandler` used by the filters and the `@RateLimit` aspect. It:
 1. Looks up the rule set from MongoDB via `RateLimitRuleSetProvider`
-2. Applies rate limiting via Redis using `RedisRateLimiter`
+2. Applies rate limiting via Redis using `RateLimiter`
 3. Applies `fluxgate.ratelimit.missing-rule-behavior` when the rule set does not exist (`DENY`:
    429; `ALLOW`: allowed)
-
-### FluxgateConfig.java
-
-Redis beans only: `RedisRateLimiterConfig` (from `fluxgate.redis.uri`), `RedisTokenBucketStore` and
-`RedisRateLimiter`, and closes the connection on shutdown. MongoDB, the rule repository, the rule set
-provider and the key resolver come from the starter's auto-configuration.
 
 ### advice/RateLimitExceptionHandler.java
 

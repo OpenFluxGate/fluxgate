@@ -86,11 +86,12 @@ MongoDB도, 핸들러 클래스도 필요 없습니다. 스타터가 `Properties
 | `on-limit-exceed-policy` | `REJECT_REQUEST` | `REJECT_REQUEST` 또는 `WAIT_FOR_REFILL` (`fluxgate.ratelimit.wait-for-refill.*` 참고) |
 | `attributes` | `{}` | 규칙에 그대로 전달되는 자유 형식 맵 |
 | `matcher` | 모두 일치 | [매처](#매처) 참고 |
-| `bands` | `[]` | 제한 정의. [대역 키와 알고리즘](#대역-키와-알고리즘) 참고 |
+| `bands` | 필수, 하나 이상 | 제한 정의. [대역 키와 알고리즘](#대역-키와-알고리즘) 참고 |
 
-신원 스코프는 `fluxgate.ratelimit.identity.source`(기본 `PRINCIPAL`)를 따릅니다. 인증된 주체가 없는 상태에서
-`PER_USER`나 `PER_API_KEY`를 쓰면 `missing-key-behavior`가 결정합니다. 활성화된 `PER_API_KEY` 규칙이 있는데
-신원 소스가 API 키 헤더를 전혀 읽지 않으면 기동 시 WARN이 남습니다.
+신원 스코프는 `fluxgate.ratelimit.identity.source`(기본 `PRINCIPAL`)를 따릅니다. `PER_USER`는 인증된 주체가
+없을 때 `missing-key-behavior`가 결정합니다. API 키는 헤더에서만 읽으므로, 소스가 `PRINCIPAL`이면
+`PER_API_KEY`도 `missing-key-behavior`가 결정합니다. 활성화된 `PER_API_KEY` 규칙이 있는데 신원 소스가 그 헤더를
+전혀 읽지 않으면 기동 시 WARN이 남습니다.
 
 ## 매처
 
@@ -100,14 +101,25 @@ MongoDB도, 핸들러 클래스도 필요 없습니다. 스타터가 `Properties
 
 | 키 | 타입 | 설명 |
 |----|------|------|
-| `methods` | 목록 | HTTP 메서드. 예: `[GET, POST]`. `Locale.ROOT`로 대문자 변환. 비어 있으면 모든 메서드 |
+| `methods` | 목록 | HTTP 메서드. 예: `[GET, POST]`. `Locale.ROOT`로 대문자 변환. 비어 있으면 모든 메서드. `HEAD`는 별개의 메서드입니다. Spring은 `HEAD` 요청에도 `GET` 핸들러를 실행하므로 `[GET, HEAD]`로 쓰세요 |
 | `path-patterns` | 목록 | Ant 스타일 포함 패턴. 예: `[/api/**, /v2/**]`. 비어 있으면 모든 경로 |
 | `exclude-path-patterns` | 목록 | Ant 스타일 제외 패턴. 예: `[/api/health]`. 일치하는 경로는 포함 패턴에도 일치하더라도 선택되지 않습니다 |
 | `header-equals` | 맵 | 헤더 이름 → 정확히 일치해야 하는 값. 예: `x-tier: premium` |
 | `header-present` | 목록 | 요청에 존재해야 하는 헤더 이름 |
 
 헤더 이름은 대소문자를 구분하지 않습니다. 패턴은 Ant 규칙을 따릅니다. `?`는 한 문자, `*`는 한 세그먼트
-안, `**`는 여러 세그먼트에 걸치며, `**/`는 세그먼트 경계에서만 일치합니다.
+안, `**`는 여러 세그먼트에 걸치며, `**/`는 세그먼트 경계에서만 일치합니다. `/files/**`는 `/files`도 포함하고,
+`/files/*`는 `/files/`와 그 아래 한 세그먼트를 포함합니다. 제외 패턴은 끝에 슬래시 없이 쓰고, 매핑
+`/files/{*path}`는 `/files/**`로 쓰세요.
+
+`header-equals`와 `header-present`는 FluxGate가 요청 컨텍스트에 복사한 헤더만 볼 수 있고, 기본 설정에서는 아무 헤더도
+복사하지 않습니다. `fluxgate.ratelimit.collect-headers: true`로 켜고, 매처에 쓰는 헤더를 모두
+`fluxgate.ratelimit.header-allowlist`에 적으세요. 그렇지 않으면 규칙이 적용되지 않아 요청이 이 제한 없이
+통과합니다. `rule-sets`에 있는 이런 규칙은 기동 시 WARN으로 알려 주지만, MongoDB에서 읽은 규칙은 알려 주지
+않습니다. API 키 헤더와 `Authorization` 같은 자격 증명은
+[복사하지 않으므로](../customization/request-context.ko.md#헤더-수집) 매처에 쓸 수 없습니다.
+호출자는 헤더를 빼고 보낼 수도 있는데, 어느 규칙과도 맞지 않는 요청은 제한 없이 통과합니다. 모두에게
+제한이 필요하면 헤더 조건이 없는 규칙도 함께 두세요.
 
 ```yaml
 matcher:
@@ -183,7 +195,7 @@ Rate Limiting이 적용됩니다.
 
 | 키 | 효과 |
 |----|------|
-| `denied-ips` | 즉시 거부되는 CIDR (리미터를 조회하지 않으며, 필터는 대기 시간 없는 429로 응답) |
+| `denied-ips` | 즉시 거부되는 CIDR (리미터를 조회하지 않으며, 필터는 `Retry-After: 1`과 함께 429로 응답) |
 | `denied-keys` | 즉시 거부되는 해석된 키 값 |
 | `allowed-ips` | Rate Limiting을 완전히 **우회**하는 CIDR |
 | `allowed-keys` | Rate Limiting을 우회하는 해석된 키 값 |
@@ -204,10 +216,19 @@ access-control:
 
 ## 전체 예제
 
+규칙 `premium-writes`에는 `rule-sets` 위의 설정이 필요합니다. `x-tier` 헤더를 수집하고, API 키를
+`X-API-Key`에서 읽어야 하기 때문입니다. 이 `identity.source`에서는 로그인하지 않은 요청의 사용자를
+`X-User-Id`에서 읽으므로 `monthly-export-quota`도 영향을 받습니다. 세 헤더 모두 호출자가 보내는 값이니,
+게이트웨이가 채우거나 검사할 때만 이 설정을 사용하세요.
+
 ```yaml
 fluxgate:
   ratelimit:
     default-rule-set-id: public-api
+    collect-headers: true
+    header-allowlist: [x-tier]
+    identity:
+      source: PRINCIPAL_THEN_HEADERS
     rule-sets:
       - id: public-api
         description: Public API
@@ -232,7 +253,7 @@ fluxgate:
             priority: 10
             scope: PER_IP
             matcher:
-              methods: [GET]
+              methods: [GET, HEAD]
               path-patterns: [/api/**]
             bands:
               - capacity: 30
@@ -263,6 +284,7 @@ fluxgate:
 |------|------|
 | `id` 없는 룰 세트, 또는 같은 룰 세트 id 중복 | 기동 실패 |
 | `id` 없는 규칙, 또는 한 룰 세트 안에서 규칙 id 중복 | 기동 실패 |
+| `bands` 없는 규칙 | 기동 실패 |
 | `window` 누락, 또는 0이나 음수 | 기동 실패 |
 | 대역 `capacity`가 0이나 음수 | 기동 실패 |
 | 알 수 없는 `zone-id` | 기동 실패 (조용한 UTC 폴백 없음) |
@@ -271,6 +293,7 @@ fluxgate:
 | 한 규칙의 두 대역이 같은 라벨로 유도됨 | 기동 실패 |
 | `access-control`의 파싱할 수 없는 CIDR | 기동 실패 |
 | 활성화된 `PER_API_KEY` 규칙이 있는데 `identity.source`가 API 키 헤더를 읽지 않음 | WARN |
+| 활성화된 규칙의 헤더 조건에 FluxGate가 수집하지 않는 헤더가 있음 | WARN |
 
 ## 관련 문서
 

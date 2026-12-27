@@ -2,15 +2,15 @@
 
 [English](release-0.5.0-readiness.md)
 
-0.5.0은 소스 준비 단계입니다. Spring Boot 2·3 지원, Redis `KEYS`를 `SCAN`으로
+2026년 11월 20일에 출시한 0.5.0의 준비 과정을 기록한 문서입니다. Spring Boot 2·3 지원, Redis `KEYS`를 `SCAN`으로
 교체하는 변경, 별도로 출시하는 Studio UI 수정이 포함됩니다. 두 스타터 소스,
 Boot 2 Java 11 샘플, Maven 리액터 항목, Java 11 / Boot 2 CI를 `2423129`에서 복원했습니다.
 
 ## Spring 의존성 안내
 
-> **0.6.0에서 해소했습니다.** 두 스타터 모두 `spring-webmvc`를 더 이상 선언하지 않으므로 아래
+> **0.5.1에서 해소했습니다.** 두 스타터 모두 `spring-webmvc`를 더 이상 선언하지 않으므로 아래
 > MVC 테스트 항목 7건은 빌드에 해당하지 않습니다. Boot 2의 HTTP Invoker 항목은 Boot 2 스타터를
-> 제거할 때까지 남습니다. [0.6.0에서 해소한 기록](#closed-in-060)을 참고하세요.
+> 제거할 때까지 남습니다. [0.5.1에서 해소한 기록](#closed-in-051)을 참고하세요.
 
 Dependency Review는 두 스타터의 POM에서 MVC 항목 7건을 보고했습니다. 두 스타터 모두
 요청 제한 예외 매핑을 MockMvc로 검증하기 위해 `spring-webmvc`를 Maven `test` 스코프로
@@ -70,6 +70,9 @@ HTTP Invoker를 제거한 6.0.0 그대로입니다.
 | Boot 3 테스트 의존성 `spring-webmvc:6.2.19` | 2 | 재수용 | 0.6.0에서 MockMvc 테스트와 이 테스트 의존성 제거 | 2027-02-01 00:00 UTC (CI 예외 만료) |
 | Boot 2 선택 의존성 `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | 유지. 5.3.x 공개 수정 없음, HTTP Invoker 미사용 | Boot 2 스타터 제거 | 2027-02-01과 0.6.0 출시 중 먼저 오는 날 (코드상 만료 없음) |
 
+이 기록에서 0.6.0이라고 부른 릴리스는 0.7.0으로 나옵니다. FluxGate와 FluxGate Studio가 함께 쓰는
+첫 번호가 0.7.0이기 때문입니다.
+
 새 만료일은 0.6.0 준비 기간을 덮습니다. MockMvc 제거는 다른 0.6.0 변경과 따로 할 수 있으므로
 만료일 전에 `main`에 들어갈 수 있습니다. 두 스타터가 `spring-webmvc`를 더 이상 선언하지 않으면
 릴리스 검사는 날짜와 관계없이 통과합니다. 만료일까지 MockMvc 제거가 `main`에 들어가지 않으면
@@ -85,9 +88,9 @@ HTTP Invoker를 제거한 6.0.0 그대로입니다.
   전이로 들어오면 실패합니다.
 - 릴리스 워크플로는 게시 직전에 effective POM의 테스트 스코프와 만료일을 다시 확인합니다.
 
-<a id="closed-in-060"></a>
+<a id="closed-in-051"></a>
 
-### 0.6.0에서 해소한 기록
+### 0.5.1에서 해소한 기록
 
 Boot 2와 Boot 3 스타터는 이제 어떤 스코프로도 `spring-webmvc`를 선언하지 않습니다.
 `RateLimitExceededExceptionHandler` 시험은 모의 서블릿 요청 안에서 처리기를 직접 호출하고,
@@ -99,7 +102,7 @@ Spring MVC가 advice를 고를 때 쓰는 Spring Web 타입으로 같은 선택�
 | --- | --- | --- | --- |
 | Boot 2 테스트 의존성 `spring-webmvc:5.3.39` | 5 | 해소 | 스타터 POM에 `spring-webmvc`가 없다. 스타터 시험 classpath에 `DispatcherServlet`이 있으면 시험이 실패한다 |
 | Boot 3 테스트 의존성 `spring-webmvc:6.2.19` | 2 | 해소 | Boot 2와 같다 |
-| Boot 2 선택 의존성 `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | 유지, 코드상 만료 없음 | Boot 2 스타터와 함께 제거한다. 2027-02-01과 0.6.0 출시 중 먼저 오는 날 다시 검토한다 |
+| Boot 2 선택 의존성 `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | 유지, 코드상 만료 없음 | Boot 2 스타터와 함께 제거한다. 0.7.0 출시를 앞두고 2026-12-28에 검토했고, 5.3.x 공개 수정이 아직 없어 유지한다. 2027-02-01과 0.8.0 출시 중 먼저 오는 날 다시 검토한다 |
 
 이 상태는 다음 검사로 고정합니다.
 

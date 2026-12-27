@@ -142,16 +142,18 @@ public class FluxgateRateLimitFilter extends OncePerRequestFilter {
     long startTimeMs = System.currentTimeMillis();
 
     try {
-      String path = RequestPathResolver.resolve(request);
+      // One way to read the path that the patterns select is enough for a limit.
+      List<String> paths = RequestPathResolver.resolveAll(request);
+      String path = paths.get(0);
       populateRequestMdc(request, path);
 
-      if (shouldExclude(path)) {
+      if (paths.stream().allMatch(this::shouldExclude)) {
         log.debug("Path excluded from rate limiting: {}", path);
         filterChain.doFilter(request, response);
         return;
       }
 
-      if (!shouldInclude(path)) {
+      if (paths.stream().noneMatch(p -> shouldInclude(p) && !shouldExclude(p))) {
         log.debug("Path not included in rate limiting: {}", path);
         filterChain.doFilter(request, response);
         return;
@@ -216,9 +218,8 @@ contextFactory.create(request, path)  ───────┐
     │                                         │
     └─→ contextCustomizer.customize(builder, request) ← CUST
             │
-            ├─→ 헤더에서 X-Tenant-Id 추출
-            ├─→ Cloudflare IP 재정의
-            └─→ 커스텀 속성 추가
+            ├─→ 검증된 테넌트를 속성으로 추가
+            └─→ 그 밖의 커스텀 속성 추가
     ↓
 decide(context, permits) → handler.tryConsume(...)
     ↓
@@ -244,6 +245,7 @@ public final class RequestContext {
     private final String userId;      // 사용자 ID (선택)
     private final String apiKey;      // API 키 (선택)
     private final String endpoint;    // 요청 경로: /api/users/123
+    private final List<String> alternativeEndpoints;  // 특이하게 쓴 경로를 달리 읽은 결과
     private final String method;      // HTTP 메서드: GET, POST, ...
 
     /** HTTP 요청 헤더 (예: User-Agent, Referer, X-Request-Id) */
@@ -257,6 +259,9 @@ public final class RequestContext {
         this.userId = builder.userId;
         this.apiKey = builder.apiKey;
         this.endpoint = builder.endpoint;
+        Set<String> others = new LinkedHashSet<>(builder.alternativeEndpoints);
+        others.remove(builder.endpoint);
+        this.alternativeEndpoints = List.copyOf(others);
         this.method = builder.method;
         Map<String, String> headerCopy = newHeaderMap();
         headerCopy.putAll(builder.headers);
@@ -278,6 +283,7 @@ public final class RequestContext {
         private String userId;
         private String apiKey;
         private String endpoint;
+        private final Set<String> alternativeEndpoints = new LinkedHashSet<>();
         private String method;
         private final Map<String, String> headers = newHeaderMap();
         private final Map<String, Object> attributes = new HashMap<>();
@@ -286,6 +292,7 @@ public final class RequestContext {
         public Builder userId(String userId) { this.userId = userId; return this; }
         public Builder apiKey(String apiKey) { this.apiKey = apiKey; return this; }
         public Builder endpoint(String endpoint) { this.endpoint = endpoint; return this; }
+        public Builder alternativeEndpoint(String endpoint) { ... }
         public Builder method(String method) { this.method = method; return this; }
 
         public Builder header(String name, String value) { ... }
@@ -373,7 +380,8 @@ public interface RequestContextCustomizer {
 
 #### 📝 세 가지 구현 방식 비교
 
-같은 기능을 구현하는 세 가지 방법을 보여드립니다. **모두 동일하게 동작합니다.**
+같은 기능을 구현하는 세 가지 방법을 보여드립니다. `verifiedTenantId`는 먼저 실행되는 인증 필터가 사용자의
+테넌트를 확인한 뒤 설정하는 요청 속성입니다.
 
 **방식 1: 람다 표현식 (가장 간결)**
 
@@ -381,9 +389,9 @@ public interface RequestContextCustomizer {
 @Bean
 public RequestContextCustomizer requestContextCustomizer() {
     return (builder, request) -> {
-        String userId = request.getHeader("X-User-Id");
-        if (userId != null) {
-            builder.userId(userId);
+        Object tenant = request.getAttribute("verifiedTenantId");
+        if (tenant instanceof String) {
+            builder.attribute("tenantId", tenant);
         }
         return builder;
     };
@@ -404,9 +412,9 @@ public RequestContextCustomizer requestContextCustomizer() {
                 RequestContext.Builder builder,
                 HttpServletRequest request) {
             
-            String userId = request.getHeader("X-User-Id");
-            if (userId != null) {
-                builder.userId(userId);
+            Object tenant = request.getAttribute("verifiedTenantId");
+            if (tenant instanceof String) {
+                builder.attribute("tenantId", tenant);
             }
             return builder;
         }
@@ -424,10 +432,10 @@ public RequestContextCustomizer requestContextCustomizer() {
 @Component
 public class TenantContextCustomizer implements RequestContextCustomizer {
 
-    private final JwtParser jwtParser;  // 의존성 주입 가능
-    
-    public TenantContextCustomizer(JwtParser jwtParser) {
-        this.jwtParser = jwtParser;
+    private final TenantMemberships memberships;  // 의존성 주입 가능
+
+    public TenantContextCustomizer(TenantMemberships memberships) {
+        this.memberships = memberships;
     }
 
     @Override
@@ -435,18 +443,12 @@ public class TenantContextCustomizer implements RequestContextCustomizer {
             RequestContext.Builder builder,
             HttpServletRequest request) {
         
-        String userId = request.getHeader("X-User-Id");
-        if (userId != null) {
-            builder.userId(userId);
+        // 인증된 사용자의 테넌트를 조회하는 등의 복잡한 로직
+        Principal user = request.getUserPrincipal();
+        if (user != null) {
+            builder.attribute("tenantId", memberships.tenantOf(user.getName()));
         }
-        
-        // JWT 파싱 같은 복잡한 로직
-        String token = request.getHeader("Authorization");
-        if (token != null) {
-            Claims claims = jwtParser.parse(token);
-            builder.attribute("role", claims.getRole());
-        }
-        
+
         return builder;
     }
 }
@@ -461,9 +463,9 @@ public class TenantContextCustomizer implements RequestContextCustomizer {
 
 | 상황 | 추천 방식 |
 |------|----------|
-| 간단한 헤더 추출 (1~5줄) | 람다 표현식 |
+| 간단한 속성 추가 (1~5줄) | 람다 표현식 |
 | 여러 곳에서 재사용 | 별도 클래스 |
-| 다른 Bean 주입 필요 (JwtParser 등) | 별도 클래스 |
+| 다른 Bean 주입 필요 (테넌트 조회 서비스 등) | 별도 클래스 |
 | 단위 테스트 작성 필요 | 별도 클래스 |
 
 ---
@@ -476,8 +478,8 @@ public class TenantContextCustomizer implements RequestContextCustomizer {
 1. 당신이 작성한 코드 (람다든 클래스든)
    ┌────────────────────────────────────────┐
    │ return (builder, request) -> {        │
-   │     builder.userId(request.getHeader  │
-   │         ("X-User-Id"));               │
+   │     builder.attribute("tenantId",     │
+   │         verifiedTenant(request));     │
    │     return builder;                   │
    │ };                                    │
    └────────────────────────────────────────┘
@@ -541,22 +543,10 @@ public class RateLimitConfig {
   public RequestContextCustomizer requestContextCustomizer() {
     return (builder, request) -> {
       
-      // 1. 테넌트 ID 추출
-      String tenantId = request.getHeader("X-Tenant-Id");
-      if (tenantId != null) {
-        builder.attribute("tenantId", tenantId);
-      }
-
-      // 2. Cloudflare 뒤에 있는 경우 실제 IP 추출
-      String cfIp = request.getHeader("CF-Connecting-IP");
-      if (cfIp != null) {
-        builder.clientIp(cfIp);
-      }
-
-      // 3. 사용자 ID 추출
-      String userId = request.getHeader("X-User-Id");
-      if (userId != null) {
-        builder.userId(userId);
+      // 인증 필터가 사용자의 테넌트를 확인한 뒤 설정한 속성
+      Object tenant = request.getAttribute("verifiedTenantId");
+      if (tenant instanceof String) {
+        builder.attribute("tenantId", tenant);
       }
 
       return builder;
@@ -564,6 +554,12 @@ public class RateLimitConfig {
   }
 }
 ```
+
+커스터마이저는 마지막에 실행되므로 필터가 확인한 값을 덮어쓸 수 있습니다. 요청 헤더를 클라이언트 IP나
+사용자 ID로 복사하지 마세요. 호출자가 값을 바꿀 때마다 새 버킷을 받게 됩니다. 사용자 ID는
+`fluxgate.ratelimit.identity.source`로, 프록시 뒤의 클라이언트 IP는 `client-ip-header`,
+`trust-client-ip-header`, `trusted-proxies`로 설정합니다.
+[RequestContext 커스터마이징](ko/customization/request-context.ko.md)
 
 ---
 
@@ -597,7 +593,7 @@ public interface FluxgateRateLimitHandler {
         "Weighted permits are not supported by " + getClass().getName());
   }
 
-  /** 핸들러가 전혀 없을 때 쓰이는 최후 폴백. 모두 허용합니다. */
+  /** 모두 허용합니다. 핸들러가 없을 때는 실패 시 허용하도록 설정한 경우에만 쓰입니다. 기본값은 503 응답입니다. */
   FluxgateRateLimitHandler ALLOW_ALL = (context, ruleSetId) -> RateLimitResponse.allowed(-1, 0);
 }
 ```
@@ -1353,6 +1349,9 @@ fluxgate:bucket:{api-limits:per-ip-rule:ip:192.168.1.100}:100-per-60s
 `deleteAllBuckets()`가 `fluxgate:bucket:*`만 지우는 이유도 여기에 있습니다 — 이전 구현의
 `fluxgate:*`는 `fluxgate:ruleset:*`에 저장된 규칙 정의까지 삭제했습니다.
 
+버킷 옆에는 그 버킷이 따르는 정책 데이터가 `fluxgate:policy:<버킷 키>`에 저장되고, 게시된 규칙은 호출자마다
+리비전 키도 하나씩 가집니다. [키 구조](../fluxgate-redis-ratelimiter/README.md#redis-key-structure)
+
 ---
 
 ### 6.2 Lua 스크립트 (원자적 토큰 소비)
@@ -1363,7 +1362,9 @@ fluxgate:bucket:{api-limits:per-ip-rule:ip:192.168.1.100}:100-per-60s
 └── token_bucket_refund.lua    규칙 간 보상용 환불. 모든 대역을 먼저 검증한 뒤에만 기록
 ```
 
-**계약:**
+**계약:** 아래 계약과 6.1절의 Java 코드는 0.4의 짧은 형식입니다. 스크립트는 지금도 이 형식을 받아들이지만,
+0.5.0부터 Java 클라이언트는 대역마다 키 세 개와 리비전을 담은
+[확장 형식](../fluxgate-redis-ratelimiter/README.md#extended-form)으로 보냅니다.
 
 ```
 KEYS[1..n]    대역마다 하나의 버킷 키. 모두 같은 클러스터 슬롯에 있어야 합니다(한 규칙은 해시 태그로 보장)
@@ -1396,9 +1397,11 @@ ARGV[3 + 5 * n]     (선택) "1" = check-only, 아무것도 쓰지 않음
       'buckets must be >= 2 for SLIDING_WINDOW', 'unknown algorithm code: N'
 
 해시 필드: TOKEN_BUCKET  'tokens', 'last_refill_micros'
+                         'debt_until' → 낮춘 한도를 넘는 사용량을 용서하는 시각 (다음 허용 때 지움)
           SLIDING_WINDOW '<서브 버킷 인덱스>@<서브 버킷 길이 micros>' → count
           FIXED_WINDOW   'count', 'window_end_micros'  (키 끝에 ':fw')
-          (모두 string.format('%.0f', v)로 기록)
+          공통           'aside' → 같은 라벨의 다른 구성이 쓰던 카운터 (구성이 바뀐 뒤에만 있음)
+          (시각과 토큰 수는 string.format('%.0f', v)로 기록)
 TTL: TOKEN_BUCKET·SLIDING_WINDOW  min(max_bucket_ttl, max(1, ceil(window_seconds * 1.1)))
      FIXED_WINDOW                 PEXPIREAT 윈도 끝 (상한 적용 안 함)
 ```
@@ -1438,10 +1441,12 @@ for i = 1, band_count do
             cur_tokens  = capacity
             last_refill = now_micros
         end
-        -- max: 시계가 뒤로 간 경우 / min: 한 윈도로 클램프
-        local elapsed = math.min(math.max(0, now_micros - last_refill), win_micros)
+        -- max: 시계가 뒤로 간 경우. 지나간 윈도마다 용량 전체를 적립
+        local elapsed      = math.max(0, now_micros - last_refill)
+        local full_windows = math.floor(elapsed / win_micros)
+        local remainder    = elapsed - full_windows * win_micros
         -- 온전한 토큰만 적립하고 타임스탬프는 그 토큰들이 소요한 시간만큼만 전진 → 잔여분 이월
-        local to_add = math.floor(elapsed * capacity / win_micros)
+        local to_add = full_windows * capacity + math.floor(remainder * capacity / win_micros)
         ...
         if refilled < permits then
             reject(i, refilled, wait, reset_millis)   -- 즉시 반환하지 않고 다음 대역 확인
@@ -1477,7 +1482,7 @@ return {1, 0, binding_remaining, 0, reset_millis, binding_capacity, binding, now
 **정밀도 주의.** Redis의 Lua 5.1에는 정수 타입이 없고 모든 수는 IEEE-754 double입니다(정확한 정수
 범위 2^53 ≈ 9.0e15). epoch 마이크로초는 약 1.76e15로 안전하지만, **나노초는 약 1.76e18로 범위를
 벗어나** 기본 `%.14g` 직렬화에서 `1.76e+18`로 저장되었습니다. 그래서 시간 단위가 마이크로초이고
-해시에 쓰는 모든 값이 `string.format('%.0f', v)`를 통과합니다. "정수 연산만 사용"이라는 이전
+해시에 쓰는 시각과 토큰 수가 모두 `string.format('%.0f', v)`를 통과합니다. "정수 연산만 사용"이라는 이전
 주석은 사실이 아니었습니다.
 
 **Lua 스크립트가 중요한 이유:**
@@ -1672,12 +1677,21 @@ public class PollingReloadStrategy extends AbstractReloadStrategy {
   // pollForChanges(): 캐시에 있는 룰셋 ID마다 checkForChange()를 호출합니다.
   private void checkForChange(String ruleSetId) {
     try {
+      // 처음 확인할 때는 이 노드가 쓰고 있는 캐시의 룰셋과 비교합니다.
+      Optional<RateLimitRuleSet> served = cache.get(ruleSetId);
+      boolean firstCheck = !versionMap.containsKey(ruleSetId);
       Optional<RateLimitRuleSet> currentOpt = provider.findById(ruleSetId);
+      // 읽는 동안 Pub/Sub이 같은 수정을 기록했을 수 있으므로 저장소를 읽은 뒤에 봅니다.
+      Integer previousVersion = versionMap.get(ruleSetId);
+      if (previousVersion == null && firstCheck) {
+        previousVersion = served.map(this::computeVersion).orElse(null);
+      }
       if (currentOpt.isEmpty()) {
         // Rule set was deleted
-        Integer previousVersion = versionMap.remove(ruleSetId);
+        versionMap.remove(ruleSetId);
         if (previousVersion != null) {
           log.info("Rule set deleted: {}", ruleSetId);
+          cache.invalidate(ruleSetId);
           notifyListeners(RuleReloadEvent.forRuleSet(ruleSetId, ReloadSource.POLLING));
         }
         return;
@@ -1685,15 +1699,15 @@ public class PollingReloadStrategy extends AbstractReloadStrategy {
 
       RateLimitRuleSet current = currentOpt.get();
       int currentVersion = computeVersion(current);
-      Integer previousVersion = versionMap.get(ruleSetId);
+      versionMap.put(ruleSetId, currentVersion);
 
-      if (previousVersion == null) {
-        // First time seeing this rule set
-        versionMap.put(ruleSetId, currentVersion);
-      } else if (!previousVersion.equals(currentVersion)) {
+      if (previousVersion != null && !previousVersion.equals(currentVersion)) {
         // Rule set changed → 리스너를 순서대로 호출
-        versionMap.put(ruleSetId, currentVersion);
         notifyListeners(RuleReloadEvent.forRuleSet(ruleSetId, ReloadSource.POLLING));
+      } else if (served.isPresent()
+          && !served.get().getAccessControl().equals(current.getAccessControl())) {
+        // 허용·차단 목록만 바뀜 → 이벤트 없이 캐시만 비움 (이벤트는 카운터를 초기화합니다)
+        cache.invalidate(ruleSetId);
       }
     } catch (Exception e) {
       log.warn("Error checking rule set for changes: {}", ruleSetId, e);

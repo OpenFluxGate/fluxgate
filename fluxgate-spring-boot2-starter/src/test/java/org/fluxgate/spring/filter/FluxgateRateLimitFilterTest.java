@@ -20,6 +20,9 @@ import org.fluxgate.spring.util.TrustedProxies;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -1536,6 +1539,74 @@ class FluxgateRateLimitFilterTest {
     verify(handler).tryConsume(any(RequestContext.class), eq(RULE_SET_ID));
   }
 
+  // Ways to read an unusual path
+
+  @ParameterizedTest
+  @CsvSource({
+    // One way to read the path that is included and not excluded is enough for a limit.
+    "/api/../token, /api/**, '', true",
+    "/api/../token, /token, '', true",
+    "/api/../token, /other, '', false",
+    "/api/../token, /**, /token, true",
+    "/api/../token, /**, /api/**, true",
+    "/api/../token, /**, /**, false",
+    "/api/../token, /api/**, /api/*/token, false",
+    "/files/a%2Fb, /**, /files/**, false",
+    "/files/a%2Fb, /files/*, '', true",
+    "/files/%2F, /files/?, '', true",
+    "/api/;x=1/token, /api/*/token, '', true",
+    "/api%2F;x=1/token, /api/*/token, '', true",
+    "/api/v1;%2Ftoken, /api/*/token, '', true",
+    "/api/v1;%2Ftoken, /**, /api/v1, true",
+    // The session id in a link has another name when the session cookie has one.
+    "/, /**, /, false",
+    "/;SHOPSESSION=1A, /**, /, false",
+    "/js/app.js;SHOPSESSION=1A, /**, /**/*.js, false",
+    "/js/app.js;SHOPSESSION=1A, /js/*.js, '', true",
+    // A pattern can end with a slash. An exclude pattern does not need it.
+    "/files/, /files/, '', true",
+    "/files/, /files/*, '', true",
+    "/files, /files/, '', false",
+    "/files/, /**, /files, false",
+    "/files/, /files/*, /files, false",
+    "/files/, /**, /files/, true"
+  })
+  void shouldLimitAnUnusualPathInEveryWayToReadIt(
+      String uri, String include, String exclude, boolean limited) throws Exception {
+    filter =
+        filterBuilder()
+            .includePatterns(new String[] {include})
+            .excludePatterns(exclude.isEmpty() ? new String[0] : new String[] {exclude})
+            .build();
+    when(request.getRequestURI()).thenReturn(uri);
+    when(request.getContextPath()).thenReturn("");
+    when(request.getMethod()).thenReturn("POST");
+    when(request.getRemoteAddr()).thenReturn("192.168.1.100");
+    when(handler.tryConsume(any(RequestContext.class), eq(RULE_SET_ID)))
+        .thenReturn(RateLimitResponse.allowed(50, 0));
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    verify(handler, times(limited ? 1 : 0)).tryConsume(any(RequestContext.class), eq(RULE_SET_ID));
+    verify(filterChain).doFilter(request, response);
+  }
+
+  @Test
+  void shouldHandEveryWayToReadThePathToTheRules() throws Exception {
+    when(request.getRequestURI()).thenReturn("/api/../token");
+    when(request.getMethod()).thenReturn("POST");
+    when(request.getRemoteAddr()).thenReturn("192.168.1.100");
+    when(handler.tryConsume(any(RequestContext.class), eq(RULE_SET_ID)))
+        .thenReturn(RateLimitResponse.allowed(50, 0));
+
+    filter.doFilterInternal(request, response, filterChain);
+
+    ArgumentCaptor<RequestContext> contextCaptor = ArgumentCaptor.forClass(RequestContext.class);
+    verify(handler).tryConsume(contextCaptor.capture(), eq(RULE_SET_ID));
+    assertThat(contextCaptor.getValue().getEndpoint()).isEqualTo("/token");
+    assertThat(contextCaptor.getValue().getAlternativeEndpoints()).containsExactly("/api/../token");
+  }
+
   // ===== M28 / M-3: MDC handling =====
 
   @Test
@@ -1640,6 +1711,55 @@ class FluxgateRateLimitFilterTest {
 
     // Then
     assertThat(observed.get()).isEqualTo("page=2");
+  }
+
+  /** The page that sent the request can have a token in its address too. */
+  @Test
+  void shouldTreatTheQueryStringOfTheRefererTheSameWay() throws Exception {
+    String page = "https://app.example/reset?token=super-secret";
+    assertThat(refererDuringChain(filter, page)).isEqualTo("https://app.example/reset");
+    assertThat(refererDuringChain(filter, "https://app.example/"))
+        .isEqualTo("https://app.example/");
+
+    FluxgateRateLimitFilter withQueryStrings = filterBuilder().logQueryString(true).build();
+    assertThat(refererDuringChain(withQueryStrings, page)).isEqualTo(page);
+  }
+
+  /** A fragment can hold a token as well, and a path the id of a session. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "#access_token=super-secret",
+        ";jsessionid=super-secret",
+        ";jsessionid=super-secret?page=2#top",
+        "#top;v=1?token=super-secret"
+      })
+  void shouldCutTheRefererAtAFragmentOrASessionIdToo(String rest) throws Exception {
+    assertThat(refererDuringChain(filter, "https://app.example/cart" + rest))
+        .isEqualTo("https://app.example/cart");
+  }
+
+  /** Runs one allowed request and returns the MDC referer seen by the chain. */
+  private String refererDuringChain(FluxgateRateLimitFilter target, String referer)
+      throws Exception {
+    when(request.getRequestURI()).thenReturn("/api/users");
+    when(request.getMethod()).thenReturn("GET");
+    when(request.getRemoteAddr()).thenReturn("192.168.1.100");
+    when(request.getHeader("Referer")).thenReturn(referer);
+    when(handler.tryConsume(any(RequestContext.class), eq(RULE_SET_ID)))
+        .thenReturn(RateLimitResponse.allowed(50, 0));
+    String[] seen = new String[1];
+    doAnswer(
+            invocation -> {
+              seen[0] = MDC.get(FluxgateConstants.MdcKeys.REFERER);
+              return null;
+            })
+        .when(filterChain)
+        .doFilter(request, response);
+
+    target.doFilterInternal(request, response, filterChain);
+
+    return seen[0];
   }
 
   // ===== SPI hooks =====

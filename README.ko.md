@@ -1,10 +1,10 @@
 # FluxGate
 
-> [FluxGate 0.5.0](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.0)은 Spring Boot 2.7과 3용 스타터를 제공합니다. [릴리스 노트](docs/release-0.5.0.ko.md)와 [애플리케이션의 Spring 의존성 확인 방법](docs/release-0.5.0-readiness.ko.md#spring-의존성-안내)을 참고하세요.
+> [FluxGate 0.5.1](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.1)은 Spring Boot 2.7과 3용 스타터를 제공합니다. [변경 기록](CHANGELOG.md), [0.5.0 릴리스 노트](docs/release-0.5.0.ko.md)와 [애플리케이션의 Spring 의존성 확인 방법](docs/release-0.5.0-readiness.ko.md#spring-의존성-안내)을 참고하세요. 다음 릴리스인 0.7.0은 Spring Boot 4 스타터를 추가하고 Boot 2 스타터를 deprecated로 표시합니다([로드맵](ROADMAP.md)).
 
 
 [![Java](https://img.shields.io/badge/Java-11%2B-blue.svg)](https://openjdk.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-2.7.x%20%7C%203.x-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-2.7%20%7C%203.5%20%7C%204-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Build](https://github.com/OpenFluxGate/fluxgate/actions/workflows/maven-ci.yml/badge.svg)](https://github.com/OpenFluxGate/fluxgate/actions)
 [![Benchmark](https://img.shields.io/badge/Benchmark-Results-blueviolet.svg)](https://openfluxgate.github.io/fluxgate/benchmark/)
@@ -16,8 +16,8 @@
 >
 > | 데모 | 설명 | 링크 |
 > |------|------|------|
-> | **FluxGate Studio** | Rate Limit 규칙 관리를 위한 어드민 UI | [데모 열기](http://13.124.192.116:3000/) |
-> | **FluxGate API** | Swagger UI가 포함된 Rate Limiting API | [Swagger 열기](http://13.124.192.116:8080/swagger-ui/index.html) |
+> | **FluxGate Studio** | Rate Limit 규칙 관리를 위한 어드민 UI | [데모 열기](https://studio.openfluxgate.org/) |
+> | **FluxGate API** | Swagger UI가 포함된 Rate Limiting API | [Swagger 열기](https://demo.openfluxgate.org/swagger-ui/index.html) |
 
 **FluxGate**는 Java 애플리케이션을 위한 분산 Rate Limiting 프레임워크입니다. [Bucket4j](https://github.com/bucket4j/bucket4j)를 기반으로
 구축되었으며, Redis 기반 분산 Rate Limiting, MongoDB 규칙 관리, Spring Boot 통합을 제공합니다.
@@ -30,9 +30,9 @@
 ## 주요 기능
 
 - **분산 Rate Limiting** - 원자적 Lua 스크립트를 사용한 Redis 기반 토큰 버킷 알고리즘
-- **다중 대역 지원** - 여러 Rate Limit 계층 (예: 100/초 + 1000/분 + 10000/시간). 한 규칙의 모든 대역은 전부-또는-전무로 평가됩니다
+- **다중 대역 지원** - 여러 Rate Limit 계층 (예: 100/초 + 1000/분 + 10000/시간). 한 규칙의 모든 대역을 함께 평가해 전부 허용하거나 전부 거부합니다
 - **세 가지 알고리즘** - `TOKEN_BUCKET`(기본), `SLIDING_WINDOW`, `FIXED_WINDOW`. 마지막은 임의의 시간대에서 달력 기준 `DAILY` / `WEEKLY` / `MONTHLY` 쿼터를 지원합니다
-- **규칙 매칭** - 경로 패턴, HTTP 메서드, 헤더 조건으로 규칙이 적용될 요청을 고릅니다. MongoDB와 YAML(`fluxgate.ratelimit.rule-sets`) 모두 지원합니다
+- **규칙 매칭** - 경로 패턴, HTTP 메서드, 헤더 조건으로 규칙이 적용될 요청을 고릅니다. 헤더 조건에는 [`collect-headers`](docs/ko/customization/request-context.ko.md#헤더-수집) 설정이 필요합니다. MongoDB와 YAML(`fluxgate.ratelimit.rule-sets`) 모두 지원합니다
 - **동적 규칙 관리** - 재시작 없이 MongoDB에서 규칙 저장 및 업데이트
 - **Spring Boot 자동 설정** - 바로 동작합니다. Rate Limit 핸들러를 스타터가 직접 제공합니다
 - **인메모리 모드** - `fluxgate.ratelimit.mode=IN_MEMORY`로 인프라 없이 단일 인스턴스 Limiter 사용
@@ -110,15 +110,17 @@ FluxGate가 MongoDB에서 정책을 읽고 Redis에서 사용량을 계산합니
 | **fluxgate-core** | 핵심 Rate Limiting 엔진, SPI, Bucket4j 인메모리 Limiter |
 | **fluxgate-redis-ratelimiter** | Lua 스크립트를 사용한 Redis 기반 분산 Rate Limiter |
 | **fluxgate-mongo-adapter** | 동적 규칙 관리를 위한 MongoDB 어댑터 |
+| **fluxgate-spring-boot4-starter** | Boot 4.0.10·4.1.3·4.2.0, Java 17, Servlet 6.1. [설치](fluxgate-spring-boot4-starter/README.ko.md) |
 | **fluxgate-spring-boot3-starter** | Spring Boot 3.x 자동 설정 (Java 17+, jakarta.servlet) |
-| **fluxgate-spring-boot2-starter** | Spring Boot 2.7.x 자동 설정 (Java 11+, `javax.servlet`). 기능은 동일하며 **Spring Boot 2.7.x가 필요합니다** ([README](fluxgate-spring-boot2-starter/README.md)) |
+| **fluxgate-spring-boot2-starter** | **0.7.0에서 deprecated, 0.8.0에서 제거.** Spring Boot 2.7.x 자동 설정 (Java 11+, `javax.servlet`). 기능은 동일하며 **Spring Boot 2.7.x가 필요합니다** ([이전 안내](fluxgate-spring-boot2-starter/README.md#deprecated-in-070)) |
 | **fluxgate-control-support** | 컨트롤 플레인 보조: `@NotifyRuleChange` / `@NotifyFullReload` 와 Redis 규칙 변경 통지기 |
-| **fluxgate-testkit** | 통합 테스트 유틸리티 |
+| **fluxgate-testkit** | 애플리케이션 시험용 라이브러리: 인메모리 핸들러, 규칙 빌더, JUnit 5 확장, HTTP 헤더 어서션, 장애 주입. 0.7.0부터 Maven Central에 게시하며 `fluxgate-core`에만 의존 ([README](fluxgate-testkit/README.md)) |
+| **fluxgate-integration-tests** | SDK의 MongoDB·Redis 종단 간 시험 (배포되지 않음) |
 | **fluxgate-benchmarks** | JMH 벤치마크 (배포되지 않음) |
 | **fluxgate-envoy-extauth** | 기존 엔진과 MongoDB·Redis 어댑터를 사용하는 Envoy Gateway 외부 판정 서비스 |
 | **fluxgate-samples** | 다양한 사용 사례를 보여주는 샘플 애플리케이션 |
 
-이 저장소는 Rate Limiting 엔진, MongoDB·Redis 어댑터, Spring Boot 스타터와 선택적으로 배포하는 `fluxgate-envoy-extauth` 서비스를 담당합니다. 스타터·어댑터는 애플리케이션 라이브러리이며 testkit·벤치마크·샘플은 개발을 지원합니다. Maven 모듈을 각각 별도 서비스로 배포할 필요는 없습니다. 별도 [FluxGate Studio 저장소](https://github.com/openfluxgate/fluxgate-studio)가 관리 API와 웹 UI를 담당합니다. 로컬 Git worktree는 개발용 checkout이며 추가 모듈이나 릴리스 구성물이 아닙니다.
+이 저장소는 Rate Limiting 엔진, MongoDB·Redis 어댑터, Spring Boot 스타터와 선택적으로 배포하는 `fluxgate-envoy-extauth` 서비스를 담당합니다. 스타터·어댑터는 애플리케이션 라이브러리이고, testkit은 애플리케이션의 테스트에서만 쓰는(`test` scope) 라이브러리입니다. 통합 시험·벤치마크·샘플은 개발을 지원합니다. Maven 모듈을 각각 별도 서비스로 배포할 필요는 없습니다. 별도 [FluxGate Studio 저장소](https://github.com/openfluxgate/fluxgate-studio)가 관리 API와 웹 UI를 담당합니다. 로컬 Git worktree는 개발용 checkout이며 추가 모듈이나 릴리스 구성물이 아닙니다.
 
 ## 빠른 시작
 
@@ -133,20 +135,47 @@ Limiter로, 첫 데모나 단일 인스턴스 서비스에 적합합니다. **�
 
 - Java 17+ 및 Maven 3.8+ (경로 A)
 - 기존 Spring Boot 웹 애플리케이션; 아래 예제에 `/api/hello` 컨트롤러를 포함합니다.
-- Java 11과 Spring Boot 2.7에서는 [Boot 2 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.0)를 사용합니다.
+- Java 11과 Spring Boot 2.7에서는 [Boot 2 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.1)를 사용합니다. 이 스타터는 0.7.0에서 deprecated되고 0.8.0에서 제거되며, 0.8.0부터 모든 FluxGate 모듈은 Java 17 이상이 필요합니다. [Boot 2 deprecation 안내](fluxgate-spring-boot2-starter/README.md#deprecated-in-070)를 참고하세요.
+- Spring Boot 4.0, 4.1, 4.2에서는 0.7.0부터 제공하는 Boot 4 스타터를 사용합니다. [Spring Boot 4](#spring-boot-4)를 참고하세요.
 - Docker (경로 B, Redis/MongoDB 시작용)
 
-아래 예제처럼 애플리케이션의 `pom.xml`에 [Maven Central의 Boot 3 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.5.0)를 추가하세요.
-스타터와 함께 사용하는 FluxGate 어댑터에는 같은 그룹 `io.github.openfluxgate`와 버전 `0.5.0`을 지정합니다.
+아래 예제처럼 애플리케이션의 `pom.xml`에 [Maven Central의 Boot 3 스타터](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.5.1)를 추가하세요.
+스타터와 함께 사용하는 FluxGate 어댑터에는 같은 그룹 `io.github.openfluxgate`와 버전 `0.5.1`을 지정합니다.
 Spring 호환 범위와 아직 확정하지 않은 LTS 보안 지원 범위는
 [지원 표](GOVERNANCE.md#supported-spring-boot-and-java-matrix)와
-[보안 정책](SECURITY.md#050-source-preparation)에 명시했습니다.
+[보안 정책](SECURITY.md#support-scope-of-05x)에 명시했습니다.
+
+#### Spring Boot 4
+
+0.7.0부터 Spring Boot 4 애플리케이션은 `fluxgate-spring-boot4-starter`를 사용합니다. Java 17 이상이
+필요하며 Boot 4.0.10, 4.1.3, 4.2.0을 JDK 17, 21, 25에서 시험했습니다. 애노테이션, 속성, 필터,
+aspect, 헬스, 메트릭은 Boot 3 스타터와 같으므로 Boot 3에서 옮길 때는 스타터 좌표를 바꿉니다.
+`@RateLimit`을 쓰면 `spring-boot-starter-aop`도 `spring-boot-starter-aspectj`로 바꾸세요. 한 애플리케이션에는 FluxGate 스타터를 하나만 넣습니다.
+
+```xml
+<!-- Spring Boot 4.x (Java 17+) -->
+<dependency>
+    <groupId>io.github.openfluxgate</groupId>
+    <artifactId>fluxgate-spring-boot4-starter</artifactId>
+    <version>0.7.0</version>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc</artifactId>
+</dependency>
+```
+
+Redis와 MongoDB 모듈은 모든 스타터에서 선택(optional) 의존성이라 Maven이 자동으로 추가하지 않습니다.
+사용할 때는 `fluxgate-redis-ratelimiter`나 `fluxgate-mongo-adapter`를 직접 선언하세요. 0.7.0이 Maven Central에
+올라가기 전에는 이 저장소에서 `./mvnw -pl fluxgate-spring-boot4-starter -am install -DskipTests`로
+설치하고 `0.7.0-SNAPSHOT`을 사용합니다. [Boot 4 스타터 안내](fluxgate-spring-boot4-starter/README.ko.md)
 
 ---
 
 ### 경로 A — 인메모리 (인프라 불필요)
 
-기존 Spring Boot 3 웹 애플리케이션에 아래 단계를 적용합니다.
+기존 Spring Boot 3 웹 애플리케이션에 아래 단계를 적용합니다. Spring Boot 4에서는 A-1 단계와 B-2의
+스타터 대신 위의 두 의존성을 사용합니다. 나머지 단계는 같습니다.
 실행 시 Redis·MongoDB 없이 클라이언트 IP별 분당 5건 제한을 적용합니다.
 
 #### A-1. 의존성 추가
@@ -156,7 +185,7 @@ Spring 호환 범위와 아직 확정하지 않은 LTS 보안 지원 범위는
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot3-starter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 <dependency>
     <groupId>org.springframework.boot</groupId>
@@ -273,8 +302,8 @@ Content-Type: application/problem+json;charset=UTF-8
  "detail":"Rate limit exceeded, retry after 12 seconds","retryAfterMillis":11923}
 ```
 
-> **검증 완료** — 위 출력은 0.4 개발 브랜치(`feature/review-overhaul`)로 빌드한 샘플 앱을 실제로
-> 실행해 캡처했습니다. 실제로 보게 되는 수치는 규칙에 따라 달라집니다.
+> **검증 완료** — 위 출력은 이 설정으로 실행한 애플리케이션에서 캡처했습니다. 실제로 보게 되는
+> 수치는 규칙에 따라 달라집니다.
 
 ---
 
@@ -283,7 +312,7 @@ Content-Type: application/problem+json;charset=UTF-8
 #### B-1. Redis 시작
 
 ```bash
-git clone --depth 1 --branch v0.5.0 https://github.com/OpenFluxGate/fluxgate.git
+git clone --depth 1 --branch v0.5.1 https://github.com/OpenFluxGate/fluxgate.git
 cd fluxgate
 # docker/infra/redis-standalone.yml이 프로젝트에 포함되어 있습니다 (포트는 127.0.0.1에만 바인딩)
 docker compose -f docker/infra/redis-standalone.yml up -d
@@ -296,19 +325,21 @@ docker compose -f docker/infra/redis-standalone.yml up -d
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot3-starter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 <!-- Redis Rate Limiter (Lua 기반, 원자적) -->
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-redis-ratelimiter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
 
 #### B-3. `application.yml` 설정
 
-경로 A-3의 프로그래매틱 `ruleSetProvider` 빈을 그대로 유지하거나, MongoDB로 동적 규칙을 사용하세요 (아래 참고). yml에서 Redis만 활성화하면 됩니다:
+경로 A-3의 프로그래매틱 `ruleSetProvider` 빈을 그대로 유지하거나, MongoDB로 동적 규칙을 사용하세요 (아래 참고).
+yml에서 Redis를 활성화하고 `mode`를 `AUTO`로 바꿉니다. 경로 A의 `IN_MEMORY`를 그대로 두면 제한이 인스턴스마다
+따로 적용됩니다:
 
 ```yaml
 fluxgate:
@@ -341,7 +372,7 @@ Maven 의존성 추가:
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-mongo-adapter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
 
@@ -357,7 +388,7 @@ fluxgate:
     ddl-auto: create        # 최초 시작 시 인덱스 생성
 ```
 
-**규칙 시딩** (매칭 규칙이 없으면 아무것도 제한되지 않습니다):
+**규칙 시딩** (맞는 규칙이 생기기 전에는 `missing-rule-behavior: DENY` 때문에 모든 요청이 503을 받습니다):
 
 ```bash
 # mongosh 사용 (https://www.mongodb.com/try/download/shell 에서 설치)
@@ -368,6 +399,7 @@ db.rate_limit_rules.insertOne({
   enabled: true,
   ruleSetId: "api-limits",
   scope: "PER_IP",
+  keyStrategyId: "ip",
   onLimitExceedPolicy: "REJECT_REQUEST",
   bands: [{ capacity: NumberLong(10), windowSeconds: NumberLong(60) }]
 })
@@ -375,7 +407,8 @@ db.rate_limit_rules.insertOne({
 ```
 
 또는 `fluxgate-samples/fluxgate-sample-mongo`의 프로그래매틱 시더를 사용하세요
-([samples/README](fluxgate-samples/README.md) 참고).
+([samples/README](fluxgate-samples/README.md) 참고). 이 시더는 룰셋 `api-gateway-rules`를 만들므로
+`default-rule-set-id`를 이 값으로 바꾸세요. 한도는 B-6 단계의 예보다 높습니다.
 
 #### B-5. 필터 활성화
 
@@ -412,7 +445,11 @@ Limiter 실패나 룰셋 없음은 클라이언트가 너무 많은 요청을 �
 이때 `fluxgate.ratelimit.trusted-proxies`에 신뢰 프록시 CIDR도 함께 지정하세요.
 
 테스트에서는 `fluxgate-testkit`이 인메모리 배선을 `FluxgateInMemoryExtension`과 `FluxgateTestRules`로
-포장해 제공합니다. [fluxgate-testkit/README.md](fluxgate-testkit/README.md)를 참고하세요.
+포장하고, HTTP 응답을 확인하는 헤더 어서션과 실패하는 핸들러를 제공합니다.
+[fluxgate-testkit/README.md](fluxgate-testkit/README.md)를 참고하세요. `test` scope로
+`io.github.openfluxgate:fluxgate-testkit:0.7.0`을 추가합니다. 0.7.0 이상을 쓰세요. Maven Central의
+`0.1.0`, `0.1.1`은 빈 JAR입니다. 인메모리 제한기는 토큰 버킷 판정은 Redis와 같지만 sliding·fixed window는
+근사만 합니다. 차이는 [testkit README](fluxgate-testkit/README.md#in-memory-and-redis)에 정리했습니다.
 
 ## 배포 패턴
 
@@ -465,7 +502,7 @@ fluxgate:
 | 샘플 | 포트 | 설명 |
 |------|------|------|
 | **fluxgate-sample-standalone-java21** | 8085 | MongoDB + Redis 직접 통합 풀스택. `@RateLimit` 애스펙트 포함 |
-| **fluxgate-sample-standalone-java11** | 8085 | 동일한 스택의 Java 11 / Spring Boot 2.7 버전 |
+| **fluxgate-sample-standalone-java11** | 8085 | 동일한 스택의 Java 11 / Spring Boot 2.7 버전. 0.8.0에서 Boot 2 스타터와 함께 제거 |
 | **fluxgate-sample-redis** | 8082 | Redis 백엔드 Rate Limit 서비스 |
 | **fluxgate-sample-mongo** | 8081 | MongoDB 규칙 관리 |
 | **fluxgate-sample-filter** | 8083 | HTTP로 Rate Limit을 조회하는 자동 필터 클라이언트 앱 |
@@ -505,18 +542,18 @@ curl http://localhost:8083/api/hello
 | 프로퍼티 | 기본값 | 설명 |
 |----------|--------|------|
 | `fluxgate.redis.enabled` | `false` | Redis Rate Limiter 활성화 |
-| `fluxgate.redis.uri` | `redis://localhost:6379` | Redis 연결 URI (클러스터는 쉼표로 호스트 구분) |
-| `fluxgate.redis.mode` | `auto` | `standalone`, `cluster`, `auto` (자동 감지) |
+| `fluxgate.redis.uri` | `redis://localhost:6379` | Redis 연결 URI. 클러스터는 URI 여러 개를 쉼표로 구분하고 노드마다 스킴을 붙입니다: `redis://node1:6379,redis://node2:6379`. 모든 노드에 첫 번째 URI의 사용자 이름과 비밀번호를 씁니다 |
+| `fluxgate.redis.mode` | `auto` | `standalone`, `cluster`, `auto` (URI에 노드가 여러 개면 클러스터). 노드를 하나만 적고 `cluster`를 쓰려면 실제 Redis Cluster여야 하고, 노드가 알리는 주소에 애플리케이션이 접속할 수 있어야 합니다 |
 | `fluxgate.redis.timeout-ms` | `5000` | 커맨드 타임아웃 |
 | `fluxgate.redis.fail-fast` | `false` | Redis 연결 실패 시 기동 실패. 기본값은 지연 연결 + 백그라운드 재연결 |
-| `fluxgate.redis.max-bucket-ttl` | `7d` | 버킷 TTL 상한. 긴 윈도에서 위조 가능한 신원 키가 점유할 수 있는 Redis 메모리를 제한합니다 |
+| `fluxgate.redis.max-bucket-ttl` | `7d` | `TOKEN_BUCKET`과 `SLIDING_WINDOW` 버킷의 TTL 상한. 긴 윈도에서 위조 가능한 신원 키가 점유할 수 있는 Redis 메모리를 제한합니다 |
 | `fluxgate.mongo.enabled` | `false` | MongoDB 어댑터 활성화 |
-| `fluxgate.mongo.uri` | `mongodb://localhost:27017/fluxgate` | MongoDB 연결 URI. 인증이 필요한 경우 `mongodb://user:pass@host:27017/db?authSource=admin` 형식 사용 (빠른 시작의 docker/infra/mongo.yml 자격증명 참고) |
+| `fluxgate.mongo.uri` | `mongodb://localhost:27017/fluxgate` | MongoDB 연결 URI. 인증이 필요한 경우 `mongodb://user:pass@host:27017/db?authSource=admin` 형식 사용 (빠른 시작의 docker/infra/mongo.yml 자격증명 참고). 사용자 이름과 비밀번호의 `/`, `?`, `%`, `:`, `@`는 퍼센트 인코딩해야 합니다(`%2F`, `%3F`, `%25`, `%3A`, `%40`). 운영에서는 URI에 시간 제한을 넣으세요([한계](#한계)) |
 | `fluxgate.mongo.database` | `fluxgate` | MongoDB 데이터베이스명 |
 | `fluxgate.mongo.rule-collection` | `rate_limit_rules` | 규칙 컬렉션명 |
 | `fluxgate.mongo.event-collection` | _(미설정)_ | 이벤트 컬렉션명 (선택사항) |
 | `fluxgate.mongo.ddl-auto` | `validate` | `validate` 또는 `create` (아래 참고) |
-| `fluxgate.mongo.event-retention` | `30d` | 이벤트 컬렉션의 TTL 인덱스. `0`이면 인덱스를 만들지 않고 보존을 직접 관리합니다 |
+| `fluxgate.mongo.event-retention` | `30d` | 이벤트 컬렉션의 TTL 인덱스. `0`이면 인덱스를 만들지 않고 보존을 직접 관리합니다. 이미 있는 인덱스의 기간은 바뀌지 않으므로 [바꾸는 방법](SECURITY.md#data-protection-in-metrics-and-events)을 따르세요 |
 
 ### Rate Limiting
 
@@ -537,10 +574,10 @@ curl http://localhost:8083/api/hello
 | `fluxgate.ratelimit.filter-order` | _(미설정, 실효값 `1`)_ | 필터 순서. `@EnableFluxgateFilter#filterOrder()`(=`1`)로 폴백 |
 | `fluxgate.ratelimit.client-ip-header` | `X-Forwarded-For` | 신뢰할 때 조회하는 전달 헤더 |
 | `fluxgate.ratelimit.trust-client-ip-header` | `false` | 전달 헤더가 `remoteAddr`를 덮어쓸 수 있는지 |
-| `fluxgate.ratelimit.trusted-proxies` | `[]` | 전달 헤더를 설정할 수 있는 IP 또는 CIDR. `trust-client-ip-header=true`라면 반드시 설정하세요. 목록이 비어 있으면 최우측 유효 홉(최좌측 클라이언트 제공 값보다 위조가 어렵습니다)으로 폴백하며 기동 시 WARN 1회를 남깁니다 |
-| `fluxgate.ratelimit.collect-headers` | `false` | 허용 목록에 있는 요청 헤더를 `RequestContext`에 복사 |
+| `fluxgate.ratelimit.trusted-proxies` | `[]` | 전달 헤더를 설정할 수 있는 IP 또는 CIDR. `trust-client-ip-header=true`라면 반드시 설정하세요. 목록이 비어 있으면 최우측 홉(최좌측 클라이언트 제공 값보다 위조가 어렵습니다)을 쓰고, 그 홉이 IP 주소가 아니면 원격 주소를 씁니다. 기동 시 WARN 1회를 남깁니다 |
+| `fluxgate.ratelimit.collect-headers` | `false` | 허용 목록에 있는 요청 헤더를 `RequestContext`에 복사. `header-equals`나 `header-present`를 쓰는 규칙에 필요합니다 |
 | `fluxgate.ratelimit.header-allowlist` | `[]` | 복사 허용 헤더명 (대소문자 무시) |
-| `fluxgate.ratelimit.log-query-string` | `false` | 원본 쿼리 스트링을 로깅 MDC에 넣을지 |
+| `fluxgate.ratelimit.log-query-string` | `false` | 로깅 MDC에 쿼리 스트링을 남길지. 요청 주소와 `Referer` 헤더에 모두 적용. `false`면 `Referer`를 첫 `?`, `#`, `;` 앞에서 자릅니다 |
 | `fluxgate.ratelimit.cost-header` | _(미설정)_ | 요청 비용(permits)을 담는 헤더. 일치하는 밴드의 용량보다 큰 비용은 429(`Retry-After` 없음)로 응답하며 서킷 브레이커에 집계되지 않음 |
 | `fluxgate.ratelimit.max-cost` | `1000` | `cost-header` 값 상한. `cost-header`를 설정했다면 반드시 **0보다 커야** 합니다. 예전에는 `0`이 "무제한"을 의미했습니다 |
 | `fluxgate.ratelimit.rule-sets` | `[]` | YAML로 정의하는 룰셋. 먼저 조회되며, YAML에 없는 id는 MongoDB(또는 직접 만든 provider)로 폴백합니다. 스키마: [YAML 룰 세트 가이드](docs/ko/guides/yaml-rule-sets.ko.md) |
@@ -582,7 +619,7 @@ curl http://localhost:8083/api/hello
 | `fluxgate.reload.pubsub.retry-interval` | `5s` | 구독 재시도 간격 |
 | `fluxgate.reload.pubsub.backstop-polling-interval` | `60s` | Pub/Sub 뒤에서 도는 폴링 백스톱 (`0`이면 비활성) |
 | `fluxgate.reload.pubsub.secret` | _(미설정)_ | 공유 HMAC-SHA256 시크릿. Pub/Sub에 필수입니다. 없으면 `AUTO`는 폴링으로 대체(WARN)되고 명시적 `PUBSUB`는 기동이 실패합니다. 서명이 유효하지 않은 모든 리로드 메시지(레거시 `"*"` 포함)는 WARN 후 무시됩니다. 컨트롤 플레인의 `fluxgate.control.secret`과 동일해야 합니다 |
-| `fluxgate.reload.pubsub.allow-unsigned` | `false` | 개발용 탈출구. `secret` 없이 기동하고 서명 없는 메시지를 따릅니다(기동 시 WARN). `secret`이 있으면 무시됩니다 |
+| `fluxgate.reload.pubsub.allow-unsigned` | `false` | 개발용 설정. `secret` 없이 기동하고 서명 없는 메시지를 따릅니다(기동 시 WARN). `secret`이 있으면 무시됩니다 |
 | `fluxgate.reload.pubsub.accept-legacy-signed` | `true` | 0.4 이전 발행자가 보낸 서명된 스키마 버전 1 메시지(nonce·채널 바인딩 없음)를 받아들입니다. 처음 받아들일 때 WARN을 한 번 남깁니다. 모든 발행자가 버전 2로 서명하면 `false`로 바꾸세요. `secret`을 설정할 때만 적용됩니다 |
 | `fluxgate.reload.pubsub.max-message-age` | `60s` | 서명된 메시지가 무시되기까지의 최대 경과 시간(리플레이 윈도). 윈도 안에서 이미 본 nonce도 무시됩니다. `secret`을 설정할 때만 적용됩니다. 0.4.0 이전에는 프로퍼티 기본값이 `5m`이었습니다 |
 
@@ -608,17 +645,47 @@ curl http://localhost:8083/api/hello
 
 ### 컨트롤 플레인 (`fluxgate-control-support`)
 
-룰 변경 알림을 발행하는 모듈이 읽습니다. `fluxgate.control.redis.uri`를 명시적으로 설정해야만 notifier가
-생성됩니다.
+규칙을 직접 편집하는 애플리케이션에서 씁니다. 규칙이 바뀌면 Redis Pub/Sub으로 데이터 플레인에 알리므로
+다음 폴링까지 기다리지 않습니다. [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio)를
+쓰면 Studio가 대신 알립니다.
+
+```xml
+<dependency>
+    <groupId>io.github.openfluxgate</groupId>
+    <artifactId>fluxgate-control-support</artifactId>
+    <version>0.5.1</version>
+</dependency>
+```
+
+```java
+@NotifyRuleChange(ruleSetId = "#ruleSetId")
+public void updateRules(String ruleSetId, List<RateLimitRule> rules) {
+    // 규칙을 저장합니다. 이 메서드가 끝나면 알림이 나갑니다.
+}
+```
+
+```yaml
+fluxgate:
+  control:
+    redis:
+      uri: redis://localhost:6379
+    secret: ${FLUXGATE_RELOAD_SECRET}   # 서비스의 fluxgate.reload.pubsub.secret과 같은 값
+```
+
+`@NotifyRuleChange`와 `@NotifyFullReload` 애노테이션에는 Java 17과 AspectJ(`spring-boot-starter-aop`, 없으면
+애플리케이션이 시작하지 않습니다)가 필요하며 Spring Boot 3.5에서 시험했습니다. Spring 없이 쓸 때는(Java 11
+이상) `RedisRuleChangeNotifier`를 만들어 직접 호출하세요.
+
+`fluxgate.control.redis.uri`를 명시적으로 설정해야만 notifier가 생성됩니다.
 
 | 프로퍼티 | 기본값 | 설명 |
 |----------|--------|------|
-| `fluxgate.control.redis.uri` | `redis://localhost:6379` | 알림을 발행할 Redis (클러스터는 쉼표로 구분). 설정하면 notifier가 활성화됩니다 |
+| `fluxgate.control.redis.uri` | `redis://localhost:6379` | 알림을 발행할 Redis (클러스터는 URI 여러 개를 쉼표로 구분하고 노드마다 `redis://`를 붙입니다). 설정하면 notifier가 활성화됩니다 |
 | `fluxgate.control.redis.channel` | `fluxgate:rule-reload` | Pub/Sub 채널. 데이터 플레인의 `fluxgate.reload.pubsub.channel`과 같아야 합니다. 다른 채널용으로 서명된 메시지는 무시됩니다 |
 | `fluxgate.control.redis.timeout` | `5s` | 연결 타임아웃 |
 | `fluxgate.control.source` | `fluxgate-control` | 각 메시지에 담기는 발신 식별자 |
 | `fluxgate.control.secret` | _(미설정)_ | HMAC-SHA256 서명 시크릿. 필수이며 없으면 notifier가 기동을 거부합니다. 데이터 플레인의 `fluxgate.reload.pubsub.secret`과 같아야 합니다 |
-| `fluxgate.control.allow-unsigned` | `false` | 개발용 탈출구. `secret`이 없을 때 서명 없이 발행합니다(WARN). `secret`이 있으면 무시됩니다 |
+| `fluxgate.control.allow-unsigned` | `false` | 개발용 설정. `secret`이 없을 때 서명 없이 발행합니다(WARN). `secret`이 있으면 무시됩니다 |
 
 메시지는 감싸고 있는 트랜잭션이 커밋된 뒤에 발행되며 롤백되면 발행되지 않습니다. 데이터 플레인을
 컨트롤 플레인보다 먼저 롤아웃하세요. 메시지는 스키마 버전 2이며, 버전 1만 아는 데이터 플레인은 폴링 백스톱이
@@ -788,7 +855,7 @@ public RequestContextCustomizer requestContextCustomizer() {
 > `fluxgate.ratelimit.identity.source` 기본값은 `PRINCIPAL`이며, 인증된 principal만 쓰고 헤더는
 > 무시합니다. `HEADERS`와 `PRINCIPAL_THEN_HEADERS`는 신뢰할 수 있는 프록시가 헤더를 설정·제거하는
 > 배포를 위한 명시적 opt-in이고 기동 시 WARN을 남깁니다. 더 복잡한 경우에는
-> `RequestContextCustomizer`가 탈출구입니다.
+> `RequestContextCustomizer`를 사용하세요.
 > [docs/ko/customization/request-context.ko.md](docs/ko/customization/request-context.ko.md)와
 > [SECURITY.md](SECURITY.md)를 참고하세요.
 
@@ -863,7 +930,8 @@ MDC를 채웁니다.
 `endpoint`, `clientIp`, `protocol`, `serverPort`, `userAgent`, `referer`, `userId`,
 `apiKey`(마스킹), `rateLimitAllowed`, `remainingTokens`, `retryAfterMs`, `statusCode`,
 `durationMs`, `error`, `errorMessage`, 그리고 `fluxgate.ratelimit.log-query-string=true`일 때
-`queryString`.
+`queryString`. 이 설정이 없으면 `referer`를 쿼리 스트링, 프래그먼트, `;jsessionid`가 시작되는 첫 `?`,
+`#`, `;` 앞에서 자릅니다.
 
 FluxGate는 logback 설정을 동봉하지 **않습니다**. MDC를 JSON으로 만들려면 직접 인코더를 지정하세요.
 예를 들어 [logstash-logback-encoder](https://github.com/logfellow/logstash-logback-encoder):
@@ -886,7 +954,9 @@ FluxGate는 logback 설정을 동봉하지 **않습니다**. MDC를 JSON으로 �
 전이 의존성 버전을 덮어쓸 수 있으므로 core·observation·commons·registry를 같은 패치 계열로
 맞추세요. `spring-boot-starter-parent`를 사용하면 애플리케이션 properties의
 `micrometer.version`을 지정하고, BOM을 import한다면 선택한 의존성 버전을 명시적으로 관리하세요.
-Boot 3는 `micrometer-registry-prometheus`, Boot 2는 기존 Prometheus API를 유지하는
+Boot 4에서는 `micrometer.version`을 지정하지 마세요. BOM이 이미 1.16.9 이상을 관리하며, 1.16.7을 지정하면
+Boot 4.2 애플리케이션이 시작하지 못합니다.
+Boot 3와 Boot 4는 `micrometer-registry-prometheus`, Boot 2는 기존 Prometheus API를 유지하는
 `micrometer-registry-prometheus-simpleclient`를 사용합니다.
 [Java 11 샘플](fluxgate-samples/fluxgate-sample-standalone-java11)에서 호환 구성을 확인할 수 있습니다.
 계열을 변경한 뒤 `/actuator/prometheus` 응답을 검증하세요.
@@ -974,7 +1044,10 @@ Spring Boot에 맡기며 200을 응답합니다). FluxGate는 Spring Boot 자체
 Rate Limit 자체를 사용할 수 없을 때 필터는 429가 아니라 **503**으로 응답합니다(`Retry-After`는 대기
 시간을 알 때만). `failure-behavior`와 `missing-rule-behavior`를 참고하세요.
 
-`/actuator/health/fluxgate`에서 `DEGRADED`와 `dependencyIssues=true`를 모니터링하세요.
+`/actuator/health/fluxgate`에서 `DEGRADED`와 `dependencyIssues=true`를 모니터링하세요. Spring Boot는
+기본적으로 개별 구성 요소를 숨기고, 이때 이 주소는 404를 응답합니다.
+`management.endpoint.health.show-components: always`를 설정하고, 상세 항목까지 보려면
+`show-details: when_authorized`도 설정하세요.
 
 ## 소스에서 빌드하기
 
@@ -1030,11 +1103,25 @@ FluxGate는 테스트를 두 계층으로 나눕니다. 그래서 인프라 없�
 FluxGate가 아직 하지 못하는 것을 솔직히 적습니다:
 
 - **규칙 간 소비는 한 Redis 슬롯 안에서만 원자적입니다.** 단독 Redis이거나 일치하는 규칙들의 키가 모두
-  한 클러스터 슬롯에 있으면 모든 규칙을 하나의 Lua 호출에서 전부-또는-전무로 평가합니다. 그렇지 않으면
+  한 클러스터 슬롯에 있으면 모든 규칙을 하나의 Lua 호출에서 평가해 전부 허용하거나 전부 거부합니다. 그렇지 않으면
   규칙을 하나씩 차감하고 뒤의 규칙이 거부하면 앞선 규칙을 환불합니다. 차감과 환불 사이에는 동시 요청이
   앞선 규칙을 한 개 적게 보고, 환불이 실행되지 못하면 토큰은 소비된 채로 남습니다. 클러스터에서 엄격한
-  원자성이 필요하면 여러 대역을 가진 하나의 규칙을 사용하세요. 인메모리 리미터는 규칙 간에도
-  전부-또는-전무입니다.
+  원자성이 필요하면 여러 대역을 가진 하나의 규칙을 사용하세요. 인메모리 리미터는 여러 규칙도
+  전부 허용하거나 전부 거부합니다.
+- **규칙은 요청 스레드에서 불러옵니다.** 규칙 캐시(`fluxgate.reload.cache.ttl`, 기본 5분)가 만료된 뒤
+  MongoDB가 멈춰 있으면, 같은 룰셋의 요청이 차례로 MongoDB를 기다린 다음에야 `failure-behavior`가
+  적용됩니다. 드라이버 기본값으로는 요청마다 30초이고, MongoDB가 연결은 유지한 채 응답하지 않으면 제한
+  없이 기다립니다. URI에 시간 제한을 넣으세요. 예를 들면
+  `mongodb://localhost:27017/fluxgate?serverSelectionTimeoutMS=2000&connectTimeoutMS=2000&socketTimeoutMS=2000`처럼 씁니다.
+  애플리케이션이 시작할 때도 MongoDB에 접속할 수 있어야 합니다. 접속하지 못하면 같은 30초 뒤에 기동이
+  실패합니다.
+- **맺어진 Redis 연결이 끊기면 요청이 기다립니다.** 서킷 브레이커가 열릴 때까지 요청마다 최대
+  `fluxgate.redis.timeout-ms`(기본 5초)를 기다린 뒤에 `failure-behavior`나 폴백이 적용됩니다. 헬스
+  엔드포인트는 서킷 브레이커가 열린 뒤에도 호출할 때마다 같은 시간만큼 기다립니다. 스레드나 프로브가
+  그만큼 기다릴 수 없으면 이 값을 낮추세요.
+- **Redis 연결이 끊기면 한 요청이 두 번 차감될 수 있습니다.** Redis 드라이버는 스스로 다시 연결해,
+  기다리던 명령을 다시 보냅니다. 연결이 `fluxgate.redis.timeout-ms` 안에 돌아왔을 때만 생기는 일입니다.
+  Redis는 비동기로 복제하므로 failover 때 마지막 집계를 잃을 수도 있습니다.
 - **Java SDK는 서블릿 기반입니다.** WebFlux/리액티브 SDK와 Spring Cloud Gateway 필터는 없습니다.
   다른 언어의 서비스는 별도 Envoy 판정 서비스를 통해 연동할 수 있습니다.
   `WAIT_FOR_REFILL`은 워커 스레드를 블로킹하므로 리액티브 스택에서는 재설계가 필요합니다.
@@ -1047,10 +1134,11 @@ FluxGate가 아직 하지 못하는 것을 솔직히 적습니다:
 - [FluxGate Core](fluxgate-core/README.md) - 핵심 Rate Limiting 개념과 API
 - [Redis Rate Limiter](fluxgate-redis-ratelimiter/README.md) - Redis 분산 Rate Limiting, Lua 계약, 키 포맷
 - [MongoDB Adapter](fluxgate-mongo-adapter/README.md) - 동적 규칙 관리
+- [Spring Boot 4 Starter](fluxgate-spring-boot4-starter/README.ko.md) - Spring Boot 4.0, 4.1, 4.2 설정
 - [Spring Boot 3 Starter](fluxgate-spring-boot3-starter/README.md) - 자동 설정과 전체 프로퍼티 레퍼런스
-- [Testkit](fluxgate-testkit/README.md) - 인메모리 핸들러, 규칙 빌더, JUnit 5 확장
+- [Testkit](fluxgate-testkit/README.md) - 인메모리 핸들러, 규칙 빌더, JUnit 5 확장, 헤더 어서션, 장애 주입
 - [문서 색인](docs/README.ko.md) - 아키텍처 Deep Dive, 커스터마이징 가이드, 마이그레이션 노트
-- [@RateLimit 애노테이션 가이드](docs/ko/guides/annotation.ko.md) - `@EnableFluxgateAspect`, 전체 애노테이션 속성, `throwOnReject`, `@RestControllerAdvice` 예제, 비웹 사용, 필터 vs. Aspect 비교
+- [@RateLimit 애노테이션 가이드](docs/ko/guides/annotation.ko.md) - `@EnableFluxgateAspect`, 전체 애노테이션 속성, `throwOnReject`, `@RestControllerAdvice` 예제, 웹 요청 밖에서 사용, 필터 vs. Aspect 비교
 - [YAML 룰 세트 가이드](docs/ko/guides/yaml-rule-sets.ko.md) - `fluxgate.ratelimit.rule-sets`: 매처, 알고리즘, 달력 쿼터, 접근 제어
 - [0.4 마이그레이션](docs/ko/operations/migration-0.4.ko.md) - 0.3.x에서 올라올 때의 영향
 - [CHANGELOG](CHANGELOG.md) - 변경 내역과 Breaking 목록
@@ -1071,26 +1159,13 @@ FluxGate가 아직 하지 못하는 것을 솔직히 적습니다:
 
 | 프로젝트 | 설명 |
 |----------|------|
-| [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio) | Rate Limit 규칙 관리를 위한 웹 기반 어드민 UI |
+| [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio) | Rate Limit 규칙 관리를 위한 웹 기반 어드민 UI. 0.7.0부터는 앞의 두 자리가 같은 Studio 버전을 함께 씁니다 |
 
 ## 로드맵
 
-- [x] Prometheus 메트릭 통합
-- [x] Redis Cluster 지원
-- [x] 상관관계 ID가 포함된 구조화된 JSON 로깅
-- [x] Rate Limit 쿼터 관리 UI ([FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio))
-- [x] 서킷 브레이커 / 재시도 통합 (`ResilientRateLimiter`로 배선 완료)
-- [x] 인메모리 Limiter와 Redis 장애 시 인메모리 폴백
-- [x] IETF 표준 `RateLimit-*` 응답 헤더와 RFC 9457 problem 응답
-- [x] 모듈화
-- [x] Sliding window와 fixed window 알고리즘
-- [x] 달력 기준 쿼터 (일 / 주 / 월)
-- [x] 경로 / 메서드 / 헤더 기반 규칙 매칭
-- [x] 스코프 키 접두사, `missing-key-behavior: REJECT`, 신뢰 프록시, `RateLimit-Policy`와 응답 본문 템플릿
-- [x] 가중치 `tryConsume(permits)`와 규칙 간 소비 (Lua 단일 호출, Redis Cluster에서는 보상 처리)
-- [ ] WebFlux / 리액티브 지원과 Spring Cloud Gateway 필터
-- [ ] gRPC API 지원
-- [ ] 버킷 조회 및 수동 초기화 API
+[ROADMAP.md](ROADMAP.md)에 0.4와 0.5.0에서 나온 기능, 0.7.0에 들어가는 일(Spring Boot 4 스타터, Boot 2
+스타터 deprecated, testkit 게시), 그 뒤의 계획(0.8.0의 Java 17 기준선과 Boot 2 제거, 이어서 WebFlux
+필터와 Spring Cloud Gateway 필터)을 정리했습니다.
 
 ## 라이선스
 
@@ -1099,7 +1174,7 @@ FluxGate가 아직 하지 못하는 것을 솔직히 적습니다:
 ## 감사의 말
 
 - [Bucket4j](https://github.com/bucket4j/bucket4j) - 기반 Rate Limiting 라이브러리
-- [Lettuce](https://lettuce.io/) - Java용 Redis 클라이언트
+- [Lettuce](https://redis.github.io/lettuce/) - Java용 Redis 클라이언트
 - [Spring Boot](https://spring.io/projects/spring-boot) - 애플리케이션 프레임워크
 
 ---

@@ -32,7 +32,7 @@ Other backends are separate modules of this repository:
 |------|--------|
 | Distributed limiting on Redis (standalone or Cluster, Lua scripts) | [`fluxgate-redis-ratelimiter`](../fluxgate-redis-ratelimiter/README.md) |
 | Rule storage in MongoDB | [`fluxgate-mongo-adapter`](../fluxgate-mongo-adapter/README.md) |
-| Spring Boot auto-configuration, servlet filter, Micrometer metrics | [`fluxgate-spring-boot3-starter`](../fluxgate-spring-boot3-starter/README.md) / [`fluxgate-spring-boot2-starter`](../fluxgate-spring-boot2-starter/README.md) |
+| Spring Boot auto-configuration, servlet filter, Micrometer metrics | [`fluxgate-spring-boot4-starter`](../fluxgate-spring-boot4-starter/README.md) / [`fluxgate-spring-boot3-starter`](../fluxgate-spring-boot3-starter/README.md) / [`fluxgate-spring-boot2-starter`](../fluxgate-spring-boot2-starter/README.md) (deprecated) |
 
 Any other store (Hazelcast, a database, ...) needs your own `RateLimiter` implementation.
 
@@ -46,12 +46,9 @@ Any other store (Hazelcast, a database, ...) needs your own `RateLimiter` implem
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-core</artifactId>
-    <version>0.4.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
-
-`0.4.0` is the upcoming release (see `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md)); a build
-from this branch produces `0.5.0`.
 
 ### Basic Usage
 
@@ -438,15 +435,15 @@ import java.util.concurrent.TimeUnit;
 MeterRegistry registry = ...; // e.g. a PrometheusMeterRegistry
 
 RateLimitMetricsRecorder micrometerRecorder = (ctx, result) -> {
-    String rule = result.getMatchedRule() != null ? result.getMatchedRule().getId() : "none";
+    String ruleId = result.getMatchedRule() != null ? result.getMatchedRule().getId() : "none";
     registry.counter("app.ratelimit.decisions",
             "result", result.isAllowed() ? "allowed" : "rejected",
-            "rule", rule)
+            "rule", ruleId)
         .increment();
 
     long waitNanos = result.getNanosToWaitForRefill(); // -1 when unknown
     if (!result.isAllowed() && waitNanos > 0) {
-        registry.timer("app.ratelimit.wait", "rule", rule).record(waitNanos, TimeUnit.NANOSECONDS);
+        registry.timer("app.ratelimit.wait", "rule", ruleId).record(waitNanos, TimeUnit.NANOSECONDS);
     }
 };
 
@@ -530,7 +527,7 @@ This README makes no throughput or latency claims; measure with the JMH benchmar
 
 ## Roadmap
 
-This module follows the project-wide version (currently the **0.4.0** development line). The
+This module follows the project-wide version (currently the **0.7.x** line). The
 authoritative history is [CHANGELOG.md](../CHANGELOG.md); release steps are in
 [RELEASING.md](../RELEASING.md); planned work is in [ROADMAP.md](../ROADMAP.md).
 

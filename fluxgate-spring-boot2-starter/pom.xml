@@ -9,14 +9,14 @@
     <parent>
         <groupId>io.github.openfluxgate</groupId>
         <artifactId>fluxgate</artifactId>
-        <version>0.5.0</version>
+        <version>0.7.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>fluxgate-spring-boot2-starter</artifactId>
     <packaging>jar</packaging>
 
     <name>FluxGate Spring Boot 2.x Starter</name>
-    <description>Spring Boot 2.x auto-configuration for FluxGate distributed rate limiting (Java 11+)</description>
+    <description>Deprecated since 0.7.0 and removed in 0.8.0: Spring Boot 2.7 auto-configuration for FluxGate distributed rate limiting. Move to fluxgate-spring-boot4-starter or fluxgate-spring-boot3-starter.</description>
 
     <properties>
         <java.version>11</java.version>
@@ -215,11 +215,23 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.springframework.boot</groupId>
+                            <artifactId>spring-boot-configuration-processor</artifactId>
+                            <version>${spring-boot.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
                     <source>11</source>
                     <target>11</target>
                     <release>11</release>
                     <!-- Keep parameter names, as the Boot 3 starter does -->
                     <parameters>true</parameters>
+                    <!-- The public annotations are deprecated for removal in 0.8.0. Applications see
+                         that warning, the starter does not need to report its own uses. -->
+                    <compilerArgs>
+                        <arg>-Xlint:-removal</arg>
+                    </compilerArgs>
                 </configuration>
             </plugin>
 

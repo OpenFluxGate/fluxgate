@@ -76,6 +76,11 @@ public final class RedisUriUtils {
     if (nodes.isEmpty()) {
       return "<empty redis uri>";
     }
+    // Only an address with a scheme has credentials. An at sign in another node ends a password
+    // that holds a comma, and the part of it in front of that comma looks like a host.
+    if (nodes.stream().anyMatch(node -> node.matches("(?s)[^/?#]*@.*"))) {
+      return "<unparseable redis uri>";
+    }
 
     StringBuilder masked = new StringBuilder();
     for (String node : nodes) {
@@ -96,20 +101,33 @@ public final class RedisUriUtils {
    *
    * @param uri a single node URI
    * @return the parsed URI
-   * @throws IllegalArgumentException if the URI cannot be parsed
+   * @throws IllegalArgumentException if the URI cannot be parsed, or {@link
+   *     RedisUris#requireEncodedCredentials(String)} or {@link RedisUris#requireHost(String)}
+   *     refuses it
    */
   public static RedisURI parse(String uri) {
+    RedisUris.requireEncodedCredentials(uri);
+    RedisURI parsed;
     try {
-      return RedisURI.create(uri);
+      parsed = RedisURI.create(uri);
     } catch (RuntimeException e) {
       throw new IllegalArgumentException(
-          "Invalid Redis URI " + mask(uri) + " (" + e.getClass().getSimpleName() + ")");
+          "Invalid Redis URI "
+              + mask(uri)
+              + " ("
+              + e.getClass().getSimpleName()
+              + "). Every node needs its own scheme, for example"
+              + " redis://node1:6379,redis://node2:6379");
     }
+    RedisUris.requireHost(parsed.getHost());
+    return parsed;
   }
 
   private static String maskNode(String node) {
     try {
+      RedisUris.requireEncodedCredentials(node);
       RedisURI parsed = RedisURI.create(node);
+      RedisUris.requireHost(parsed.getHost());
       String endpoint =
           parsed.getSocket() != null
               ? "unix:" + parsed.getSocket()

@@ -28,7 +28,7 @@ which provides an encrypted channel to the maintainers.
 
 | Tool | Minimum version |
 |---|---|
-| Java | 11 for core, Redis and MongoDB modules; boot2 starter: install `fluxgate-control-support` (a test dependency) with 17 first, then build with 11 (its artifacts run on Java 11); 17 for boot3 starter; 21 for the full build and the samples |
+| Java | 11 for core, Redis and MongoDB modules; boot2 starter: install `fluxgate-control-support` (a test dependency) with 17 first, then build with 11 (its artifacts run on Java 11); 17 for the boot3 and boot4 starters; 21 for the full build and the samples |
 | Maven | 3.8 (use the provided `./mvnw` wrapper — do not use a system Maven) |
 | Docker | 24+ (for integration tests; unit tests run without Docker) |
 | Git | 2.x |
@@ -70,7 +70,7 @@ We provide Docker Compose files in the `docker/` directory:
 |---|---|
 | `docker/infra/full.yml` | Redis standalone, MongoDB, ELK — recommended |
 | `docker/infra/redis-standalone.yml` | Redis standalone only |
-| `docker/infra/redis-cluster.yml` | Redis cluster (3 nodes) on ports 7100-7105 |
+| `docker/infra/redis-cluster.yml` | Redis cluster (3 masters, 3 replicas) on ports 7100-7105 |
 | `docker/infra/mongo.yml` | MongoDB only |
 
 ```bash
@@ -146,21 +146,28 @@ Do not commit local environment or tool files: `.env*`, `CLAUDE.md`, `AGENTS.md`
   before every commit; CI will reject a PR that fails `spotless:check`.
 * **2-space indent**; no tabs.
 * **Java 11 language level** in `fluxgate-core`, `fluxgate-redis-ratelimiter`,
-  `fluxgate-mongo-adapter`, `fluxgate-control-support`, and `fluxgate-spring-boot2-starter`.
+  `fluxgate-mongo-adapter`, `fluxgate-control-support`, `fluxgate-testkit`, and
+  `fluxgate-spring-boot2-starter`.
   No `record`, no `switch` expressions, no text blocks (`"""`), no `var`,
   no `Stream.toList()`, no `String.formatted` in these modules.
-* **Java 17 language level** in `fluxgate-spring-boot3-starter` only.
+* **Java 17 language level** in `fluxgate-spring-boot3-starter`, `fluxgate-spring-boot4-starter`
+  and `fluxgate-envoy-extauth`.
 * **SLF4J logging**: `private static final Logger log = LoggerFactory.getLogger(MyClass.class);`
   Never use `System.out.println` or `java.util.logging`.
 * **Javadoc** on every `public` type and method. Match the voice and style of
   neighbouring Javadoc in the same file.
 
-### Spring Boot 2 Mirror Requirement
+### Starter Mirror Requirement
 
-The boot2 (`fluxgate-spring-boot2-starter`) and boot3 (`fluxgate-spring-boot3-starter`)
-starters are kept byte-identical apart from `jakarta.*` → `javax.*` imports. Any
-change to the boot3 starter must be mirrored into the boot2 starter with those
-import substitutions applied. The PR checklist reminds you of this.
+The boot3 starter (`fluxgate-spring-boot3-starter`) is the reference, and the boot2 and boot4
+starters are copies of it. Make every change to it in the other two as well; in the boot2 starter
+`jakarta.*` becomes `javax.*`. Differences that a Boot version needs are recorded in
+`tests/starter_mirror/`. CI runs the check below and fails on any other difference. Add `--update`
+to record an intended one. The PR checklist reminds you of this.
+
+```bash
+python3 tests/test_starter_mirror.py
+```
 
 ### Commit Messages
 

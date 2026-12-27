@@ -1,10 +1,10 @@
 # FluxGate
 
-> [FluxGate 0.5.0](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.0) includes starters for Spring Boot 2.7 and 3. See the [release notes](docs/release-0.5.0.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice).
+> [FluxGate 0.5.1](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.1) includes starters for Spring Boot 2.7 and 3. See the [changelog](CHANGELOG.md), the [0.5.0 release notes](docs/release-0.5.0.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice). The next release, 0.7.0, adds a Spring Boot 4 starter and deprecates the Boot 2 starter ([roadmap](ROADMAP.md)).
 
 
 [![Java](https://img.shields.io/badge/Java-11%2B-blue.svg)](https://openjdk.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-2.7.x%20%7C%203.x-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-2.7%20%7C%203.5%20%7C%204-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Build](https://github.com/OpenFluxGate/fluxgate/actions/workflows/maven-ci.yml/badge.svg)](https://github.com/OpenFluxGate/fluxgate/actions)
 [![Benchmark](https://img.shields.io/badge/Benchmark-Results-blueviolet.svg)](https://openfluxgate.github.io/fluxgate/benchmark/)
@@ -16,8 +16,8 @@ English | [한국어](README.ko.md)
 >
 > | Demo | Description | Link |
 > |------|-------------|------|
-> | **FluxGate Studio** | Admin UI for rate limit rule management | [Open Demo](http://13.124.192.116:3000/) |
-> | **FluxGate API** | Rate limiting API with Swagger UI | [Open Swagger](http://13.124.192.116:8080/swagger-ui/index.html) |
+> | **FluxGate Studio** | Admin UI for rate limit rule management | [Open Demo](https://studio.openfluxgate.org/) |
+> | **FluxGate API** | Rate limiting API with Swagger UI | [Open Swagger](https://demo.openfluxgate.org/swagger-ui/index.html) |
 
 **FluxGate** is a distributed rate limiting framework for Java applications. Built on top of [Bucket4j](https://github.com/bucket4j/bucket4j), it provides Redis-backed distributed rate limiting, MongoDB rule management, and Spring Boot integration.
 
@@ -31,7 +31,7 @@ English | [한국어](README.ko.md)
 - **Distributed Rate Limiting** - Redis-backed token bucket algorithm with atomic Lua scripts
 - **Multi-Band Support** - Multiple rate limit tiers (e.g., 100/sec + 1000/min + 10000/hour), evaluated all-or-nothing per rule
 - **Three Algorithms** - `TOKEN_BUCKET` (default), `SLIDING_WINDOW` and `FIXED_WINDOW`, the last with calendar-aligned `DAILY` / `WEEKLY` / `MONTHLY` quotas in any time zone
-- **Rule Matching** - A rule applies to requests selected by path patterns, HTTP methods and header conditions, from MongoDB or from YAML (`fluxgate.ratelimit.rule-sets`)
+- **Rule Matching** - A rule applies to requests selected by path patterns, HTTP methods and header conditions (these need [`collect-headers`](docs/en/customization/request-context.md#header-collection)), from MongoDB or from YAML (`fluxgate.ratelimit.rule-sets`)
 - **Dynamic Rule Management** - Store and update rules in MongoDB without restart
 - **Spring Boot Auto-Configuration** - Working out of the box; the starter provides the rate limit handler
 - **In-Memory Mode** - `fluxgate.ratelimit.mode=IN_MEMORY` gives a single-instance limiter with no infrastructure
@@ -108,15 +108,17 @@ Java, Go, Rust, or another language. MongoDB and Redis are not request-forwardin
 | **fluxgate-core** | Core rate limiting engine, SPIs, and Bucket4j in-memory limiter |
 | **fluxgate-redis-ratelimiter** | Redis-backed distributed rate limiter with Lua scripts |
 | **fluxgate-mongo-adapter** | MongoDB adapter for dynamic rule management |
+| **fluxgate-spring-boot4-starter** | Boot 4.0.10, 4.1.3 and 4.2.0, Java 17, Servlet 6.1. [Setup](fluxgate-spring-boot4-starter/README.md) |
 | **fluxgate-spring-boot3-starter** | Spring Boot 3.x auto-configuration (Java 17+, jakarta.servlet) |
-| **fluxgate-spring-boot2-starter** | Spring Boot 2.7.x auto-configuration (Java 11+, `javax.servlet`). Equivalent feature set; **requires Spring Boot 2.7.x** ([README](fluxgate-spring-boot2-starter/README.md)) |
+| **fluxgate-spring-boot2-starter** | **Deprecated in 0.7.0, removed in 0.8.0.** Spring Boot 2.7.x auto-configuration (Java 11+, `javax.servlet`). Equivalent feature set; **requires Spring Boot 2.7.x** ([migration](fluxgate-spring-boot2-starter/README.md#deprecated-in-070)) |
 | **fluxgate-control-support** | Control-plane helpers: `@NotifyRuleChange` / `@NotifyFullReload` and the Redis rule-change notifier |
-| **fluxgate-testkit** | Integration testing utilities |
+| **fluxgate-testkit** | Test-scope library for applications: in-memory handler, rule builders, JUnit 5 extension, HTTP header assertions and fault injection. Published from 0.7.0; depends only on `fluxgate-core` ([README](fluxgate-testkit/README.md)) |
+| **fluxgate-integration-tests** | MongoDB and Redis end-to-end tests of the SDK (not published) |
 | **fluxgate-benchmarks** | JMH benchmarks (not published) |
 | **fluxgate-envoy-extauth** | Envoy Gateway external authorization service using the existing engine and MongoDB/Redis adapters |
 | **fluxgate-samples** | Sample applications demonstrating various use cases |
 
-This repository owns the rate limiting engine, MongoDB/Redis adapters, Spring Boot starters and the optional `fluxgate-envoy-extauth` service. The starters and adapters are application libraries; the testkit, benchmarks and samples support development. These Maven modules do not each require a separate service deployment. The separate [FluxGate Studio repository](https://github.com/openfluxgate/fluxgate-studio) owns the admin API and web UI. Local Git worktrees are development checkouts, not additional modules or release contents.
+This repository owns the rate limiting engine, MongoDB/Redis adapters, Spring Boot starters and the optional `fluxgate-envoy-extauth` service. The starters and adapters are application libraries and the testkit is their test-scope companion; the integration tests, benchmarks and samples support development. These Maven modules do not each require a separate service deployment. The separate [FluxGate Studio repository](https://github.com/openfluxgate/fluxgate-studio) owns the admin API and web UI. Local Git worktrees are development checkouts, not additional modules or release contents.
 
 ## Quick Start
 
@@ -131,20 +133,50 @@ management without restarts.
 
 - Java 17+ and Maven 3.8+ (Path A)
 - An existing Spring Boot web application; the example below adds its `/api/hello` controller.
-- For Java 11 and Spring Boot 2.7, use the [Boot 2 starter](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.0).
+- For Java 11 and Spring Boot 2.7, use the [Boot 2 starter](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.1). It is deprecated in 0.7.0 and removed in 0.8.0, which also makes Java 17 the minimum for every FluxGate module. See [Boot 2 deprecation](fluxgate-spring-boot2-starter/README.md#deprecated-in-070).
+- For Spring Boot 4.0, 4.1 or 4.2, use the Boot 4 starter from 0.7.0. See [Spring Boot 4](#spring-boot-4).
 - Docker (Path B, to start Redis/MongoDB)
 
-Add the [Boot 3 starter from Maven Central](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.5.0) to your application's `pom.xml` as shown below.
-Use group `io.github.openfluxgate` and version `0.5.0` for the starter and any FluxGate adapters.
+Add the [Boot 3 starter from Maven Central](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.5.1) to your application's `pom.xml` as shown below.
+Use group `io.github.openfluxgate` and version `0.5.1` for the starter and any FluxGate adapters.
 The Spring compatibility and pending LTS security boundary are documented in the
 [support matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix) and
-[security policy](SECURITY.md#050-source-preparation).
+[security policy](SECURITY.md#support-scope-of-05x).
+
+#### Spring Boot 4
+
+From 0.7.0, Spring Boot 4 applications use `fluxgate-spring-boot4-starter`. It needs Java 17 or
+later and is tested with Boot 4.0.10, 4.1.3 and 4.2.0 on JDK 17, 21 and 25. It offers the same
+annotations, properties, filter, aspect, health and metrics as the Boot 3 starter, so moving from
+Boot 3 means replacing the starter coordinate. If you use `@RateLimit`, also replace
+`spring-boot-starter-aop` with `spring-boot-starter-aspectj`. Use one FluxGate starter per
+application.
+
+```xml
+<!-- Spring Boot 4.x (Java 17+) -->
+<dependency>
+    <groupId>io.github.openfluxgate</groupId>
+    <artifactId>fluxgate-spring-boot4-starter</artifactId>
+    <version>0.7.0</version>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc</artifactId>
+</dependency>
+```
+
+The Redis and MongoDB modules are optional dependencies of every starter, so Maven does not add
+them for you: declare `fluxgate-redis-ratelimiter` or `fluxgate-mongo-adapter` yourself when you use
+them. Until 0.7.0 is on Maven Central, install the starter from this repository with
+`./mvnw -pl fluxgate-spring-boot4-starter -am install -DskipTests` and use `0.7.0-SNAPSHOT`.
+[Boot 4 starter guide](fluxgate-spring-boot4-starter/README.md)
 
 ---
 
 ### Path A — In-Memory (no infrastructure required)
 
-Apply these steps to a Spring Boot 3 web application.
+Apply these steps to a Spring Boot 3 web application. On Spring Boot 4 use the two dependencies
+above instead of step A-1 and of the starter in B-2; the other steps are the same.
 The running app needs no Redis or MongoDB and enforces a 5-requests-per-minute limit per client IP.
 
 #### A-1. Add the dependency
@@ -154,7 +186,7 @@ The running app needs no Redis or MongoDB and enforces a 5-requests-per-minute l
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot3-starter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 <dependency>
     <groupId>org.springframework.boot</groupId>
@@ -271,9 +303,8 @@ Content-Type: application/problem+json;charset=UTF-8
  "detail":"Rate limit exceeded, retry after 12 seconds","retryAfterMillis":11923}
 ```
 
-> **Verified** — the output above was captured against a running instance of the sample app
-> built from the 0.4 development branch (`feature/review-overhaul`). The numbers you see depend
-> on your rule.
+> **Verified** — the output above was captured against a running application with this
+> configuration. The numbers you see depend on your rule.
 
 ---
 
@@ -282,7 +313,7 @@ Content-Type: application/problem+json;charset=UTF-8
 #### B-1. Start Redis
 
 ```bash
-git clone --depth 1 --branch v0.5.0 https://github.com/OpenFluxGate/fluxgate.git
+git clone --depth 1 --branch v0.5.1 https://github.com/OpenFluxGate/fluxgate.git
 cd fluxgate
 # docker/infra/redis-standalone.yml ships with the project (ports bind to 127.0.0.1 only)
 docker compose -f docker/infra/redis-standalone.yml up -d
@@ -295,20 +326,21 @@ docker compose -f docker/infra/redis-standalone.yml up -d
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot3-starter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 <!-- Redis rate limiter (Lua-based, atomic) -->
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-redis-ratelimiter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
 
 #### B-3. Configure `application.yml`
 
 Keep the programmatic `ruleSetProvider` bean from Path A-3, or switch to MongoDB for
-dynamic rules (see below). The only change to the yml is enabling Redis:
+dynamic rules (see below). In the yml, enable Redis and change `mode` to `AUTO`. `IN_MEMORY` from
+Path A would keep the limits in each instance:
 
 ```yaml
 fluxgate:
@@ -341,7 +373,7 @@ Add the MongoDB adapter:
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-mongo-adapter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
 
@@ -357,7 +389,8 @@ fluxgate:
     ddl-auto: create        # creates indexes on first start
 ```
 
-**Seed the rule set** (the app will not limit anything until a matching rule exists):
+**Seed the rule set** (until a matching rule exists, every request is answered with 503, because
+`missing-rule-behavior` is `DENY`):
 
 ```bash
 # Using mongosh (install from https://www.mongodb.com/try/download/shell)
@@ -368,6 +401,7 @@ db.rate_limit_rules.insertOne({
   enabled: true,
   ruleSetId: "api-limits",
   scope: "PER_IP",
+  keyStrategyId: "ip",
   onLimitExceedPolicy: "REJECT_REQUEST",
   bands: [{ capacity: NumberLong(10), windowSeconds: NumberLong(60) }]
 })
@@ -375,7 +409,8 @@ db.rate_limit_rules.insertOne({
 ```
 
 Or use the programmatic seeder in `fluxgate-samples/fluxgate-sample-mongo` (see
-[samples/README](fluxgate-samples/README.md)).
+[samples/README](fluxgate-samples/README.md)). It creates the rule set `api-gateway-rules`, so set
+`default-rule-set-id` to that id. Its limits are higher than the one in step B-6.
 
 #### B-5. Enable the filter
 
@@ -412,7 +447,12 @@ FluxGate's auto-configuration is fail-closed by default (`failure-behavior: DENY
 trusted proxy CIDRs in `fluxgate.ratelimit.trusted-proxies`.
 
 For tests, `fluxgate-testkit` packages in-memory wiring behind `FluxgateInMemoryExtension`
-and `FluxgateTestRules` — see [fluxgate-testkit/README.md](fluxgate-testkit/README.md).
+and `FluxgateTestRules`, plus header assertions and a failing handler for the HTTP answer — see
+[fluxgate-testkit/README.md](fluxgate-testkit/README.md). Add
+`io.github.openfluxgate:fluxgate-testkit:0.7.0` in test scope. Use 0.7.0 or later: the `0.1.0` and
+`0.1.1` artifacts on Maven Central are empty JARs. The in-memory limiter matches Redis for token
+bucket decisions but only approximates sliding and fixed windows; the
+[testkit README](fluxgate-testkit/README.md#in-memory-and-redis) lists the differences.
 
 ## Deployment Patterns
 
@@ -466,7 +506,7 @@ fluxgate:
 | Sample | Port | Description |
 |--------|------|-------------|
 | **fluxgate-sample-standalone-java21** | 8085 | Full stack with direct MongoDB + Redis integration, plus the `@RateLimit` aspect |
-| **fluxgate-sample-standalone-java11** | 8085 | The same stack on Java 11 / Spring Boot 2.7 |
+| **fluxgate-sample-standalone-java11** | 8085 | The same stack on Java 11 / Spring Boot 2.7; removed with the Boot 2 starter in 0.8.0 |
 | **fluxgate-sample-redis** | 8082 | Rate limit service with Redis backend |
 | **fluxgate-sample-mongo** | 8081 | Rule management with MongoDB |
 | **fluxgate-sample-filter** | 8083 | Client app with auto rate limiting filter over HTTP |
@@ -506,18 +546,18 @@ All defaults below are the values in `FluxgateProperties` and
 | Property | Default | Description |
 |----------|---------|-------------|
 | `fluxgate.redis.enabled` | `false` | Enable the Redis rate limiter |
-| `fluxgate.redis.uri` | `redis://localhost:6379` | Redis connection URI (comma-separated hosts for cluster) |
-| `fluxgate.redis.mode` | `auto` | `standalone`, `cluster`, or `auto` (auto-detect) |
+| `fluxgate.redis.uri` | `redis://localhost:6379` | Redis connection URI. For a cluster, several URIs separated by commas, each with its own scheme: `redis://node1:6379,redis://node2:6379`. The user name and password of the first one are used for every node |
+| `fluxgate.redis.mode` | `auto` | `standalone`, `cluster`, or `auto` (cluster when the URI lists several nodes). `cluster` with one node needs a real Redis Cluster whose announced addresses the application can reach |
 | `fluxgate.redis.timeout-ms` | `5000` | Command timeout |
 | `fluxgate.redis.fail-fast` | `false` | Fail application startup when Redis is unreachable. Default connects lazily and reconnects in the background |
-| `fluxgate.redis.max-bucket-ttl` | `7d` | Upper bound on a bucket's TTL. Bounds how much Redis memory a forged-identity caller can pin down with a long window |
+| `fluxgate.redis.max-bucket-ttl` | `7d` | Upper bound on the TTL of `TOKEN_BUCKET` and `SLIDING_WINDOW` buckets. Bounds how much Redis memory a forged-identity caller can pin down with a long window |
 | `fluxgate.mongo.enabled` | `false` | Enable the MongoDB adapter |
-| `fluxgate.mongo.uri` | `mongodb://localhost:27017/fluxgate` | MongoDB connection URI. For authenticated instances use `mongodb://user:pass@host:27017/db?authSource=admin` (see Quick Start for the docker/infra/mongo.yml credentials) |
+| `fluxgate.mongo.uri` | `mongodb://localhost:27017/fluxgate` | MongoDB connection URI. For authenticated instances use `mongodb://user:pass@host:27017/db?authSource=admin` (see Quick Start for the docker/infra/mongo.yml credentials). In the user name and the password, `/`, `?`, `%`, `:` and `@` must be percent-encoded (`%2F`, `%3F`, `%25`, `%3A`, `%40`). In production, add timeouts to the URI ([Limitations](#limitations)) |
 | `fluxgate.mongo.database` | `fluxgate` | MongoDB database name |
 | `fluxgate.mongo.rule-collection` | `rate_limit_rules` | Collection holding rate limit rules |
 | `fluxgate.mongo.event-collection` | _(unset)_ | Collection for rate limit events (optional) |
 | `fluxgate.mongo.ddl-auto` | `validate` | `validate` or `create` (see below) |
-| `fluxgate.mongo.event-retention` | `30d` | TTL index on the event collection. `0` means you manage retention yourself and no index is created |
+| `fluxgate.mongo.event-retention` | `30d` | TTL index on the event collection. `0` creates none, and you manage retention yourself. An index that already exists keeps its period, see [how to change it](SECURITY.md#data-protection-in-metrics-and-events) |
 
 ### Rate limiting
 
@@ -538,10 +578,10 @@ All defaults below are the values in `FluxgateProperties` and
 | `fluxgate.ratelimit.filter-order` | _(unset, effective `1`)_ | Filter order. Falls back to `@EnableFluxgateFilter#filterOrder()`, which is `1` |
 | `fluxgate.ratelimit.client-ip-header` | `X-Forwarded-For` | Forwarding header inspected when trusted |
 | `fluxgate.ratelimit.trust-client-ip-header` | `false` | Whether the forwarding header may override `remoteAddr` |
-| `fluxgate.ratelimit.trusted-proxies` | `[]` | IPs or CIDR blocks allowed to set the forwarding header. Configure this whenever `trust-client-ip-header=true`: an empty list falls back to the right-most valid hop (harder to forge than the left-most client-supplied value) and logs one startup WARN |
-| `fluxgate.ratelimit.collect-headers` | `false` | Copy allow-listed request headers into `RequestContext` |
+| `fluxgate.ratelimit.trusted-proxies` | `[]` | IPs or CIDR blocks allowed to set the forwarding header. Configure this whenever `trust-client-ip-header=true`: an empty list uses the right-most hop (harder to forge than the left-most client-supplied value), or the remote address when that hop is not an IP address, and logs one startup WARN |
+| `fluxgate.ratelimit.collect-headers` | `false` | Copy allow-listed request headers into `RequestContext`. Rules with `header-equals` or `header-present` need it |
 | `fluxgate.ratelimit.header-allowlist` | `[]` | Header names that may be copied (case-insensitive) |
-| `fluxgate.ratelimit.log-query-string` | `false` | Put the raw query string into the logging MDC |
+| `fluxgate.ratelimit.log-query-string` | `false` | Keep query strings in the logging MDC, of the request and of the page in its `Referer` header. When `false`, the `Referer` is cut at the first `?`, `#` or `;` |
 | `fluxgate.ratelimit.cost-header` | _(unset)_ | Header carrying the request cost in permits. A cost above the capacity of a matching band is answered with 429 (no `Retry-After`) and never counts against the circuit breaker |
 | `fluxgate.ratelimit.max-cost` | `1000` | Upper bound applied to `cost-header`. Must be **> 0** when `cost-header` is set; a `0` typo used to mean "unlimited" |
 | `fluxgate.ratelimit.rule-sets` | `[]` | Rule sets defined in YAML. They are tried first; an id not defined in YAML falls back to MongoDB (or your own provider). Schema: [YAML rule sets guide](docs/en/guides/yaml-rule-sets.md) |
@@ -609,12 +649,42 @@ All defaults below are the values in `FluxgateProperties` and
 
 ### Control plane (`fluxgate-control-support`)
 
-Read by the module that publishes rule change notifications. The notifier is created only when
-`fluxgate.control.redis.uri` is set explicitly.
+For an application of yours that edits the rules. It tells the data planes about a change over Redis
+Pub/Sub, so they do not wait for the next poll. [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio)
+does this for you.
+
+```xml
+<dependency>
+    <groupId>io.github.openfluxgate</groupId>
+    <artifactId>fluxgate-control-support</artifactId>
+    <version>0.5.1</version>
+</dependency>
+```
+
+```java
+@NotifyRuleChange(ruleSetId = "#ruleSetId")
+public void updateRules(String ruleSetId, List<RateLimitRule> rules) {
+    // Save the rules. The notification follows when this method returns.
+}
+```
+
+```yaml
+fluxgate:
+  control:
+    redis:
+      uri: redis://localhost:6379
+    secret: ${FLUXGATE_RELOAD_SECRET}   # same value as fluxgate.reload.pubsub.secret in the services
+```
+
+The annotations `@NotifyRuleChange` and `@NotifyFullReload` need Java 17 and AspectJ
+(`spring-boot-starter-aop`, without it the application does not start), and are tested with Spring
+Boot 3.5. Without Spring, from Java 11 on, create a `RedisRuleChangeNotifier` and call it yourself.
+
+The notifier is created only when `fluxgate.control.redis.uri` is set explicitly.
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `fluxgate.control.redis.uri` | `redis://localhost:6379` | Redis the notifications are published to (comma-separated for a cluster). Setting it activates the notifier |
+| `fluxgate.control.redis.uri` | `redis://localhost:6379` | Redis the notifications are published to (for a cluster, several URIs separated by commas, each with its own `redis://`). Setting it activates the notifier |
 | `fluxgate.control.redis.channel` | `fluxgate:rule-reload` | Pub/Sub channel. Must equal the data plane's `fluxgate.reload.pubsub.channel`: a message signed for another channel is ignored |
 | `fluxgate.control.redis.timeout` | `5s` | Connection timeout |
 | `fluxgate.control.source` | `fluxgate-control` | Source identifier carried in each message |
@@ -868,7 +938,8 @@ The filter populates these SLF4J MDC keys (constants in
 `endpoint`, `clientIp`, `protocol`, `serverPort`, `userAgent`, `referer`, `userId`,
 `apiKey` (masked), `rateLimitAllowed`, `remainingTokens`, `retryAfterMs`, `statusCode`,
 `durationMs`, `error`, `errorMessage`, and `queryString` when
-`fluxgate.ratelimit.log-query-string=true`.
+`fluxgate.ratelimit.log-query-string=true`. Without that setting `referer` is cut at the first `?`,
+`#` or `;`, where a query string, a fragment or a `;jsessionid` begins.
 
 FluxGate does **not** ship a logback configuration; turn the MDC into JSON with your own
 encoder, for example [logstash-logback-encoder](https://github.com/logfellow/logstash-logback-encoder):
@@ -890,9 +961,10 @@ FluxGate automatically exposes Micrometer-based metrics when `spring-boot-starte
 The reviewed source uses Micrometer `1.16.7`. An application's Spring Boot BOM can override
 transitive versions: keep Micrometer core, observation, commons and the registry on the same
 patched family. With `spring-boot-starter-parent`, set `micrometer.version` in your application's
-properties; with an imported BOM, explicitly manage the selected artifacts. Boot 3 uses
-`micrometer-registry-prometheus`; Boot 2 uses `micrometer-registry-prometheus-simpleclient`
-to preserve its legacy Prometheus API. The [Java 11 sample](fluxgate-samples/fluxgate-sample-standalone-java11)
+properties; with an imported BOM, explicitly manage the selected artifacts. On Boot 4 leave `micrometer.version`
+alone: its BOM already manages 1.16.9 or later, and with 1.16.7 a Boot 4.2 application does not
+start. Boot 3 and Boot 4 use `micrometer-registry-prometheus`; Boot 2 uses
+`micrometer-registry-prometheus-simpleclient` to preserve its legacy Prometheus API. The [Java 11 sample](fluxgate-samples/fluxgate-sample-standalone-java11)
 shows that compatibility setup. Verify `/actuator/prometheus` after changing the family.
 
 Limiter failures are exposed through `fluxgate.limiter.failures` with `rule_set`, `endpoint`, `action`, and `exception` tags. Alert on non-zero `action=fail_open` in production, track `action=fail_closed` as a dependency incident signal, and `action=fallback_in_memory` as a "limits are per instance right now" signal.
@@ -978,7 +1050,10 @@ reports `cluster_state` other than `ok`, failing slots, or an unreadable topolog
 When rate limiting itself is unavailable the filter answers **503** (with `Retry-After` only when
 the wait is known), not 429: see `failure-behavior` and `missing-rule-behavior`.
 
-Monitor `/actuator/health/fluxgate` for `DEGRADED` and `dependencyIssues=true`.
+Monitor `/actuator/health/fluxgate` for `DEGRADED` and `dependencyIssues=true`. Spring Boot hides
+single components by default, and this address then answers 404: set
+`management.endpoint.health.show-components: always`, and `show-details: when_authorized` for the
+details.
 
 ## Building from Source
 
@@ -1041,6 +1116,22 @@ FluxGate is honest about what it does not do yet:
   them a permit lower, and a refund that cannot run leaves the permit spent. Use one rule
   with several bands when you need strict atomicity on a cluster. The in-memory limiter is
   all-or-nothing across rules.
+- **Rules load in the request thread.** When the rule cache has expired
+  (`fluxgate.reload.cache.ttl`, five minutes by default) and MongoDB is down, the requests of a rule
+  set wait for MongoDB one after another before `failure-behavior` applies. With the defaults of the
+  driver that takes 30 seconds each, and it has no limit when MongoDB keeps the connection open but does
+  not answer. Set timeouts in the URI, for example
+  `mongodb://localhost:27017/fluxgate?serverSelectionTimeoutMS=2000&connectTimeoutMS=2000&socketTimeoutMS=2000`.
+  MongoDB must also be reachable when the application starts; otherwise startup fails after the same
+  30 seconds.
+- **Requests wait when an established Redis connection breaks.** Until the circuit breaker opens,
+  each request waits up to `fluxgate.redis.timeout-ms` (5 seconds by default) before
+  `failure-behavior` or the fallback applies. The health endpoint waits as long on every probe, also
+  after the breaker has opened. Lower the timeout if your threads or probes cannot wait that long.
+- **A broken Redis connection can charge a request twice.** The Redis driver reconnects by itself
+  and sends a command again that was still waiting. That happens only when the connection returns
+  within `fluxgate.redis.timeout-ms`. A Redis failover can also lose the latest counts, because
+  Redis replicates asynchronously.
 - **The Java SDK is servlet based.** There is no WebFlux or reactive SDK or Spring Cloud
   Gateway filter. Applications in other languages can use the separate Envoy authorization service. `WAIT_FOR_REFILL` blocks a worker thread, which would need redesigning for a
   reactive stack.
@@ -1054,8 +1145,9 @@ FluxGate is honest about what it does not do yet:
 - [FluxGate Core](fluxgate-core/README.md) - Core rate limiting concepts and API
 - [Redis Rate Limiter](fluxgate-redis-ratelimiter/README.md) - Distributed rate limiting with Redis, Lua contract, key format
 - [MongoDB Adapter](fluxgate-mongo-adapter/README.md) - Dynamic rule management
+- [Spring Boot 4 Starter](fluxgate-spring-boot4-starter/README.md) - Setup for Spring Boot 4.0, 4.1 and 4.2
 - [Spring Boot 3 Starter](fluxgate-spring-boot3-starter/README.md) - Auto-configuration and full property reference
-- [Testkit](fluxgate-testkit/README.md) - In-memory handler, rule builders, JUnit 5 extension
+- [Testkit](fluxgate-testkit/README.md) - In-memory handler, rule builders, JUnit 5 extension, header assertions, fault injection
 - [Documentation Index](docs/README.md) - Architecture deep dives, customization guides, migration notes
 - [@RateLimit Annotation Guide](docs/en/guides/annotation.md) - `@EnableFluxgateAspect`, all annotation attributes, `throwOnReject`, `@RestControllerAdvice` example, non-web usage, filter vs. aspect table
 - [YAML Rule Sets Guide](docs/en/guides/yaml-rule-sets.md) - `fluxgate.ratelimit.rule-sets`: matcher, algorithms, calendar quotas, access control
@@ -1078,26 +1170,13 @@ We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) f
 
 | Project | Description |
 |---------|-------------|
-| [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio) | Web-based admin UI for managing rate limit rules |
+| [FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio) | Web-based admin UI for managing rate limit rules. From 0.7.0 on, use the Studio version with the same first two numbers |
 
 ## Roadmap
 
-- [x] Prometheus metrics integration
-- [x] Redis Cluster support
-- [x] Structured JSON logging with correlation IDs
-- [x] Rate limit quota management UI ([FluxGate Studio](https://github.com/OpenFluxGate/fluxgate-studio))
-- [x] Circuit breaker and retry integration (wired through `ResilientRateLimiter`)
-- [x] In-memory limiter and in-memory fallback during a Redis outage
-- [x] Standard IETF `RateLimit-*` response headers and RFC 9457 problem responses
-- [x] Modularization
-- [x] Sliding window and fixed window algorithms
-- [x] Calendar quotas (daily / weekly / monthly)
-- [x] Rule matching by path, method and header
-- [x] Scoped key prefixes, `missing-key-behavior: REJECT`, trusted proxies, `RateLimit-Policy` and a response body template
-- [x] Weighted `tryConsume(permits)` and cross-rule consumption (one Lua call, or compensated on Redis Cluster)
-- [ ] WebFlux / reactive support and a Spring Cloud Gateway filter
-- [ ] gRPC API support
-- [ ] Bucket introspection and manual reset API
+[ROADMAP.md](ROADMAP.md) lists what shipped in 0.4 and 0.5.0, what 0.7.0 contains (the Spring Boot 4
+starter, the Boot 2 starter deprecation and the published testkit), and what follows: Java 17 and
+the Boot 2 removal in 0.8.0, then a WebFlux filter and a Spring Cloud Gateway filter.
 
 ## License
 
@@ -1106,7 +1185,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## Acknowledgments
 
 - [Bucket4j](https://github.com/bucket4j/bucket4j) - The underlying rate limiting library
-- [Lettuce](https://lettuce.io/) - Redis client for Java
+- [Lettuce](https://redis.github.io/lettuce/) - Redis client for Java
 - [Spring Boot](https://spring.io/projects/spring-boot) - Application framework
 
 ---

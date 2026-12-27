@@ -16,9 +16,10 @@
 | `clientIp` | `remoteAddr`, 또는 전달 헤더를 신뢰할 때 그 값 | `PER_IP` 스코프 |
 | `userId` | 인증된 principal. `identity.source`가 헤더를 켠 경우에만 `X-User-Id` 헤더 | `PER_USER` 스코프 |
 | `apiKey` | `identity.source`가 헤더를 켠 경우에만 `X-API-Key` 헤더 | `PER_API_KEY` 스코프 |
-| `endpoint` | 정규화된 요청 경로 | 메트릭 `endpoint` 태그, 로깅 |
-| `method` | HTTP 메서드 | 메트릭 `method` 태그, 로깅 |
-| `headers` | `collect-headers=true`일 때만, 허용 목록에 있는 요청 헤더 | 사용자 코드, 메트릭 레코더 |
+| `endpoint` | 정규화된 요청 경로 | 규칙 매처, 메트릭 `endpoint` 태그, 로깅 |
+| `alternativeEndpoints` | 특이하게 쓴 경로나 끝에 슬래시가 있는 경로를 달리 읽은 결과. 대부분의 요청에서는 비어 있습니다 (0.7.0부터) | 규칙 매처 |
+| `method` | HTTP 메서드 | 규칙 매처, 메트릭 `method` 태그, 로깅 |
+| `headers` | `collect-headers=true`일 때만, 허용 목록에 있는 요청 헤더 | 규칙 매처, 메트릭 레코더, 사용자 코드 |
 | `attributes` | 아무것도 없음 — 사용자 영역입니다 | `CUSTOM` 스코프, 사용자 코드 |
 
 `path` 필드와 `ruleSetId` 필드는 **없습니다**. 경로는 `endpoint`에 담기고, 룰셋 ID는
@@ -36,6 +37,7 @@ HTTP 요청
    ├─ userId    ← principal 이름 (identity.source=PRINCIPAL, 기본값), opt-in 시 헤더
    ├─ apiKey    ← opt-in(HEADERS, PRINCIPAL_THEN_HEADERS) 시에만 request.getHeader("X-API-Key")
    ├─ endpoint  ← RequestPathResolver (정규화, 컨텍스트 경로 독립)
+   ├─ alternativeEndpoints ← RequestPathResolver.resolveAll (Spring MVC가 읽는 경로)
    ├─ method    ← request.getMethod()
    ├─ headers   ← collect-headers=true일 때 허용 목록 헤더
    │
@@ -45,7 +47,8 @@ HTTP 요청
 ```
 
 커스터마이저가 마지막에 실행되는 것은 의도입니다. 커스터마이저가 설정한 값이 팩토리가 추출한 값을
-이깁니다.
+이깁니다. `endpoint`를 바꿔도 `alternativeEndpoints`는 그대로 남으므로, 끝에 슬래시가 있는 경로에는 원래
+경로의 규칙도 적용됩니다.
 
 ## `RequestContextCustomizer`
 
@@ -151,8 +154,8 @@ RateLimitRule rule = RateLimitRule.builder("composite-rule")
 ```
 
 멀티 테넌트 시스템에서는 `X-Tenant-Id`를 복사하기 전에 애플리케이션 경계에서 검증하고, 키에 테넌트와
-주체를 모두 포함하세요(`tenantId + ":" + userId`). 그래야 한 테넌트가 다른 테넌트의 버킷을 소모하거나
-초기화할 수 없습니다.
+주체를 모두 포함하세요(둘 다 콜론을 포함할 수 없으면 `tenantId + ":" + userId`). 그래야 한 테넌트가
+다른 테넌트의 버킷을 소모하거나 초기화할 수 없습니다.
 
 ## 헤더 수집
 
@@ -169,10 +172,11 @@ fluxgate:
 
 매칭은 대소문자를 구분하지 않습니다. 다음 헤더는 허용 목록에 넣어도 **절대** 복사되지 않습니다:
 
-`Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`, `X-API-Key`
+`Authorization`, `Authentication`, `WWW-Authenticate`, `Proxy-Authenticate`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`, `X-Auth-Token`, `X-CSRF-Token`, `X-XSRF-Token`, `X-Amz-Security-Token`
 
 `X-API-Key`는 신원 헤더를 명시적으로 켰을 때만 `RequestContext.getApiKey()`를 채웁니다.
-헤더 맵에는 들어가지 않습니다.
+헤더 맵에는 들어가지 않습니다. `fluxgate.ratelimit.identity.api-key-header`로 바꾼 헤더도 마찬가지입니다.
+따라서 `header-present`나 `header-equals` 조건에 이런 헤더를 쓰는 규칙은 적용되지 않습니다.
 
 기본값이 꺼짐인 이유는 컨텍스트가 메트릭 레코더로 넘어가 **영속화**될 수 있기 때문입니다 —
 `MongoRateLimitMetricsRecorder`는 이를 MongoDB에 씁니다. 허용 목록에 넣는 헤더는 "저장하기로

@@ -28,6 +28,10 @@ import org.fluxgate.core.match.PathPatternMatcher;
  * <p>Exclusion beats inclusion: if a path matches an exclude pattern it is rejected regardless of
  * whether it also matches an include pattern.
  *
+ * <p>An unusual request path can be read in more than one way, see {@link
+ * RequestContext#getAlternativeEndpoints()}. The path conditions hold when they hold for one of
+ * them. An exclude pattern does not need the slash that such a path can have at the end.
+ *
  * <p>Header names are normalised to lower-case ({@link Locale#ROOT}) on construction and looked up
  * through {@link RequestContext#getHeader(String)}, which is case-insensitive, so header conditions
  * match regardless of how either side spells the name.
@@ -153,30 +157,11 @@ public final class RuleMatcher {
       }
     }
 
-    // path checks
-    String path = context.getEndpoint();
-    if (path == null) {
-      path = "";
-    }
-
-    // exclude beats include
-    for (String exclude : excludePathPatterns) {
-      if (pathMatcher.matches(exclude, path)) {
-        return false;
-      }
-    }
-
-    if (!pathPatterns.isEmpty()) {
-      boolean included = false;
-      for (String include : pathPatterns) {
-        if (pathMatcher.matches(include, path)) {
-          included = true;
-          break;
-        }
-      }
-      if (!included) {
-        return false;
-      }
+    // path checks, one way to read the path is enough
+    if (!acceptsPath(context.getEndpoint(), pathMatcher)
+        && context.getAlternativeEndpoints().stream()
+            .noneMatch(path -> acceptsAlternative(path, pathMatcher))) {
+      return false;
     }
 
     // header present check
@@ -195,6 +180,38 @@ public final class RuleMatcher {
     }
 
     return true;
+  }
+
+  /**
+   * An alternative can have a slash at the end that the endpoint has lost. An exclude pattern
+   * without this slash covers it too.
+   */
+  private boolean acceptsAlternative(String path, PathPatternMatcher pathMatcher) {
+    if (!acceptsPath(path, pathMatcher)) {
+      return false;
+    }
+    if (path.length() < 2 || !path.endsWith("/")) {
+      return true;
+    }
+    String withoutSlash = path.substring(0, path.length() - 1);
+    return excludePathPatterns.stream()
+        .noneMatch(pattern -> pathMatcher.matches(pattern, withoutSlash));
+  }
+
+  private boolean acceptsPath(String endpoint, PathPatternMatcher pathMatcher) {
+    String path = endpoint != null ? endpoint : "";
+    // exclude beats include
+    for (String exclude : excludePathPatterns) {
+      if (pathMatcher.matches(exclude, path)) {
+        return false;
+      }
+    }
+    for (String include : pathPatterns) {
+      if (pathMatcher.matches(include, path)) {
+        return true;
+      }
+    }
+    return pathPatterns.isEmpty();
   }
 
   // ===== equals / hashCode / toString =====

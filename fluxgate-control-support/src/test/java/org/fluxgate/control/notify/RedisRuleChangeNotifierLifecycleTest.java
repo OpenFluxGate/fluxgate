@@ -18,6 +18,7 @@ import io.lettuce.core.RedisConnectionException;
 import io.lettuce.core.RedisURI;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.sync.RedisCommands;
+import io.lettuce.core.resource.ClientResources;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,8 @@ import java.util.concurrent.TimeUnit;
 import org.fluxgate.core.util.HmacSigner;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
@@ -63,7 +66,7 @@ class RedisRuleChangeNotifierLifecycleTest {
     List<RedisClient> clients = new ArrayList<>();
     generations.forEach(generation -> clients.add(generation.client));
     statik
-        .when(() -> RedisClient.create(any(RedisURI.class)))
+        .when(() -> RedisClient.create(any(ClientResources.class), any(RedisURI.class)))
         .thenReturn(clients.get(0), clients.subList(1, clients.size()).toArray(new RedisClient[0]));
     return statik;
   }
@@ -163,7 +166,8 @@ class RedisRuleChangeNotifierLifecycleTest {
           .hasMessageContaining("closed");
 
       // Exactly one client was ever created; the post-close publish did not resurrect one.
-      statik.verify(() -> RedisClient.create(any(RedisURI.class)), times(1));
+      statik.verify(
+          () -> RedisClient.create(any(ClientResources.class), any(RedisURI.class)), times(1));
     }
   }
 
@@ -349,5 +353,22 @@ class RedisRuleChangeNotifierLifecycleTest {
       assertThat(String.valueOf(t.getMessage())).doesNotContain("top secret");
     }
     notifier.close();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"redis://:top#secret@localhost:6379", "redis://:topsecret"})
+  @DisplayName("An address whose password would be the host fails before a client is created")
+  void shouldNotConnectWithThePasswordAsHost(String uri) {
+    try (MockedStatic<RedisClient> statik = stubClientFactory(List.of(new Generation(true, 1L)))) {
+      RedisRuleChangeNotifier notifier = new RedisRuleChangeNotifier(uri, "fluxgate:rule-reload");
+
+      assertThatThrownBy(() -> notifier.notifyChange("orders"))
+          .isInstanceOf(RuleChangeNotificationException.class)
+          .hasCauseInstanceOf(IllegalArgumentException.class);
+
+      statik.verify(
+          () -> RedisClient.create(any(ClientResources.class), any(RedisURI.class)), never());
+      notifier.close();
+    }
   }
 }

@@ -107,10 +107,18 @@ public class ControlSupportAutoConfiguration {
     if (uri == null || uri.trim().isEmpty()) {
       return "<none>";
     }
+    List<String> nodes = RedisUris.splitNodes(uri);
+    // Only an address with a scheme has credentials. An at sign in another node ends a password
+    // that holds a comma, and the part of it in front of that comma looks like a host.
+    if (nodes.stream().anyMatch(node -> node.matches("(?s)[^/?#]*@.*"))) {
+      return "<unparseable redis uri>";
+    }
     List<String> rendered = new ArrayList<>();
-    for (String node : RedisUris.splitNodes(uri)) {
+    for (String node : nodes) {
       try {
+        RedisUris.requireEncodedCredentials(node);
         RedisURI parsed = RedisURI.create(node);
+        RedisUris.requireHost(parsed.getHost());
         if (parsed.getHost() == null) {
           rendered.add("<redis node>");
         } else {

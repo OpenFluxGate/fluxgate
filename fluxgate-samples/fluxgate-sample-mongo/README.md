@@ -31,7 +31,7 @@ docker run -d --name mongodb -p 127.0.0.1:27017:27017 \
 
 > Run `./mvnw -B install -DskipTests` (JDK 21) once from the project root first, or
 > `./mvnw -B install -DskipTests -pl fluxgate-samples/fluxgate-sample-mongo -am` (JDK 17+):
-> the samples depend on the `0.5.0` modules (see [Build Once](../README.md#build-once)).
+> the samples depend on the `0.5.1` modules (see [Build Once](../README.md#build-once)).
 
 ```bash
 ./mvnw spring-boot:run -pl fluxgate-samples/fluxgate-sample-mongo
@@ -314,7 +314,7 @@ Abridged; the full event document is described in
 | `onLimitExceedPolicy` | Enum | `REJECT_REQUEST`, `WAIT_FOR_REFILL` |
 | `bands` | Array | Rate limit bands |
 | `priority` | Int | Evaluation order among matching rules (higher first) |
-| `methods`, `pathPatterns`, `excludePathPatterns`, `headerEquals`, `headerPresent` | Matcher | Which requests the rule applies to (empty = all) |
+| `methods`, `pathPatterns`, `excludePathPatterns`, `headerEquals`, `headerPresent` | Matcher | Which requests the rule applies to (empty = all). Header conditions need `fluxgate.ratelimit.collect-headers` and `header-allowlist` in the service that limits |
 
 ### RateLimitBand Fields
 

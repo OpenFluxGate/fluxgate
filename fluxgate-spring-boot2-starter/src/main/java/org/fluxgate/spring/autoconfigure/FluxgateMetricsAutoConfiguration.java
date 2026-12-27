@@ -16,9 +16,7 @@ import org.fluxgate.spring.properties.FluxgateProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.actuate.autoconfigure.metrics.CompositeMeterRegistryAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -57,11 +55,10 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
  * @see MicrometerMetricsRecorder
  * @see FluxgateMetricsCompositeAutoConfiguration
  */
-@AutoConfiguration
-@AutoConfigureAfter({
-  CompositeMeterRegistryAutoConfiguration.class,
-  FluxgateRateLimiterAutoConfiguration.class
-})
+@AutoConfiguration(
+    after = FluxgateRateLimiterAutoConfiguration.class,
+    afterName =
+        "org.springframework.boot.actuate.autoconfigure.metrics.CompositeMeterRegistryAutoConfiguration")
 @ConditionalOnClass(MeterRegistry.class)
 @ConditionalOnBean(MeterRegistry.class)
 @ConditionalOnProperty(

@@ -7,7 +7,9 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Enables rate limiting on methods or classes using AOP.
+ * Enables rate limiting on methods or classes using AOP. Deprecated since 0.7.0 and removed in
+ * 0.8.0 together with the Spring Boot 2 starter. Use the same annotation from the Spring Boot 4 or
+ * Spring Boot 3 starter.
  *
  * <p>When applied to a method, rate limiting is enforced before method execution. When applied to a
  * class, all public methods are rate limited with the specified configuration.
@@ -38,6 +40,7 @@ import java.lang.annotation.Target;
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
+@Deprecated(since = "0.7.0", forRemoval = true)
 public @interface RateLimit {
 
   /**
@@ -53,14 +56,15 @@ public @interface RateLimit {
    * <p>When enabled, requests will wait up to {@link #maxWaitTimeMs()} for tokens to become
    * available instead of failing immediately.
    *
-   * @return true to wait for refill, false to fail immediately
+   * @return true to wait for refill, false to leave it to the policy of the rule
    */
   boolean waitForRefill() default false;
 
   /**
    * Maximum time to wait for token refill in milliseconds.
    *
-   * <p>Only applies when {@link #waitForRefill()} is true. Capped by {@code
+   * <p>Applies to a wait through {@link #waitForRefill()} and to a wait through the {@code
+   * WAIT_FOR_REFILL} policy of the rule. Capped by {@code
    * fluxgate.ratelimit.wait-for-refill.max-wait-time-ms}: the effective limit is the smaller of the
    * two. The wait blocks the calling thread.
    *

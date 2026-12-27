@@ -18,6 +18,7 @@ import io.lettuce.core.api.sync.RedisCommands;
 import io.lettuce.core.cluster.RedisClusterClient;
 import io.lettuce.core.cluster.api.StatefulRedisClusterConnection;
 import io.lettuce.core.cluster.api.sync.RedisAdvancedClusterCommands;
+import io.lettuce.core.resource.ClientResources;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -66,7 +67,9 @@ class RedisRuleChangeNotifierReceiversTest {
     when(commands.publish(anyString(), anyString())).thenReturn(0L, 0L, 2L);
 
     try (MockedStatic<RedisClient> statik = mockStatic(RedisClient.class)) {
-      statik.when(() -> RedisClient.create(any(RedisURI.class))).thenReturn(client);
+      statik
+          .when(() -> RedisClient.create(any(ClientResources.class), any(RedisURI.class)))
+          .thenReturn(client);
       RedisRuleChangeNotifier notifier =
           new RedisRuleChangeNotifier("redis://localhost:6379", CHANNEL);
 
@@ -94,7 +97,9 @@ class RedisRuleChangeNotifierReceiversTest {
     when(commands.publish(anyString(), anyString())).thenReturn(0L, 3L);
 
     try (MockedStatic<RedisClusterClient> statik = mockStatic(RedisClusterClient.class)) {
-      statik.when(() -> RedisClusterClient.create(any(Iterable.class))).thenReturn(client);
+      statik
+          .when(() -> RedisClusterClient.create(any(ClientResources.class), any(Iterable.class)))
+          .thenReturn(client);
       RedisRuleChangeNotifier notifier =
           new RedisRuleChangeNotifier("redis://node1:7000,redis://node2:7001", CHANNEL);
 

@@ -1534,10 +1534,8 @@ class Proof:
         self.store_rollback = None
 
     def jwt(self):
-        jar = Path(self.f.get("studio_jar", "/Users/jaeseoh/Documents/workspace/openfluxgate/"
-                             "fluxgate-studio-envoy-hardening/fluxgate-studio-admin-api/target/"
-                             "fluxgate-studio-admin-api-0.0.1-SNAPSHOT.jar"))
-        require(jar.is_file(), "fresh Studio JAR required")
+        jar = Path(self.f.get("studio_jar", ""))
+        require(jar.is_file(), "fresh Studio JAR required: name it in studio_jar")
         keys = []
         for kid in ("old-" + secrets.token_hex(6), "new-" + secrets.token_hex(6)):
             key = self.work / (kid + ".key")

@@ -45,13 +45,14 @@ Limit을 사용할 수 없을 때 429 대신 **503**을 응답하고, MongoDB는
 
 - 일시적 버스트가 문제라면 트래픽이 적은 시간대에 배포하세요.
 - 옛 키는 읽히지 않고 자신의 TTL로 소멸합니다. 메모리를 더 빨리 회수하려면 0.3 키 목록을 먼저
-  만들고, 목록을 확인한 뒤에만 지우세요. `grep`은 0.4가 여전히 쓰는 키 계열을 모두 남깁니다. 버킷
-  (`fluxgate:bucket:*`, FIXED_WINDOW 카운터 포함)과 deprecated된 Redis 규칙 저장소
-  (`fluxgate:ruleset:*`와 그 인덱스 `fluxgate:rulesets`)입니다.
+  만들고, 목록을 확인한 뒤에만 지우세요. `grep`은 새 버전이 쓰는 키를 모두 남깁니다. 버킷
+  (`fluxgate:bucket:*`, FIXED_WINDOW 카운터 포함), 버킷의 정책 데이터(`fluxgate:policy:*`), deprecated된
+  Redis 규칙 저장소(`fluxgate:ruleset:*`와 그 인덱스 `fluxgate:rulesets`)입니다.
   ```bash
   # 1. 드라이 런: 지울 키를 파일로 써서 검토합니다.
   redis-cli --scan --pattern 'fluxgate:*' \
-    | grep -v -e '^fluxgate:bucket:' -e '^fluxgate:ruleset:' -e '^fluxgate:rulesets$' \
+    | grep -v -e '^fluxgate:bucket:' -e '^fluxgate:policy:' \
+              -e '^fluxgate:ruleset:' -e '^fluxgate:rulesets$' \
     > fluxgate-0.3-keys.txt
   wc -l fluxgate-0.3-keys.txt && head fluxgate-0.3-keys.txt
 
@@ -96,7 +97,7 @@ fluxgate:
 아무 일도 없었다면, 이제는 일이 일어납니다. `missing-rule-behavior: ALLOW`를 넣고도 코드의
 fail-closed 동작에 의존하고 있었다면, 이제는 프로퍼티가 이깁니다.
 
-프로퍼티는 대응하는 `@EnableFluxgateFilter` 애트리뷰트보다 **우선**합니다 — 애너테이션 Javadoc이
+프로퍼티는 대응하는 `@EnableFluxgateFilter` 애트리뷰트보다 **우선**합니다 — 애노테이션 Javadoc이
 원래 약속하던 동작입니다. 둘 다 설정했다면 프로퍼티가 이깁니다.
 
 ## 4. 전달 헤더를 신뢰한다면 `trusted-proxies`를 설정하세요
@@ -111,9 +112,10 @@ fluxgate:
 ```
 
 목록이 설정되면 FluxGate는 `X-Forwarded-For`를 오른쪽에서 왼쪽으로 순회하며 신뢰 프록시를
-건너뜁니다. 목록이 **비어 있고** 신뢰가 켜져 있으면 **최우측** 유효 홉을 사용하고 기동 시 WARN 1회를
-남깁니다 — 즉각 프록시가 추가한 값으로 최좌측 클라이언트 제공 값보다 위조가 어렵지만,
-멀티홉 배포에서는 반드시 `trusted-proxies`를 설정하세요.
+건너뜁니다. 목록이 **비어 있고** 신뢰가 켜져 있으면 **최우측** 홉을 사용하고, 그 홉이 IP 주소가
+아니면 원격 주소를 사용하며, 기동 시 WARN 1회를 남깁니다. 최우측 홉은 바로 앞의 프록시가 추가한
+값이라 최좌측 클라이언트 제공 값보다 위조가 어렵지만, 멀티홉 배포에서는 반드시 `trusted-proxies`를
+설정하세요.
 
 ## 5. 429 본문이 바뀌었습니다
 
@@ -217,7 +219,8 @@ sum(rate(fluxgate_requests_total{result=~"allowed|rejected"}[5m]))
 ## 9. Redis 장애 시 동작을 다시 결정하세요
 
 Redis에 연결할 수 없어도 **애플리케이션 기동이 실패하지 않습니다.** Limiter는 지연 연결하고
-지수 백오프로 백그라운드에서 재연결하며, 요청 스레드가 재연결을 기다리며 블로킹되지 않습니다.
+지수 백오프로 백그라운드에서 다시 시도하며, 요청 스레드는 이 첫 연결을 기다리지 않습니다. 맺어진
+연결이 끊기면 Redis 드라이버가 다시 연결하고, 요청은 최대 `fluxgate.redis.timeout-ms`까지 기다립니다.
 옛 즉시 연결 동작으로 되돌리려면:
 
 ```yaml
@@ -269,9 +272,7 @@ fluxgate:
 | `RateLimitRule.build()`가 유도 키 라벨이 같은 두 대역을 거부 | 대역 라벨을 다르게, 또는 `(capacity, window)` 조합을 다르게 |
 | `permits > 대역 용량`이 `InvalidRuleConfigException`을 던짐 | 호출 전에 비용을 용량과 비교해 검증 |
 | Redis 연결 실패가 `org.fluxgate.core.exception.RedisConnectionException`을 던짐 | 기존 `catch`는 그대로 컴파일됩니다. 모듈 로컬 타입이 이제 이를 상속합니다 |
-| `RedisRateLimiterConfig` 생성자에서 `throws IOException` 제거 | 생성자를 감싼 `catch (IOException)`이 있으면 제거 |
 | `CircuitBreaker.execute(...)`는 서킷이 열려 있으면 항상 `CircuitBreakerOpenException`을 던지고, 어떤 것도 `null`을 반환하지 않음 | `executeWithFallback(operation, action, fallback)` 사용 |
-| 제거: `BucketState.getRetryAfterSeconds()`, `RedisTokenBucketStore.close()`, `DefaultCircuitBreaker.handleOpenState()` | CHANGELOG의 대체 수단 참고 |
 | `fluxgate.ratelimit.filter-order`가 `Integer`, 기본 미설정 | 프로퍼티를 직접 읽는다면 `null` 처리 |
 | `RateLimitResult.allowedWithoutRule()`이 `remainingTokens = -1` 보고 | `-1`은 "알 수 없음"이므로 헤더를 생략하고, `-1`을 출력하지 마세요 |
 | 거부 결과가 **실제** 남은 토큰을 담음 | 거부 시 `0`을 단정한 코드 수정 |
@@ -304,17 +305,18 @@ fluxgate:
 - **대역 라벨을 바꾸면 그 대역의 버킷이 이동**해 한 번 초기화됩니다.
 - **거부된 요청이 같은 규칙의 다른 대역도, 앞선 규칙도 소모하지 않습니다.** 단독(standalone)
   Redis이거나 일치하는 규칙들의 키가 모두 한 클러스터 슬롯에 있으면 모든 규칙을 하나의 Lua 호출에서
-  전부-또는-전무로 평가합니다. 그렇지 않으면(클러스터에서 규칙들이 다른 슬롯에 있는 경우) 규칙을
+  평가해 전부 허용하거나 전부 거부합니다. 그렇지 않으면(클러스터에서 규칙들이 다른 슬롯에 있는 경우) 규칙을
   하나씩 차감하고, 뒤의 규칙이 거부하면 이미 차감한 규칙을 환불합니다. 이 보상은 원자적이지 않습니다.
   규칙당 한 번의 왕복 동안 동시 요청은 앞선 규칙을 한 개 적게 보며, 환불이 실행되지 못하면(프로세스
   종료, 그 사이의 Redis 장애) 그 토큰은 소비된 채로 남습니다. 클러스터에서 엄격한 원자성이 필요하면
   여러 대역을 가진 하나의 규칙을 쓰세요. 인메모리 리미터(`mode=IN_MEMORY`와 `IN_MEMORY` 폴백)는
-  이런 단서 없이 규칙 간에도 전부-또는-전무입니다.
+  이런 단서 없이 여러 규칙도 전부 허용하거나 전부 거부합니다.
 - **`collect-headers` 기본값이 `false`**이므로, 옵트인하고 허용 목록에 넣지 않으면
   `RequestContext.getHeaders()`는 비어 있습니다. `Authorization`, `Cookie`, `Set-Cookie`,
   `Proxy-Authorization`, `X-API-Key`는 절대 복사되지 않습니다.
 - **파싱할 수 없는 Pub/Sub 리로드 메시지는 무시**되며 전체 리로드로 취급되지 않습니다. 메시지는
-  `version: 2`와 nonce를 담고(16.4절), `AUTO` / `PUBSUB`는 항상 60초 폴링 백스톱을 함께 돌립니다.
+  `version: 2`와 nonce를 담고(16.4절), Pub/Sub는 기본 60초 간격의 폴링 백스톱을 함께 돌립니다(`0`이면
+  끕니다).
 - **MongoDB 실패가 FluxGate 예외로 전파**되며 "규칙 없음"처럼 보이지 않습니다. 연결 실패가
   `missing-rule-behavior`에 따라 전면 통과나 전면 거부로 바뀌던 문제가 사라졌습니다.
 - **`@RateLimit(maxWaitTimeMs)`가 `wait-for-refill.max-wait-time-ms`를 넘을 수 없습니다.** 실제 대기
@@ -593,7 +595,7 @@ Redis 버킷 키 세그먼트는 `_`로 치환하는 대신 퍼센트 이스케�
 **무엇을 해야 하나.** 키를 만들거나 스캔하는 외부 도구를 수정하세요(`RedisRateLimiter.BUCKET_KEY_PREFIX`와
 `bucketKeyPattern(ruleSetId)` 사용). 설정된 `allowed-keys` / `denied-keys`는 같은 규칙으로 정규화되고
 바뀐 항목마다 WARN이 남으므로, `user:a+1` 같은 거부 항목도 해당 호출자에 계속 일치합니다. 이미 인코딩된
-형태의 항목(로그에서 복사한 `user:h:a_1:<16 hex>`)은 그대로 유지됩니다. `ip:`, `user:`, `key:`,
+형태의 항목(Redis 키에서 복사한 `user:h:a_1:<16 hex>`)은 그대로 유지됩니다. `ip:`, `user:`, `key:`,
 `custom:`만 인식되므로, `tenant:` 같은 커스텀 접두사에서 값이 다시 쓰이는 항목은 인코딩된 형태
 (`tenant:h:a_1:<16 hex>`)로 써야 합니다. 접두사가 붙은 키를 만드는 커스텀
 `KeyResolver`는 기본 리졸버처럼 값만 새니타이즈하는 `RateLimitKey.of(prefix, rawValue)`를 쓰세요.
@@ -664,7 +666,7 @@ Redis 버킷 키 세그먼트는 `_`로 치환하는 대신 퍼센트 이스케�
   16.2절). 예전 동작이 필요하면 `clientIpHeader`, `trustClientIpHeader`, `failOpenOnError`를 받는
   생성자를 쓰세요.
 - **MVC 핸들러가 아닌 곳의 `@RateLimit`은 예외를 던집니다 (39).** 가로챈 메서드가 Spring MVC 핸들러
-  (`@RequestMapping` 또는 단축 애너테이션, 구현한 인터페이스 쪽도 포함)이고 반환 타입이 프리미티브가
+  (`@RequestMapping` 또는 단축 애노테이션, 구현한 인터페이스 쪽도 포함)이고 반환 타입이 프리미티브가
   아닐 때만 429를 씁니다. 서비스 메서드, 스케줄 작업, 메시지 리스너는 `RateLimitExceededException`을
   받습니다. 예전에는 현재 응답에 429를 쓰고 기대하지 않던 호출자에게 `null`을 반환했으며, 프리미티브
   반환형에서는 `AopInvocationException`으로 실패했습니다. 서블릿 애플리케이션에서는 Aspect가 활성일 때
@@ -703,7 +705,8 @@ Redis 버킷 키 세그먼트는 `_`로 치환하는 대신 퍼센트 이스케�
 
 타임아웃은 `FluxgateTimeoutException`으로 보고되며 `retry.retry-on-timeout`이 제어합니다. 실제로
 Redis 장애는 `CONNECT`에 해당해 재시도되고, 요청 도중 끊긴 연결은 한 번만 시도한 뒤
-`failure-behavior=DENY`에서 503이 됩니다(16.2절). 커스텀 저장소나 래퍼에서
+`failure-behavior=DENY`에서 503이 됩니다(16.2절). 다만 FluxGate 아래의 Redis 드라이버는 제한 시간 안에
+연결이 돌아오면 기다리던 명령을 다시 보내므로, 이때는 한 요청이 두 번 차감될 수 있습니다. 커스텀 저장소나 래퍼에서
 `RedisConnectionException`을 던지면서 재시도를 원한다면 `Phase.CONNECT`를 받는 생성자를 쓰세요. 리셋
 실패는 예전에는 Lettuce 예외가 그대로 노출되었지만, 이제 `RedisConnectionException(COMMAND)` 또는
 `FluxgateTimeoutException`입니다.

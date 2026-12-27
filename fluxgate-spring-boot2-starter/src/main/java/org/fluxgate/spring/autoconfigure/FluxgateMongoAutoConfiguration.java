@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import org.bson.Document;
 import org.fluxgate.adapter.mongo.event.MongoRateLimitMetricsRecorder;
 import org.fluxgate.adapter.mongo.health.MongoHealthCheckerImpl;
@@ -46,7 +47,7 @@ import org.springframework.context.annotation.Bean;
  *
  * <ul>
  *   <li>{@code fluxgate.mongo.enabled=true}
- *   <li>MongoDB driver classes are on the classpath
+ *   <li>The FluxGate MongoDB module and the MongoDB driver are on the classpath
  * </ul>
  *
  * <p>Creates beans for:
@@ -70,11 +71,23 @@ import org.springframework.context.annotation.Bean;
 @AutoConfiguration(
     afterName = "org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration")
 @ConditionalOnProperty(prefix = "fluxgate.mongo", name = "enabled", havingValue = "true")
-@ConditionalOnClass(name = "com.mongodb.client.MongoClient")
+@ConditionalOnClass(
+    name = {
+      "com.mongodb.client.MongoClient",
+      "org.fluxgate.adapter.mongo.rule.MongoRuleSetProvider"
+    })
 @EnableConfigurationProperties(FluxgateProperties.class)
 public class FluxgateMongoAutoConfiguration {
 
   private static final Logger log = LoggerFactory.getLogger(FluxgateMongoAutoConfiguration.class);
+
+  /**
+   * An at sign behind the first slash or question mark that is not in the value of an option, or a
+   * percent sign without two hexadecimal digits in front of the first slash or question mark.
+   */
+  private static final Pattern UNENCODED_CREDENTIALS =
+      Pattern.compile(
+          "(?s)[^/]*//[^/?]*((/[^?]*|(/[^?]*)?\\?(.*[&;])?[^=&;]*)@|%(?![0-9a-fA-F]{2})).*");
 
   private final FluxgateProperties properties;
 
@@ -106,6 +119,7 @@ public class FluxgateMongoAutoConfiguration {
           beanFactory.getBean(LEGACY_CLIENT_BEAN_NAME, MongoClient.class), false);
     }
     String uri = properties.getMongo().getUri();
+    requireEncodedCredentials(uri);
     log.info("Creating FluxGate MongoClient with URI: {}", maskUri(uri));
     return new FluxgateMongoClientHolder(MongoClients.create(uri), true);
   }
@@ -352,7 +366,8 @@ public class FluxgateMongoAutoConfiguration {
       log.warn(
           "fluxgate.mongo.event-retention is disabled: the event collection grows without bound and "
               + "keeps client IPs, user ids and API key fingerprints forever. Expire the documents "
-              + "yourself, or set a retention period.");
+              + "yourself, or set a retention period. An index createdAt_ttl from an earlier start keeps "
+              + "expiring them until you drop it.");
       return;
     }
 
@@ -365,11 +380,13 @@ public class FluxgateMongoAutoConfiguration {
                   .expireAfter(retention.getSeconds(), TimeUnit.SECONDS));
       log.info("Ensured FluxGate event retention index {} (retention={})", indexName, retention);
     } catch (MongoException e) {
-      // A conflicting index (usually one created with a different retention) must not stop the
-      // application, but it does mean nothing is expiring.
+      // A conflicting index must not stop the application. Usually it is the retention index with
+      // the period of an earlier start, which MongoDB keeps applying.
       log.warn(
-          "Could not create the FluxGate event retention index on 'createdAt'. Events are NOT being "
-              + "expired; drop the conflicting index or expire the documents yourself. Cause: {}",
+          "Could not create the FluxGate event retention index createdAt_ttl (retention={}). If it "
+              + "exists with another period, MongoDB keeps applying that period; otherwise events are "
+              + "NOT being expired. Drop the conflicting index on 'createdAt' and restart. Cause: {}",
+          retention,
           e.getMessage());
     }
   }
@@ -423,6 +440,21 @@ public class FluxgateMongoAutoConfiguration {
         return HealthStatus.down(result.message(), result.details());
       }
     };
+  }
+
+  /**
+   * Refuses an address whose user name or password holds a slash, a question mark or a percent sign
+   * that is not percent encoded.
+   *
+   * <p>The driver takes the text in front of a slash or question mark for the host and the rest for
+   * the database or an option, and the log would show both.
+   */
+  private static void requireEncodedCredentials(String uri) {
+    if (uri != null && UNENCODED_CREDENTIALS.matcher(uri).matches()) {
+      throw new IllegalArgumentException(
+          "Invalid fluxgate.mongo.uri: the characters / ? % : @ must be percent-encoded in the user"
+              + " name and the password (%2F, %3F, %25, %3A, %40)");
+    }
   }
 
   /**

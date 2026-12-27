@@ -27,7 +27,7 @@ FluxGate에 관심을 가져주셔서 감사합니다! 이 문서는 개발 환�
 
 | 도구 | 최소 버전 |
 |---|---|
-| Java | core·Redis·MongoDB 모듈은 11; boot2 스타터는 테스트 의존성인 `fluxgate-control-support`를 먼저 17로 설치한 뒤 11로 빌드 (산출물은 Java 11에서 실행); boot3 스타터는 17; 전체 빌드와 샘플은 21 |
+| Java | core·Redis·MongoDB 모듈은 11; boot2 스타터는 테스트 의존성인 `fluxgate-control-support`를 먼저 17로 설치한 뒤 11로 빌드 (산출물은 Java 11에서 실행); boot3·boot4 스타터는 17; 전체 빌드와 샘플은 21 |
 | Maven | 3.8 이상 (제공된 `./mvnw` 래퍼 사용 — 시스템 Maven 사용 금지) |
 | Docker | 24 이상 (통합 테스트용; 단위 테스트는 Docker 없이 실행 가능) |
 | Git | 2.x |
@@ -69,7 +69,7 @@ Redis 클러스터 테스트, 샘플 실행이 필요할 때 참고하세요.
 |---|---|
 | `docker/infra/full.yml` | Redis 독립형, MongoDB, ELK — 권장 |
 | `docker/infra/redis-standalone.yml` | Redis 독립형만 |
-| `docker/infra/redis-cluster.yml` | Redis 클러스터 (노드 3개, 포트 7100-7105) |
+| `docker/infra/redis-cluster.yml` | Redis 클러스터 (마스터 3개, 복제본 3개, 포트 7100-7105) |
 | `docker/infra/mongo.yml` | MongoDB만 |
 
 ```bash
@@ -146,21 +146,28 @@ docker compose -f docker/infra/redis-cluster.yml down
   CI에서 거부됩니다.
 * **2칸 들여쓰기**; 탭 사용 금지.
 * **Java 11 언어 레벨** 적용 모듈: `fluxgate-core`, `fluxgate-redis-ratelimiter`,
-  `fluxgate-mongo-adapter`, `fluxgate-control-support`, `fluxgate-spring-boot2-starter`.
+  `fluxgate-mongo-adapter`, `fluxgate-control-support`, `fluxgate-testkit`,
+  `fluxgate-spring-boot2-starter`.
   이 모듈들에서는 `record`, `switch` 표현식, 텍스트 블록(`"""`), `var`,
   `Stream.toList()`, `String.formatted` 사용 금지.
-* **Java 17 언어 레벨**: `fluxgate-spring-boot3-starter`만 해당.
+* **Java 17 언어 레벨** 적용 모듈: `fluxgate-spring-boot3-starter`, `fluxgate-spring-boot4-starter`,
+  `fluxgate-envoy-extauth`.
 * **SLF4J 로깅**: `private static final Logger log = LoggerFactory.getLogger(MyClass.class);`
   `System.out.println`이나 `java.util.logging` 사용 금지.
 * **Javadoc**: 모든 `public` 타입과 메서드에 작성. 같은 파일의 이웃한 Javadoc과
   동일한 스타일 사용.
 
-### Spring Boot 2 미러 요구 사항
+### 스타터 미러 요구 사항
 
-boot2(`fluxgate-spring-boot2-starter`)와 boot3(`fluxgate-spring-boot3-starter`) 스타터는
-`jakarta.*` → `javax.*` 임포트를 제외하고 바이트 수준으로 동일하게 유지됩니다.
-boot3 스타터 변경 시 반드시 boot2 스타터에도 임포트 치환을 적용하여 미러링해야 합니다.
-PR 체크리스트가 이를 상기시켜 줍니다.
+boot3 스타터(`fluxgate-spring-boot3-starter`)가 기준이고, boot2와 boot4 스타터는 그 복사본입니다.
+boot3 스타터를 바꾸면 나머지 두 스타터도 똑같이 바꿔야 합니다. boot2 스타터에서는 `jakarta.*`가
+`javax.*`로 바뀝니다. Boot 버전 때문에 꼭 필요한 차이는 `tests/starter_mirror/`에 기록합니다.
+CI가 아래 검사를 실행하며, 기록되지 않은 차이가 있으면 실패합니다. 의도한 차이는 `--update`를 붙여
+기록합니다. PR 체크리스트가 이를 상기시켜 줍니다.
+
+```bash
+python3 tests/test_starter_mirror.py
+```
 
 ### 커밋 메시지
 

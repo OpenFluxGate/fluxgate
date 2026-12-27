@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.fluxgate.core.context.RequestContext;
@@ -130,7 +131,7 @@ public class RequestContextFactory {
       IdentitySource identitySource,
       String userIdHeader,
       String apiKeyHeader) {
-    this.clientIpHeader = clientIpHeader;
+    this.clientIpHeader = trimmed(clientIpHeader, Headers.X_FORWARDED_FOR);
     this.trustClientIpHeader = trustClientIpHeader;
     this.trustedProxies = trustedProxies != null ? trustedProxies : TrustedProxies.none();
     this.collectHeaders = collectHeaders;
@@ -138,8 +139,8 @@ public class RequestContextFactory {
     this.contextCustomizer =
         contextCustomizer != null ? contextCustomizer : RequestContextCustomizer.identity();
     this.identitySource = resolveIdentitySource(identitySource);
-    this.userIdHeader = StringUtils.hasText(userIdHeader) ? userIdHeader : Headers.USER_ID;
-    this.apiKeyHeader = StringUtils.hasText(apiKeyHeader) ? apiKeyHeader : Headers.API_KEY;
+    this.userIdHeader = trimmed(userIdHeader, Headers.USER_ID);
+    this.apiKeyHeader = trimmed(apiKeyHeader, Headers.API_KEY);
     warnAboutIdentitySource();
   }
 
@@ -248,6 +249,10 @@ public class RequestContextFactory {
             .endpoint(endpoint)
             .method(request.getMethod());
 
+    // The first path is the resolved one, the others are further ways to read an unusual path.
+    List<String> paths = RequestPathResolver.resolveAll(request);
+    paths.subList(1, paths.size()).forEach(builder::alternativeEndpoint);
+
     if (collectHeaders) {
       collectHeaders(builder, request);
     }
@@ -303,6 +308,35 @@ public class RequestContextFactory {
     return identitySource == IdentitySource.PRINCIPAL ? null : request.getHeader(apiKeyHeader);
   }
 
+  /**
+   * Whether a request header reaches the context, where the header conditions of a rule look for
+   * it. Credentials never do, whatever the allow list says.
+   *
+   * @param headerName the header, in any case
+   * @param collectHeaders whether request headers on the allow list are copied into the context
+   * @param headerAllowlist header names that may be copied, in any case, or null for none
+   * @param apiKeyHeader header carrying the API key, or null for {@code X-API-Key}
+   * @return true when the header is copied into the context
+   */
+  public static boolean collectsHeader(
+      String headerName,
+      boolean collectHeaders,
+      Collection<String> headerAllowlist,
+      String apiKeyHeader) {
+    return collectHeaders
+        && isCollected(
+            headerName, toLowerCaseSet(headerAllowlist), trimmed(apiKeyHeader, Headers.API_KEY));
+  }
+
+  private static boolean isCollected(
+      String headerName, Set<String> headerAllowlist, String apiKeyHeader) {
+    String lower = headerName.toLowerCase(Locale.ROOT);
+    // A custom API key header stays a credential, whichever source the identity comes from.
+    return headerAllowlist.contains(lower)
+        && !NEVER_COLLECTED.contains(lower)
+        && !headerName.equalsIgnoreCase(apiKeyHeader);
+  }
+
   private void collectHeaders(RequestContext.Builder builder, HttpServletRequest request) {
     Enumeration<String> headerNames = request.getHeaderNames();
     if (headerNames != null) {
@@ -311,11 +345,9 @@ public class RequestContextFactory {
         if (headerName == null) {
           continue;
         }
-        String lower = headerName.toLowerCase(Locale.ROOT);
-        if (NEVER_COLLECTED.contains(lower) || !headerAllowlist.contains(lower)) {
-          continue;
+        if (isCollected(headerName, headerAllowlist, apiKeyHeader)) {
+          builder.header(headerName, request.getHeader(headerName));
         }
-        builder.header(headerName, request.getHeader(headerName));
       }
     }
 
@@ -331,6 +363,11 @@ public class RequestContextFactory {
     // N-9: the requested session id is an authentication credential. It used to be added here
     // unconditionally, bypassing both the allow list and the deny list, and metrics recorders
     // persist the context - so it was written to the database in clear text on every request.
+  }
+
+  /** A properties file keeps a space at the end of a value, but no header has one in its name. */
+  private static String trimmed(String headerName, String defaultName) {
+    return StringUtils.hasText(headerName) ? headerName.trim() : defaultName;
   }
 
   private static Set<String> toLowerCaseSet(Collection<String> values) {

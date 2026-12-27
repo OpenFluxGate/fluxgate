@@ -16,7 +16,7 @@ _Complete every item that applies. Remove items that do not apply and explain wh
 - [ ] **Integration tests pass** locally (if applicable): `./mvnw verify -pl <changed-modules> -am`
 - [ ] **Spotless applied**: `./mvnw -q spotless:apply`; `spotless:check` is green.
 - [ ] **CHANGELOG entry**: added under `## [Unreleased]` in `CHANGELOG.md`.
-- [ ] **Boot2 mirror**: if I changed `fluxgate-spring-boot3-starter`, I applied the same change to `fluxgate-spring-boot2-starter` with `jakarta.` → `javax.` import substitution.
+- [ ] **Starter mirror**: if I changed `fluxgate-spring-boot3-starter`, I applied the same change to `fluxgate-spring-boot4-starter` and, with `jakarta.` → `javax.`, to `fluxgate-spring-boot2-starter`.
 - [ ] **Docs updated**: Javadoc, README, or `docs/` updated if the public API or configuration surface changed.
 - [ ] **No version bump**: I have not changed `<version>` in any `pom.xml` (releases are cut by the maintainer).
 

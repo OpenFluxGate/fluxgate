@@ -7,6 +7,7 @@ The fastest route to an answer is the documentation:
 | Resource | URL |
 |---|---|
 | README | [README.md](README.md) |
+| Spring Boot 4 setup | [Spring Boot 4 Starter README](fluxgate-spring-boot4-starter/README.md) |
 | Full property reference | [Spring Boot 3 Starter README](fluxgate-spring-boot3-starter/README.md) |
 | Architecture overview | [docs/en/architecture/](docs/en/architecture/) |
 | Migration guide (0.4) | [docs/en/operations/migration-0.4.md](docs/en/operations/migration-0.4.md) |
@@ -19,7 +20,7 @@ For questions, ideas, and general usage help, open a **GitHub Discussion** or a
 
 Please include:
 
-* FluxGate version (`implementation 'io.github.openfluxgate:fluxgate-spring-boot3-starter:X.Y.Z'`)
+* FluxGate version and starter (`fluxgate-spring-boot4-starter`, `fluxgate-spring-boot3-starter` or `fluxgate-spring-boot2-starter`)
 * Java version (`java -version`)
 * Spring Boot version
 * Redis version (if using the distributed limiter)
@@ -46,6 +47,5 @@ better suited for [Stack Overflow](https://stackoverflow.com) tagged
 
 ## Supported Versions
 
-See [SECURITY.md § Supported Versions](SECURITY.md) and
-[GOVERNANCE.md § Supported Versions Matrix](GOVERNANCE.md) for the Spring Boot
-and Java compatibility matrix.
+See [supported versions](SECURITY.md#supported-versions) in the security policy and the
+[Spring Boot and Java matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix).

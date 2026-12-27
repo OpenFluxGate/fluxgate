@@ -225,7 +225,7 @@ flowchart TB
         E1["IP + UserId 복합 키"]
         E2["100/초 + 1000/분 + 10000/시간"]
         E3["WAIT_FOR_REFILL vs REJECT"]
-        E4["X-Tenant-Id 헤더 추출"]
+        E4["검증된 테넌트를 속성으로 추가"]
     end
 
     RC --> E4
@@ -243,7 +243,7 @@ flowchart TB
 
 | 포인트 | 인터페이스 | 용도 |
 |--------|-----------|------|
-| **RequestContextCustomizer** | `RequestContextCustomizer` | IP 추출, 사용자 ID, 커스텀 속성 |
+| **RequestContextCustomizer** | `RequestContextCustomizer` | 검증된 신원, 커스텀 속성 |
 | **KeyResolver** | `KeyResolver` | Rate Limit 키 생성 로직 |
 | **FluxgateRateLimitHandler** | `FluxgateRateLimitHandler` | Rate Limiting 전체 흐름 제어 |
 | **RateLimitRuleSetProvider** | `RateLimitRuleSetProvider` | 규칙 소스 (DB, 파일 등) |
@@ -261,20 +261,20 @@ public class TenantContextCustomizer implements RequestContextCustomizer {
             RequestContext.Builder builder,
             HttpServletRequest request) {
 
-        // 헤더에서 테넌트 추출
-        String tenantId = request.getHeader("X-Tenant-Id");
-        builder.attribute("tenantId", tenantId);
-
-        // 클라이언트 IP 재정의 (예: Cloudflare)
-        String cfIp = request.getHeader("CF-Connecting-IP");
-        if (cfIp != null) {
-            builder.clientIp(cfIp);
+        // 인증 필터가 사용자의 테넌트를 확인한 뒤 설정한 속성
+        Object tenant = request.getAttribute("verifiedTenantId");
+        if (tenant instanceof String) {
+            builder.attribute("tenantId", tenant);
         }
 
         return builder;
     }
 }
 ```
+
+여기서 요청 헤더를 클라이언트 IP나 사용자 ID로 복사하지 마세요. 커스터마이저가 마지막에 실행되므로 호출자가
+자기 버킷을 고르게 됩니다. 프록시 뒤에서는 `client-ip-header`, `trust-client-ip-header`,
+`trusted-proxies`를 설정하세요. [신뢰된 클라이언트 IP](../customization/request-context.ko.md#신뢰된-클라이언트-ip)
 
 ---
 
@@ -314,7 +314,6 @@ flowchart TB
 
         subgraph Bucket4j["Bucket4j 통합"]
             B4J[Bucket4jRateLimiter]
-            BCONF[BandwidthConfiguration]
         end
     end
 
@@ -413,7 +412,7 @@ flowchart TB
 | 기능 | 설명 |
 |------|------|
 | **Lua 스크립트** | `TOKEN_BUCKET`·`SLIDING_WINDOW`·`FIXED_WINDOW` 대역의 원자적 소비 (Race Condition 방지) |
-| **다중 대역폭** | 한 규칙의 모든 대역을 단일 Lua 호출로, 전부-또는-전무 처리. 매칭 규칙들의 키가 한 슬롯에 모이면(단독 Redis는 항상) 모든 규칙도 한 호출로, 아니면 규칙마다 호출 + 환불 |
+| **다중 대역폭** | 한 규칙의 모든 대역을 단일 Lua 호출로 평가해 전부 허용하거나 전부 거부. 매칭 규칙들의 키가 한 슬롯에 모이면(단독 Redis는 항상) 모든 규칙도 한 호출로, 아니면 규칙마다 호출 + 환불 |
 | **서버 시간** | Redis 서버 시간을 마이크로초로 사용 (Clock Drift 방지) |
 | **클러스터** | Redis Cluster 자동 감지. `{...}` 해시 태그로 한 규칙의 대역들을 한 슬롯에 고정 |
 | **범위 제한 삭제** | `fluxgate:bucket:*`만 대상으로 `SCAN` + `UNLINK`. `KEYS`를 쓰지 않습니다 |
@@ -466,8 +465,8 @@ return {1, 0, binding_remaining, 0, reset_millis, binding_capacity, binding, now
 ```
 
 시간 단위는 나노초가 아니라 **마이크로초**입니다. Redis의 Lua 5.1에서 모든 수는 정확한 정수 범위가
-2^53인 double이고, epoch 나노초(약 1.76e18)는 그 범위를 벗어납니다. 해시에 쓰는 모든 값은
-`string.format('%.0f', v)`를 통과합니다.
+2^53인 double이고, epoch 나노초(약 1.76e18)는 그 범위를 벗어납니다. 해시에 쓰는 시각과 토큰
+수는 모두 `string.format('%.0f', v)`를 통과합니다.
 
 ---
 
@@ -516,7 +515,7 @@ flowchart TB
   "ruleSetId": "api-limits",
   "name": "API Rate Limit",
   "scope": "PER_IP",
-  "keyStrategyId": null,
+  "keyStrategyId": "ip",
   "onLimitExceedPolicy": "REJECT_REQUEST",
   "bands": [
     { "label": "per-second", "capacity": 100, "windowSeconds": 1, "algorithm": "TOKEN_BUCKET" },
@@ -593,9 +592,8 @@ flowchart TB
             CUST[RequestContextCustomizer]
         end
 
-        subgraph Annotation["어노테이션"]
+        subgraph Annotation["애노테이션"]
             ENABLE[@EnableFluxgateFilter]
-            SEL[FilterConfigurationSelector]
         end
 
         subgraph Metrics["메트릭"]
@@ -605,12 +603,10 @@ flowchart TB
 
         subgraph Actuator["Actuator"]
             HEALTH[FluxgateHealthIndicator]
-            INFO[FluxgateInfoContributor]
         end
     end
 
-    ENABLE --> SEL
-    SEL --> FAC
+    ENABLE --> FAC
     FAC --> FLT
     FAC --> REG
     PROP --> FAC & MAC & RAC
@@ -622,15 +618,15 @@ flowchart TB
     style FLT fill:#e8f5e9
 ```
 
-#### Spring Boot 2.x vs 3.x
+#### 세 스타터 비교
 
-| 기능 | Boot 2.x 스타터 | Boot 3.x 스타터 |
-|------|-----------------|-----------------|
-| Java 버전 | 11+ | 17+ |
-| Servlet API | `javax.servlet` | `jakarta.servlet` |
-| 자동 설정 | `spring.factories` | `AutoConfiguration.imports` |
-| Caffeine | 2.x | 3.x |
-| Micrometer | 1.9.x | 1.13.x |
+| 기능 | Boot 2.7 (0.7.0에서 deprecated) | Boot 3.5 | Boot 4.0~4.2 |
+|------|-----------------|-----------------|-----------------|
+| Java 버전 | 11+ | 17+ | 17+ |
+| Servlet API | `javax.servlet` | `jakarta.servlet` 6.0 | `jakarta.servlet` 6.1 |
+| 자동 설정 | `AutoConfiguration.imports`, 옛 도구용 `spring.factories` | `AutoConfiguration.imports` | `AutoConfiguration.imports` |
+| Caffeine | 2.x | 3.x | 3.x |
+| Spring Boot가 관리하는 Micrometer | 1.9.x | 1.15.x | 1.16.x~1.18.x |
 
 #### 설정 프로퍼티
 

@@ -305,7 +305,7 @@ public class RedisRuleChangeNotifier implements RuleChangeNotifier {
   private void createStandaloneConnection() {
     log.debug("Creating standalone Redis connection");
     RedisURI uri = createRedisUri(redisUri);
-    redisClient = RedisClient.create(uri);
+    redisClient = RedisClients.create(uri);
     connection = redisClient.connect();
   }
 
@@ -315,7 +315,7 @@ public class RedisRuleChangeNotifier implements RuleChangeNotifier {
         RedisUris.splitNodes(redisUri).stream()
             .map(this::createRedisUri)
             .collect(Collectors.toList());
-    redisClusterClient = RedisClusterClient.create(uris);
+    redisClusterClient = RedisClients.createCluster(uris);
     clusterConnection = redisClusterClient.connect();
   }
 
@@ -344,7 +344,7 @@ public class RedisRuleChangeNotifier implements RuleChangeNotifier {
   private void shutdownClients() {
     if (redisClient != null) {
       try {
-        redisClient.shutdown();
+        RedisClients.shutdown(redisClient);
       } catch (Exception e) {
         log.warn("Error shutting down Redis client", e);
       }
@@ -353,7 +353,7 @@ public class RedisRuleChangeNotifier implements RuleChangeNotifier {
 
     if (redisClusterClient != null) {
       try {
-        redisClusterClient.shutdown();
+        RedisClients.shutdown(redisClusterClient);
       } catch (Exception e) {
         log.warn("Error shutting down Redis cluster client", e);
       }
@@ -362,6 +362,7 @@ public class RedisRuleChangeNotifier implements RuleChangeNotifier {
   }
 
   private RedisURI createRedisUri(String uri) {
+    RedisUris.requireEncodedCredentials(uri);
     RedisURI redisURI;
     try {
       redisURI = RedisURI.create(uri);
@@ -369,8 +370,12 @@ public class RedisRuleChangeNotifier implements RuleChangeNotifier {
       // The parser's message (and the URISyntaxException behind it) quotes the whole URI,
       // password included, so neither may reach a log line.
       throw new IllegalArgumentException(
-          "Invalid Redis URI (" + e.getClass().getSimpleName() + "); check the configured URI");
+          "Invalid Redis URI ("
+              + e.getClass().getSimpleName()
+              + "); check the configured URI. Every node needs its own scheme, for example"
+              + " redis://node1:6379,redis://node2:6379");
     }
+    RedisUris.requireHost(redisURI.getHost());
     redisURI.setTimeout(timeout);
     return redisURI;
   }

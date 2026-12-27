@@ -188,19 +188,50 @@ class RepositoryPolicyTest(unittest.TestCase):
             {BOOT2_MANIFEST, BOOT3_MANIFEST}, {f"{starter}/pom.xml" for starter in LEGACY_STARTERS}
         )
 
-    def test_no_published_module_declares_spring_webmvc(self):
+    def test_only_the_boot4_starter_declares_spring_webmvc_and_only_for_tests(self):
         modules = repository_pom("pom.xml").findall("m:modules/m:module", MAVEN)
         published = ["pom.xml"] + [
             manifest for manifest in (f"{module.text}/pom.xml" for module in modules)
             if repository_pom(manifest).findtext("m:properties/m:maven.deploy.skip", namespaces=MAVEN) != "true"
         ]
-        # Parent, core, Mongo, Redis, both starters, control-support, and Envoy.
-        self.assertEqual(8, len(published))
-        self.assertIn(BOOT2_MANIFEST, published)
-        self.assertIn(BOOT3_MANIFEST, published)
+        boot4 = "fluxgate-spring-boot4-starter/pom.xml"
+        # Parent, core, Mongo, Redis, three starters, control support, Envoy, and the testkit.
+        self.assertEqual(10, len(published))
+        for manifest in (BOOT2_MANIFEST, BOOT3_MANIFEST, boot4):
+            self.assertIn(manifest, published)
+        # Spring Framework 7 has no advisory on the MVC records that 0.5.1 closed in the legacy
+        # starters. The Boot 4 BOM manages the version, and only the tests see it.
+        declaration, = mvc_declarations(repository_pom(boot4))
+        self.assertEqual("test", declaration.findtext("m:scope", namespaces=MAVEN))
+        self.assertIsNone(declaration.find("m:version", namespaces=MAVEN))
+        with self.assertRaisesRegex(ValueError, "outside"):
+            check([mvc(boot4, "7.0.11", BOOT3_IDS)])
         for manifest in published:
-            with self.subTest(manifest=manifest):
-                self.assertEqual([], mvc_declarations(repository_pom(manifest)))
+            if manifest != boot4:
+                with self.subTest(manifest=manifest):
+                    self.assertEqual([], mvc_declarations(repository_pom(manifest)))
+
+    def test_no_pin_goes_back_behind_its_security_release(self):
+        # The releases that 0.5.1 and 0.7.0 moved to because of an advisory. Newer ones pass.
+        tomcat = "org.apache.tomcat.embed"
+        for manifest, group, count, oldest in (
+            ("fluxgate-envoy-extauth/pom.xml", tomcat, 3, (10, 1, 63)),
+            ("fluxgate-samples/pom.xml", tomcat, 3, (10, 1, 63)),
+            ("fluxgate-samples/fluxgate-sample-standalone-java11/pom.xml", tomcat, 3, (9, 0, 125)),
+            (BOOT3_MANIFEST, "org.springframework.security", 1, (6, 5, 10)),
+            ("pom.xml", "org.assertj", 1, (3, 27, 7)),
+        ):
+            pom = repository_pom(manifest)
+            pins = []
+            for dep in pom.iter(f"{{{MAVEN['m']}}}dependency"):
+                if dep.findtext("m:groupId", namespaces=MAVEN) == group:
+                    version = dep.findtext("m:version", namespaces=MAVEN)
+                    if version.startswith("${"):
+                        version = pom.findtext(f"m:properties/m:{version[2:-1]}", namespaces=MAVEN)
+                    pins.append(tuple(int(part) for part in version.split(".")))
+            with self.subTest(manifest=manifest, group=group):
+                self.assertEqual(count, len(pins))
+                self.assertGreaterEqual(min(pins), oldest)
 
 
 CORE_PATH = "+- io.github.openfluxgate:fluxgate-core:jar:0.5.0:compile"

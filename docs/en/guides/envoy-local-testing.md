@@ -158,6 +158,10 @@ mTLS also uses that manifest's `BackendTLSPolicy`, `EnvoyProxy.backendTLS.client
 
 The server validates `x-api-key` against its mapping. Caller-supplied identity or ruleset headers are not authentication results.
 
+FluxGate compares rules and routes with the path that Envoy sends. Envoy Gateway normalises it by default. In an Envoy of your own, set `normalize_path: true`, `merge_slashes: true` and `path_with_escaped_slashes_action: UNESCAPE_AND_REDIRECT` in the HTTP connection manager, so that the service and your application read the same path.
+
+Write the patterns of rules in the readable form, such as `/api/my file`. They also apply when the client encodes characters. An exclude pattern has to match the decoded path and the path as the client wrote it, so for a path that clients encode write both forms, for example `/api/my file` and `/api/my%20file`.
+
 ## 5. Connect your service Pod
 
 This example assumes these resources already exist in namespace `fluxgate-resilience`:

@@ -30,8 +30,11 @@ import org.fluxgate.spring.handler.ResilientRateLimiter;
 import org.fluxgate.spring.reload.handler.InMemoryBucketResetHandler;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -464,8 +467,22 @@ class FluxgateRateLimiterAutoConfigurationTest {
                 assertThat(context.getStartupFailure())
                     .rootCause()
                     .isInstanceOf(MissingConfigurationException.class)
-                    .hasMessageContaining("no RateLimitRuleSetProvider");
+                    .hasMessageContaining("no RateLimitRuleSetProvider")
+                    .hasMessageContaining(
+                        "Declare fluxgate.ratelimit.rule-sets, enable fluxgate.mongo (needs the"
+                            + " fluxgate-mongo-adapter dependency)");
               });
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void shouldNameTheRuleSourcesInTheLog(CapturedOutput output) {
+      redisOnlyRunner.run(
+          context ->
+              assertThat(output)
+                  .contains(
+                      "no RateLimitRuleSetProvider: declare fluxgate.ratelimit.rule-sets, enable"
+                          + " fluxgate.mongo (needs the fluxgate-mongo-adapter dependency)"));
     }
 
     @Test

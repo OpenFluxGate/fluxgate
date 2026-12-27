@@ -461,7 +461,7 @@ public class FluxgateProperties implements Validator {
     private boolean enabled = false;
 
     /**
-     * Redis connection mode. Options: "standalone" (default), "cluster", or "auto" (auto-detect).
+     * Redis connection mode. Options: "standalone", "cluster", or "auto" (auto-detect).
      *
      * <p>When set to "auto" (default), the mode is detected from the URI:
      *
@@ -469,6 +469,9 @@ public class FluxgateProperties implements Validator {
      *   <li>Single URI → Standalone
      *   <li>Comma-separated URIs → Cluster
      * </ul>
+     *
+     * <p>"cluster" also applies to a single URI. It needs a Redis Cluster whose announced node
+     * addresses the application can reach; a standalone Redis refuses the connection.
      */
     private String mode = "auto";
 
@@ -735,8 +738,8 @@ public class FluxgateProperties implements Validator {
      * whatever the allow list says: {@code Authorization}, {@code Authentication}, {@code
      * WWW-Authenticate}, {@code Proxy-Authenticate}, {@code Proxy-Authorization}, {@code Cookie},
      * {@code Set-Cookie}, {@code X-API-Key}, {@code X-Auth-Token}, {@code X-CSRF-Token}, {@code
-     * X-XSRF-Token} and {@code X-Amz-Security-Token}. The requested session id is never collected
-     * either.
+     * X-XSRF-Token} and {@code X-Amz-Security-Token}. A custom API key header and the requested
+     * session id are never collected either.
      */
     private boolean collectHeaders = false;
 
@@ -747,8 +750,10 @@ public class FluxgateProperties implements Validator {
     private List<String> headerAllowlist = new ArrayList<>();
 
     /**
-     * Whether the raw query string is put into the logging MDC. Default false, because query
-     * strings routinely carry tokens and other credentials.
+     * Whether the logging MDC keeps query strings, of the request and of the page in its Referer
+     * header. Default false, because query strings routinely carry tokens and other credentials.
+     * When false, the Referer is cut at the first question mark, hash sign or semicolon, because a
+     * fragment can hold a token too, and the path a session id.
      */
     private boolean logQueryString = false;
 
@@ -1536,8 +1541,8 @@ public class FluxgateProperties implements Validator {
        *
        * <p>N-6b: those details are reconnaissance for anyone who can read the endpoint, and {@code
        * management.endpoint.health.show-details=always} is a common setting. Without them the
-       * payload still reports the status and the exception type, and the full message is logged at
-       * WARN. Turn this on only behind authentication ({@code show-details=when_authorized}).
+       * payload shows only the status of each dependency, and the full message is logged at WARN.
+       * Turn this on only behind authentication, with {@code show-details=when_authorized}.
        */
       private boolean includeEndpointDetails = false;
 
@@ -2179,16 +2184,18 @@ public class FluxgateProperties implements Validator {
     private List<String> excludePathPatterns = new java.util.ArrayList<>();
 
     /**
-     * Header equality constraints (lower-cased header name → expected exact value).
+     * Headers that must have an exact value, as header name in lower case and value. Needs {@code
+     * collect-headers} and the header in {@code header-allowlist}, or the rule never applies.
      *
-     * <p>Example: {@code {"x-tier": "premium"}}
+     * <p>An example is {@code {"x-tier": "premium"}}.
      */
     private java.util.Map<String, String> headerEquals = new java.util.LinkedHashMap<>();
 
     /**
-     * Header names (lower-cased) that must be present in the request.
+     * Header names in lower case that must be present in the request. Needs {@code collect-headers}
+     * and the header in {@code header-allowlist}, or the rule never applies.
      *
-     * <p>Example: {@code [x-api-key]}
+     * <p>An example is {@code [x-tier]}.
      */
     private List<String> headerPresent = new java.util.ArrayList<>();
 

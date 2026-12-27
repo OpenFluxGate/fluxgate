@@ -345,7 +345,7 @@ if tokens >= capacity then last_refill = now_micros end
 if tokens < permits then
     -- 거부: 아무것도 쓰지 않고, 이미 있는 버킷의 TTL만 갱신
     redis.call('EXPIRE', key, ttl)
-    local wait = math.ceil((permits - tokens) * window_micros / capacity)
+    local wait = last_refill + math.ceil((permits - tokens) * window_micros / capacity) - now_micros
     return {0, tokens, wait}
 end
 
@@ -718,7 +718,8 @@ public class FluxgateRateLimitFilter implements Filter {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
 
-        String path = httpRequest.getRequestURI();
+        // 원본 URI는 여러 가지로 쓸 수 있으므로 정규화한 경로를 쓴다
+        String path = RequestPathResolver.resolve(httpRequest);
 
         // 1. 제외 패턴 체크
         if (shouldExclude(path)) {

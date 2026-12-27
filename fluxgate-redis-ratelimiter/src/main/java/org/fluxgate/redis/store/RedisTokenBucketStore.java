@@ -7,6 +7,7 @@ import io.lettuce.core.RedisNoScriptException;
 import io.lettuce.core.cluster.SlotHash;
 import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Arrays;
@@ -74,6 +75,9 @@ public class RedisTokenBucketStore {
 
   /** Trailing ARGV value that puts the consume script into check-only mode. */
   private static final String CHECK_ONLY_FLAG = "1";
+
+  /** What the consume script answers when a calendar period is over by the clock of Redis. */
+  private static final String EXPIRED_CALENDAR_WINDOW = "expired calendar window";
 
   /** Shortest window, and shortest sliding sub-bucket, the Lua script accepts: 1 ms. */
   private static final long MIN_WINDOW_MICROS = 1_000L;
@@ -390,13 +394,7 @@ public class RedisTokenBucketStore {
     args[args.length - 2] = checkOnly ? CHECK_ONLY_FLAG : "0";
     args[args.length - 1] = "FENCED";
 
-    List<Long> result =
-        executeScriptWithFallback(
-            scripts.getTokenBucketConsumeSha(),
-            scripts.getTokenBucketConsumeScript(),
-            SCRIPT_NAME,
-            keys,
-            args);
+    List<Long> result = consumeAcrossPeriodEnd(keys, args, permits, bands);
 
     // [allowed, rejecting_band_index, min_remaining, micros_to_wait,
     //  reset_time_millis, limit, binding_band_index, redis_time_micros]
@@ -417,7 +415,7 @@ public class RedisTokenBucketStore {
       if (log.isDebugEnabled() && !checkOnly) {
         log.debug(
             "Token bucket {}: consumed {} permits, {} remaining on band {}, reset at {}",
-            keys[0],
+            withoutCaller(keys[0]),
             permits,
             remainingTokens,
             bandIndex,
@@ -430,7 +428,7 @@ public class RedisTokenBucketStore {
     if (log.isDebugEnabled()) {
       log.debug(
           "Token bucket {}: rejected by band {}, {} remaining, wait {} ns, reset at {}",
-          keys[0],
+          withoutCaller(keys[0]),
           bandIndex,
           remainingTokens,
           nanosToWait,
@@ -438,6 +436,62 @@ public class RedisTokenBucketStore {
     }
     return new BucketState(
         false, remainingTokens, nanosToWait, resetTimeMillis, limit, bandIndex, redisTimeMicros);
+  }
+
+  /**
+   * Names a bucket in a log line by its rule set and rule only.
+   *
+   * <p>What follows them in the key is the caller, and that can be an API key or a user id.
+   */
+  private static String withoutCaller(String bucketKey) {
+    int ruleSet = bucketKey.indexOf('{');
+    int rule = bucketKey.indexOf(':', ruleSet);
+    int caller = bucketKey.indexOf(':', rule + 1);
+    return ruleSet < 0 || rule < 0 || caller < 0
+        ? "***"
+        : bucketKey.substring(0, caller + 1) + "***}";
+  }
+
+  /**
+   * Runs the consume script, and once more for the next calendar period if the current one ended.
+   *
+   * <p>The end of a calendar period is computed here, but checked against the clock of Redis. At
+   * the end of a period the two disagree for a moment: this clock may be a little behind, or the
+   * request was on its way when the period ended. The script then refuses the call before it writes
+   * anything, so the call can be repeated with the ends as they are once the earliest period is
+   * over. A clock that is behind by more than a period is refused again, and that error is passed
+   * on.
+   */
+  private List<Long> consumeAcrossPeriodEnd(
+      String[] keys, String[] args, long permits, List<RateLimitBand> bands) {
+    try {
+      return executeConsumeScript(keys, args);
+    } catch (ScriptExecutionException e) {
+      if (e.getMessage() == null || !e.getMessage().contains(EXPIRED_CALENDAR_WINDOW)) {
+        throw e;
+      }
+      long earliestEndMicros = Long.MAX_VALUE;
+      for (int i = 0; i < bands.size(); i++) {
+        long endMicros = Long.parseLong(args[2 + 5 * i + 4]);
+        if (endMicros > 0) {
+          earliestEndMicros = Math.min(earliestEndMicros, endMicros);
+        }
+      }
+      Instant afterEarliestEnd = Instant.ofEpochMilli(earliestEndMicros / 1_000L);
+      String[] next = scriptArgs(permits, maxBucketTtlSeconds, bands, afterEarliestEnd);
+      String[] retryArgs = args.clone();
+      System.arraycopy(next, 0, retryArgs, 0, next.length);
+      return executeConsumeScript(keys, retryArgs);
+    }
+  }
+
+  private List<Long> executeConsumeScript(String[] keys, String[] args) {
+    return executeScriptWithFallback(
+        scripts.getTokenBucketConsumeSha(),
+        scripts.getTokenBucketConsumeScript(),
+        SCRIPT_NAME,
+        keys,
+        args);
   }
 
   /**
@@ -498,7 +552,7 @@ public class RedisTokenBucketStore {
           "Lua refund script returned invalid result: " + result, REFUND_SCRIPT_NAME, null);
     }
     if (log.isDebugEnabled()) {
-      log.debug("Refunded {} permits to {}: {}", permits, bucketKeys.get(0), result);
+      log.debug("Refunded {} permits to {}: {}", permits, withoutCaller(bucketKeys.get(0)), result);
     }
     return result;
   }
@@ -533,6 +587,11 @@ public class RedisTokenBucketStore {
    * (capacity, window_micros, algorithm_code, buckets_or_zero, window_end_micros_or_zero).
    */
   private static String[] scriptArgs(long first, long second, List<RateLimitBand> bands) {
+    return scriptArgs(first, second, bands, Instant.now());
+  }
+
+  private static String[] scriptArgs(
+      long first, long second, List<RateLimitBand> bands, Instant now) {
     String[] args = new String[2 + 5 * bands.size()];
     args[0] = String.valueOf(first);
     args[1] = String.valueOf(second);
@@ -546,7 +605,7 @@ public class RedisTokenBucketStore {
           band.getAlgorithm() == RateLimitAlgorithm.SLIDING_WINDOW
               ? String.valueOf(band.getSlidingWindowBuckets())
               : "0";
-      args[base + 4] = String.valueOf(computeWindowEndMicros(band));
+      args[base + 4] = String.valueOf(computeWindowEndMicros(band, now));
     }
     return args;
   }
@@ -657,9 +716,10 @@ public class RedisTokenBucketStore {
    * America/New_York} is not midnight UTC).
    *
    * @param band the rate limit band
-   * @return microseconds since epoch for the end of the current calendar period, or {@code 0}
+   * @param instant the moment whose calendar period is asked for
+   * @return microseconds since epoch for the end of that calendar period, or {@code 0}
    */
-  private static long computeWindowEndMicros(RateLimitBand band) {
+  private static long computeWindowEndMicros(RateLimitBand band, Instant instant) {
     if (band.getAlgorithm() != RateLimitAlgorithm.FIXED_WINDOW) {
       return 0L;
     }
@@ -667,7 +727,7 @@ public class RedisTokenBucketStore {
     if (period == null) {
       return 0L; // non-calendar aligned: Lua derives from now
     }
-    ZonedDateTime now = ZonedDateTime.now(band.getZoneId());
+    ZonedDateTime now = instant.atZone(band.getZoneId());
     ZonedDateTime periodEnd;
     switch (period) {
       case DAILY:

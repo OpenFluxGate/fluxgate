@@ -1,7 +1,9 @@
 package org.fluxgate.spring.autoconfigure;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.fluxgate.core.config.LimitScope;
 import org.fluxgate.core.engine.RateLimitEngine;
 import org.fluxgate.core.engine.RateLimitEngine.OnMissingRuleSetStrategy;
@@ -25,6 +27,7 @@ import org.fluxgate.spring.handler.ResilientRateLimiter;
 import org.fluxgate.spring.properties.FluxgateProperties;
 import org.fluxgate.spring.properties.FluxgateProperties.FallbackMode;
 import org.fluxgate.spring.properties.FluxgateProperties.IdentityProperties;
+import org.fluxgate.spring.properties.FluxgateProperties.MatcherProperties;
 import org.fluxgate.spring.properties.FluxgateProperties.RateLimitProperties;
 import org.fluxgate.spring.properties.FluxgateProperties.RateLimiterMode;
 import org.fluxgate.spring.properties.FluxgateProperties.RuleProperties;
@@ -45,6 +48,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.core.type.AnnotatedTypeMetadata;
@@ -102,6 +106,7 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
       FluxgateResilienceAutoConfiguration.class
     })
 @EnableConfigurationProperties(FluxgateProperties.class)
+@Import(MissingMongoModuleNotice.class)
 public class FluxgateRateLimiterAutoConfiguration {
 
   private static final Logger log =
@@ -143,17 +148,22 @@ public class FluxgateRateLimiterAutoConfiguration {
   @ConditionalOnMissingBean(RateLimiter.class)
   public Bucket4jRateLimiter fluxgateInMemoryRateLimiter() {
     RateLimitProperties rateLimitProps = properties.getRatelimit();
-    if (rateLimitProps.getMode() == RateLimiterMode.REDIS) {
+    boolean redisEnabled = properties.getRedis().isEnabled();
+    if (redisEnabled || rateLimitProps.getMode() == RateLimiterMode.REDIS) {
       log.warn(
-          "fluxgate.ratelimit.mode=REDIS but no Redis rate limiter is available "
-              + "(fluxgate.redis.enabled={}). Falling back to the in-memory limiter.",
-          properties.getRedis().isEnabled());
+          "Creating in-memory Bucket4jRateLimiter although Redis is configured "
+              + "(fluxgate.ratelimit.mode={}, fluxgate.redis.enabled={}). Rate limits are enforced "
+              + "PER INSTANCE and are NOT distributed. A shared limit needs "
+              + "fluxgate.redis.enabled=true, mode AUTO or REDIS, and the "
+              + "fluxgate-redis-ratelimiter dependency.",
+          rateLimitProps.getMode(),
+          redisEnabled);
+    } else {
+      log.info(
+          "Creating in-memory Bucket4jRateLimiter (mode={}). Rate limits are enforced PER INSTANCE "
+              + "and are NOT distributed; enable fluxgate.redis for a shared limit.",
+          rateLimitProps.getMode());
     }
-
-    log.info(
-        "Creating in-memory Bucket4jRateLimiter (mode={}). Rate limits are enforced PER INSTANCE "
-            + "and are NOT distributed; enable fluxgate.redis for a shared limit.",
-        rateLimitProps.getMode());
     return new Bucket4jRateLimiter(
         rateLimitProps.getFallback().getMaxBuckets(),
         rateLimitProps.getFallback().getExpireAfterAccess());
@@ -310,6 +320,7 @@ public class FluxgateRateLimiterAutoConfiguration {
         new PropertiesRuleSetProvider(ruleSets, keyResolver, metricsRecorderProvider::getIfUnique);
     logStartupSummary(provider);
     warnAboutApiKeyRulesWithoutHeaderIdentity(properties);
+    warnAboutHeaderConditionsWithoutCollection(properties);
     return provider;
   }
 
@@ -321,6 +332,9 @@ public class FluxgateRateLimiterAutoConfiguration {
    * @param properties the FluxGate properties
    */
   static void warnAboutApiKeyRulesWithoutHeaderIdentity(FluxgateProperties properties) {
+    if (!properties.getRatelimit().isEnabled()) {
+      return;
+    }
     IdentityProperties identity = properties.getRatelimit().getIdentity();
     IdentitySource source = RequestContextFactory.resolveIdentitySource(identity.getSource());
     if (RequestContextFactory.readsIdentityHeaders(source)) {
@@ -345,6 +359,55 @@ public class FluxgateRateLimiterAutoConfiguration {
           identity.getSource() == null ? " (default)" : "",
           identity.getApiKeyHeader(),
           properties.getRatelimit().getMissingKeyBehavior());
+    }
+  }
+
+  /**
+   * Warns once at startup when YAML rules have a condition on a header that is not collected. The
+   * context never holds that header, so the rule never applies and its requests pass without this
+   * limit, which nothing else would tell.
+   *
+   * @param properties the FluxGate properties
+   */
+  static void warnAboutHeaderConditionsWithoutCollection(FluxgateProperties properties) {
+    RateLimitProperties rateLimit = properties.getRatelimit();
+    if (!rateLimit.isEnabled()) {
+      return;
+    }
+    List<String> rules = new ArrayList<>();
+    Set<String> headers = new LinkedHashSet<>();
+    for (RuleSetProperties ruleSet : rateLimit.getRuleSets()) {
+      for (RuleProperties rule : ruleSet.getRules()) {
+        MatcherProperties matcher = rule.getMatcher();
+        if (!rule.isEnabled() || matcher == null) {
+          continue;
+        }
+        Set<String> missing = new LinkedHashSet<>(matcher.getHeaderPresent());
+        missing.addAll(matcher.getHeaderEquals().keySet());
+        missing.removeIf(
+            header ->
+                RequestContextFactory.collectsHeader(
+                    header,
+                    rateLimit.isCollectHeaders(),
+                    rateLimit.getHeaderAllowlist(),
+                    rateLimit.getIdentity().getApiKeyHeader()));
+        if (!missing.isEmpty()) {
+          rules.add(ruleSet.getId() + "/" + rule.getId());
+          headers.addAll(missing);
+        }
+      }
+    }
+    if (!rules.isEmpty()) {
+      log.warn(
+          "Rule(s) {} have a condition on the header(s) {}, which FluxGate does not collect. If a"
+              + " RequestContextCustomizer adds them, this is correct, and they must stay out of"
+              + " fluxgate.ratelimit.header-allowlist, or callers can send them too. Otherwise these"
+              + " rules never apply and their requests pass without this limit. In that case set"
+              + " fluxgate.ratelimit.collect-headers=true and list the headers in"
+              + " fluxgate.ratelimit.header-allowlist. Credentials such as the API key header are"
+              + " never collected.",
+          rules,
+          headers);
     }
   }
 
@@ -478,7 +541,8 @@ public class FluxgateRateLimiterAutoConfiguration {
       throw new MissingConfigurationException(
           "fluxgate.ratelimit.fail-on-missing-handler",
           "A RateLimiter bean exists but no RateLimitRuleSetProvider, so no rate limit can be "
-              + "enforced. Enable fluxgate.mongo, define a RateLimitRuleSetProvider bean, or "
+              + "enforced. Declare fluxgate.ratelimit.rule-sets, enable fluxgate.mongo (needs the "
+              + "fluxgate-mongo-adapter dependency), define a RateLimitRuleSetProvider bean, or "
               + "supply a FluxgateRateLimitHandler.");
     }
     return new MissingRuleSetProviderRateLimitHandler(

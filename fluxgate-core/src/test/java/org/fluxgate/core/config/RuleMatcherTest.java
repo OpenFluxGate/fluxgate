@@ -99,6 +99,68 @@ class RuleMatcherTest {
       RuleMatcher m = RuleMatcher.builder().build();
       assertThat(m.matches(ctx("GET", "/anything"), PATH_MATCHER)).isTrue();
     }
+
+    @Test
+    @DisplayName("an include pattern may match any way to read the path")
+    void includePatternMatchesAnAlternativeEndpoint() {
+      RequestContext request = ctxWithAlternative("/token", "/api/../token");
+
+      assertThat(matcher("/token").matches(request, PATH_MATCHER)).isTrue();
+      assertThat(matcher("/api/*/token").matches(request, PATH_MATCHER)).isTrue();
+      assertThat(matcher("/other").matches(request, PATH_MATCHER)).isFalse();
+    }
+
+    @Test
+    @DisplayName("an exclude pattern has to match every way to read the path")
+    void excludePatternHasToMatchEveryAlternativeEndpoint() {
+      RuleMatcher m = RuleMatcher.builder().addExcludePathPattern("/public/**").build();
+
+      assertThat(m.matches(ctxWithAlternative("/token", "/public/../token"), PATH_MATCHER))
+          .isTrue();
+      assertThat(m.matches(ctxWithAlternative("/public/a", "/x/../public/a"), PATH_MATCHER))
+          .isTrue();
+      assertThat(m.matches(ctxWithAlternative("/public/a/b", "/public/a%2Fb"), PATH_MATCHER))
+          .isFalse();
+    }
+
+    @Test
+    @DisplayName("the include and the exclude patterns judge the same way to read the path")
+    void includeAndExcludeJudgeTheSameEndpoint() {
+      RuleMatcher m =
+          RuleMatcher.builder()
+              .addPathPattern("/api/**")
+              .addExcludePathPattern("/api/*/token")
+              .build();
+
+      // The first path is not included and the second one is excluded.
+      assertThat(m.matches(ctxWithAlternative("/token", "/api/../token"), PATH_MATCHER)).isFalse();
+    }
+
+    @Test
+    @DisplayName("a slash at the end of an alternative counts for an include pattern only")
+    void slashAtTheEndOfAnAlternativeCountsForAnIncludePatternOnly() {
+      RequestContext request = ctxWithAlternative("/files", "/files/");
+      RuleMatcher withoutFiles =
+          RuleMatcher.builder().addPathPattern("/**").addExcludePathPattern("/files").build();
+
+      assertThat(matcher("/files").matches(request, PATH_MATCHER)).isTrue();
+      assertThat(matcher("/files/").matches(request, PATH_MATCHER)).isTrue();
+      assertThat(matcher("/files/*").matches(request, PATH_MATCHER)).isTrue();
+      assertThat(withoutFiles.matches(request, PATH_MATCHER)).isFalse();
+      assertThat(withoutFiles.matches(ctxWithAlternative("/a", "/b/"), PATH_MATCHER)).isTrue();
+    }
+
+    private RuleMatcher matcher(String includePattern) {
+      return RuleMatcher.builder().addPathPattern(includePattern).build();
+    }
+
+    private RequestContext ctxWithAlternative(String path, String alternative) {
+      return RequestContext.builder()
+          .method("GET")
+          .endpoint(path)
+          .alternativeEndpoint(alternative)
+          .build();
+    }
   }
 
   // ===== header matching =====

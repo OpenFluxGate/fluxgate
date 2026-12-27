@@ -64,7 +64,8 @@ public interface FluxgateRateLimitHandler {
   }
 
   /**
-   * Default handler that always allows requests. Used as fallback when no handler is configured.
+   * Handler that allows every request. When no handler is configured, the starters use it only if the
+   * failure behavior is ALLOW. By default they answer 503.
    */
   FluxgateRateLimitHandler ALLOW_ALL = (context, ruleSetId) -> RateLimitResponse.allowed(-1, 0);
 }
@@ -97,7 +98,7 @@ permits는 `fluxgate.ratelimit.cost-header`로 설정한 요청 헤더에서 읽
 | `EngineBackedRateLimitHandler` | 스타터 (라이브러리 기본) | `RateLimitEngine`에 위임 | 기본값. `RateLimiter` + `RateLimitRuleSetProvider` 빈이 있으면 자동 등록 |
 | `MissingRuleSetProviderRateLimitHandler` | 스타터 | 룰 소스가 없다는 사실을 한 번 로그로 알리고 `failure-behavior` 적용 | 설정 누락 감지 |
 | `HttpRateLimitHandler` | 샘플 모듈 | 외부 FluxGate API 서버 호출 | 중앙 집중식 Rate Limiting |
-| `ALLOW_ALL` | 인터페이스 상수 | 항상 허용 | 테스트, 핸들러 미설정 폴백 |
+| `ALLOW_ALL` | 인터페이스 상수 | 항상 허용 | 테스트, `failure-behavior=ALLOW`일 때의 핸들러 미설정 폴백 |
 
 > **0.4 변경점.** 0.3.x 문서는 `RedisRateLimitHandler`를 직접 Redis 모드의 기본 구현으로 소개했지만,
 > 그런 클래스는 존재하지 않습니다. 라이브러리 기본 구현은 `EngineBackedRateLimitHandler`이고,

@@ -3,9 +3,10 @@
 Spring Boot 3.x auto-configuration for FluxGate distributed rate limiting (Java 17+,
 `jakarta.servlet`).
 
-For Spring Boot 2.7 on `javax.servlet`, use
-[fluxgate-spring-boot2-starter](../fluxgate-spring-boot2-starter/README.md). Its feature set is
-identical; the only difference in your own code is the servlet import.
+For Spring Boot 4 use [fluxgate-spring-boot4-starter](../fluxgate-spring-boot4-starter/README.md). For
+Spring Boot 2.7 on `javax.servlet` there is
+[fluxgate-spring-boot2-starter](../fluxgate-spring-boot2-starter/README.md), deprecated in 0.7.0 and
+removed in 0.8.0. The features and properties on this page are the same in all three starters.
 
 ## Overview
 
@@ -49,6 +50,12 @@ The starter has optional dependencies. Include only what you need:
     <artifactId>fluxgate-redis-ratelimiter</artifactId>
     <version>${fluxgate.version}</version>
 </dependency>
+
+<!-- For limits on methods. On Spring Boot 4 the name ends with aspectj -->
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-aop</artifactId>
+</dependency>
 ```
 
 ## Configuration
@@ -71,7 +78,7 @@ fluxgate:
   # Redis Configuration (Data-plane)
   redis:
     enabled: false                    # Enable Redis integration
-    uri: redis://localhost:6379       # comma-separated hosts for cluster
+    uri: redis://localhost:6379       # cluster: redis://node1:6379,redis://node2:6379
     mode: auto                        # standalone | cluster | auto (auto-detect)
     timeout-ms: 5000                  # Command timeout
     fail-fast: false                  # true fails startup when Redis is unreachable
@@ -102,7 +109,7 @@ fluxgate:
       api-key-header: X-API-Key
     collect-headers: false            # Copy allow-listed headers into the rate limit context
     header-allowlist: []              # Headers that may be copied when collect-headers is true
-    log-query-string: false           # Put the raw query string into the logging MDC
+    log-query-string: false           # Keep query strings in the logging MDC
     cost-header: null                 # Optional header carrying the request cost in permits
     max-cost: 1000                    # Upper bound applied to cost-header; must be > 0 when set
     include-headers: true             # Master switch over response.* headers (Retry-After on a rejection is always sent)
@@ -113,7 +120,7 @@ fluxgate:
       max-buckets: 100000             # Fallback bucket cache size
       expire-after-access: 1h         # Fallback bucket idle expiry
     wait-for-refill:
-      enabled:                        # Unset: rule WAIT_FOR_REFILL ignored, @RateLimit(waitForRefill) waits; true: both wait; false: nothing waits
+      # enabled: true                 # Unset by default: rule WAIT_FOR_REFILL ignored, @RateLimit(waitForRefill) waits; true: both wait; false: nothing waits
       max-wait-time-ms: 5000          # Reject rather than park longer than this
       max-concurrent-waits: 50        # Parked container threads allowed at once
     response:
@@ -248,7 +255,8 @@ A Redis Cluster that answers `PING` but reports `cluster_state` other than `ok`,
 unreadable node list is reported as `redis.status: DOWN` (the component is then `DEGRADED`). The health check does not create the lazy Redis connection.
 
 The `filterEnabled` and `aspectEnabled` details report whether a filter and aspect bean actually
-exist in the context, not what a property claims.
+exist in the context, not what a property claims. A filter inside a
+`FilterRegistrationBean<FluxgateRateLimitFilter>` counts as well.
 
 A Redis-backed limiter also reports `rateLimiter.ready`. Redis being unavailable at startup no longer
 fails the boot, so the limiter can be alive but not yet serving: while it is still connecting the
@@ -411,8 +419,8 @@ fluxgate:
 
 ### FluxgateMongoAutoConfiguration
 
-**Conditions:** `fluxgate.mongo.enabled=true` and the MongoDB driver (`com.mongodb.client.MongoClient`)
-on the classpath.
+**Conditions:** `fluxgate.mongo.enabled=true`, and the MongoDB driver (`com.mongodb.client.MongoClient`)
+and `fluxgate-mongo-adapter` on the classpath.
 
 Creates (each one backs off when the condition column finds your own bean):
 | Bean | Type | Condition | Description |
@@ -434,10 +442,16 @@ fails unless a unique index on `{ruleSetId: 1, id: 1}` exists (any name); the me
 `createIndex` command. A unique index that is `sparse`, has a `partialFilterExpression` or a
 collation other than `simple` does not enforce uniqueness for every rule and is rejected by name. The auto-configuration runs after Spring Boot's `MongoAutoConfiguration`.
 
+On Spring Boot 2.7 and 3.5 that configuration also opens a client of its own to
+`spring.data.mongodb.uri`, by default `localhost:27017`. When nothing listens there, the log shows
+`Exception in monitor thread` although `fluxgate.mongo.uri` works. If only FluxGate uses MongoDB in your
+application, set
+`spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration`.
+
 ### FluxgateRedisAutoConfiguration
 
-**Conditions:** `fluxgate.redis.enabled=true` and Lettuce (`io.lettuce.core.RedisClient`) on the
-classpath.
+**Conditions:** `fluxgate.redis.enabled=true`, and Lettuce (`io.lettuce.core.RedisClient`) and
+`fluxgate-redis-ratelimiter` on the classpath.
 
 Creates:
 | Bean | Type | Condition | Description |
@@ -451,10 +465,12 @@ Creates:
 
 **Redis being down no longer fails startup.** The three `@Lazy` beans are reached through
 `ObjectProvider`, and `LazyRedisRateLimiter` makes one tolerant connect attempt at construction and
-then reconnects in the background with exponential backoff to a 60s cap. Request threads are never
-blocked waiting for a reconnect: while the limiter is disconnected a request fails fast and
-`fluxgate.ratelimit.failure-behavior` (or `fallback.mode`) decides the outcome. Set
-`fluxgate.redis.fail-fast=true` to restore the eager connect.
+then reconnects in the background with exponential backoff to a 60s cap. Request threads do not wait
+for the first connection: until it exists a request fails at once, and
+`fluxgate.ratelimit.failure-behavior` (or `fallback.mode`) decides the outcome. When an established
+connection breaks, each request waits up to `fluxgate.redis.timeout-ms` (5 seconds by default) until
+the circuit breaker opens. The health endpoint waits as long on every probe, also after the breaker has
+opened. Set `fluxgate.redis.fail-fast=true` to restore the eager connect.
 
 Because those beans are lazy, injecting `RedisRateLimiterConfig`, `RedisTokenBucketStore` or
 `RedisRuleSetStore` directly into an eager bean of your own moves creation — and any connection
@@ -641,7 +657,8 @@ fluxgate:
 | `REDIS` | The distributed Redis limiter; without Redis enabled it logs a WARN and uses the in-memory limiter |
 | `IN_MEMORY` | Always the in-memory limiter, even when Redis is enabled |
 
-The choice is logged at INFO on startup. `IN_MEMORY` gives a **working but non-distributed** limiter:
+The choice is logged at INFO on startup, or at WARN when the limits stay in memory although
+`fluxgate.redis.enabled` or `mode: REDIS` asks for Redis. `IN_MEMORY` gives a **working but non-distributed** limiter:
 buckets live in one instance, so N instances enforce N times the configured limit. It is meant for a
 single instance, for development, and for tests.
 
@@ -678,9 +695,8 @@ is redundant and ignored. Limits stay in force **per instance**, which is a far 
 intended limit than either extreme. Watch `fluxgate.limiter.failures` with
 `action=fallback_in_memory` to know when it is happening.
 
-Note that a bucket evicted from the fallback cache starts full again, so `max-buckets` and
-`expire-after-access` bound not only memory but also how much quota an outage can hand back. Keep
-`expire-after-access` at least as long as your longest band window.
+Note that a bucket evicted because the fallback cache is full starts full again, so `max-buckets` bounds
+not only memory but also how much quota an outage can hand back.
 
 Decision order when the limiter fails:
 
@@ -884,8 +900,8 @@ fluxgate:
 
 | Strategy | Behaviour |
 |----------|-----------|
-| `AUTO` | Pub/Sub, with a polling backstop, when Redis is enabled **and** `pubsub.secret` is set (or `pubsub.allow-unsigned=true`). Otherwise, with Redis enabled, it logs a WARN and falls back to `POLLING` (`polling.interval`, default `30s`). Polling when Redis is not enabled |
-| `PUBSUB` | Redis Pub/Sub plus the polling backstop. Requires `pubsub.secret` (or `pubsub.allow-unsigned=true`): without either, startup fails with an `IllegalStateException`. Falls back to `POLLING` with a WARN when Redis is not enabled |
+| `AUTO` | Pub/Sub, with a polling backstop, when Redis is enabled **and** `pubsub.secret` is set (or `pubsub.allow-unsigned=true`). Otherwise, with Redis enabled, it logs a WARN and falls back to `POLLING` (`polling.interval`, default `30s`). Polling when Redis is not enabled or the `fluxgate-redis-ratelimiter` dependency is missing |
+| `PUBSUB` | Redis Pub/Sub plus the polling backstop. Requires `pubsub.secret` (or `pubsub.allow-unsigned=true`): without either, startup fails with an `IllegalStateException`. Falls back to `POLLING` with a WARN when Redis is not enabled or the `fluxgate-redis-ratelimiter` dependency is missing |
 | `POLLING` | Content-hash polling only |
 | `NONE` | No reload |
 
@@ -1216,9 +1232,10 @@ fluxgate:
 Your proxy must also strip incoming client-supplied forwarding headers. FluxGate cannot distinguish a
 header your load balancer appended from one the client sent.
 
-When the forwarding chain cannot be expressed this way — a CDN with its own header, for example — set
-the IP in a `RequestContextCustomizer` instead. See
-[Request Context](../docs/en/customization/request-context.md).
+A CDN with its own header works the same way: set `client-ip-header`, for example to `CF-Connecting-IP`,
+and list the proxies that connect to your service in `trusted-proxies`. Do not set the IP in a
+`RequestContextCustomizer`. It runs last, so nothing checks who sent the header. See
+[Trusted client IP](../docs/en/customization/request-context.md#trusted-client-ip).
 
 ---
 
@@ -1274,7 +1291,13 @@ public class MultipleFiltersConfig {
 The 4- and 7-argument constructors apply the secure defaults: forwarding headers are not trusted
 (`trust-client-ip-header=false`, so the client IP is the socket address) and a limiter failure is
 rejected with 503 (`failure-behavior=DENY`). They do not reject a request whose `ruleSetId` is blank
-(`missing-rule-behavior` is not applied), so always pass one. Use the 11-argument constructor to
+(`missing-rule-behavior` is not applied), so always pass one. Every constructor with up to 12 arguments
+also ignores `fluxgate.ratelimit.identity.*`, `trusted-proxies` and header collection: the user is always
+the authenticated principal, and without one all users behind one IP share a bucket. The 4- and
+7-argument ones ignore a `RequestContextCustomizer` bean as well. To follow the settings, pass a
+`RequestContextFactory` to a 17-argument constructor, as the
+[standalone sample](../fluxgate-samples/fluxgate-sample-standalone-java21/src/main/java/org/fluxgate/sample/standalone/config/MultipleFiltersConfig.java)
+does. Use the 11-argument constructor to
 configure the client IP header and fail-open explicitly, the 12-argument one to set the blank rule set
 behaviour as well, or one of the 17-argument constructors for everything the auto-configuration sets. Each filter
 built this way gets its own wait semaphore; the `FluxgateWaitPermits` bean is shared only by the
@@ -1296,8 +1319,9 @@ filters:
 | `Ordered.LOWEST_PRECEDENCE` | Filters without an order |
 
 **Why after Spring Security by default?** The default identity source is `PRINCIPAL`, so `PER_USER`
-and `PER_API_KEY` rules need the authenticated principal, which only exists once the security chain
-has run. To shed load before authentication instead — at the cost of identity scopes, which then
+rules need the authenticated principal, which only exists once the security chain has run. An API key
+never comes from the principal: `PER_API_KEY` rules need `identity.source` `HEADERS` or
+`PRINCIPAL_THEN_HEADERS`, or a `RequestContextCustomizer`. To shed load before authentication instead — at the cost of identity scopes, which then
 follow `missing-key-behavior` — set `filter-order` below `-100`, for example
 `Integer.MIN_VALUE + 100`, and limit by `PER_IP` or `GLOBAL`.
 
@@ -1347,36 +1371,42 @@ RateLimitRule rule = RateLimitRule.builder("wait-rule")
 
 ## RequestContext Customizer
 
-Customize the `RequestContext` before rate limiting evaluation:
+Customize the `RequestContext` before rate limiting evaluation. Here an authentication filter of
+yours, which runs before FluxGate, sets `verifiedTenantId` after it has checked that the user belongs to
+the tenant:
 
 ```java
 @Configuration
 public class FluxgateCustomConfig {
 
     @Bean
-    public RequestContextCustomizer requestContextCustomizer() {
+    public RequestContextCustomizer tenantCustomizer() {
         return (builder, request) -> {
-            // Override client IP from custom header (e.g., Cloudflare)
-            String cfIp = request.getHeader("CF-Connecting-IP");
-            if (cfIp != null) {
-                builder.clientIp(cfIp);
+            Object tenant = request.getAttribute("verifiedTenantId");
+            if (tenant instanceof String) {
+                builder.attribute("tenantId", tenant);
             }
-
-            // Add custom attributes for rate limiting decisions
-            String tenantId = request.getHeader("X-Tenant-Id");
-            if (tenantId != null) {
-                builder.attribute("tenantId", tenantId);
-            }
-
-            // Remove sensitive headers before logging
-            builder.getHeaders().remove("Authorization");
-            builder.getHeaders().remove("Cookie");
-
             return builder;
         };
     }
 }
 ```
+
+A customizer runs last and wins over everything the filter has checked. Do not copy a request header
+into the client IP, the user or a value that a rule counts by: the caller would get a new bucket with
+every value it sends, and a forged client IP passes `allowed-ips`. Behind Cloudflare or another proxy use
+the properties, which check the sender first:
+
+```yaml
+fluxgate:
+  ratelimit:
+    client-ip-header: CF-Connecting-IP
+    trust-client-ip-header: true
+    trusted-proxies: [10.20.0.0/24]
+```
+
+`trusted-proxies` lists the proxies that connect to your service. More examples, among them composite
+keys, are in the [request context guide](../docs/en/customization/request-context.md).
 
 ### Combining Multiple Customizers
 
@@ -1385,27 +1415,30 @@ public class FluxgateCustomConfig {
 public class FluxgateCustomConfig {
 
     @Bean
-    public RequestContextCustomizer cloudflareIpCustomizer() {
+    @Order(1)
+    public RequestContextCustomizer tenantCustomizer() {
         return (builder, request) -> {
-            String cfIp = request.getHeader("CF-Connecting-IP");
-            if (cfIp != null) {
-                builder.clientIp(cfIp);
+            Object tenant = request.getAttribute("verifiedTenantId");
+            if (tenant instanceof String) {
+                builder.attribute("tenantId", tenant);
             }
             return builder;
         };
     }
 
     @Bean
-    public RequestContextCustomizer tenantCustomizer() {
+    @Order(2)
+    public RequestContextCustomizer apiVersionCustomizer() {
         return (builder, request) -> {
-            builder.attribute("tenantId", request.getHeader("X-Tenant-Id"));
+            boolean second = request.getRequestURI().startsWith("/api/v2/");
+            builder.attribute("apiVersion", second ? "v2" : "v1");
             return builder;
         };
     }
 }
 ```
 
-Multiple `RequestContextCustomizer` beans are automatically combined in order.
+Multiple `RequestContextCustomizer` beans are combined in their `@Order`.
 
 ---
 
@@ -1516,6 +1549,7 @@ fluxgate:
   redis:
     enabled: true
     uri: redis://redis-cluster.prod:6379
+    mode: cluster
   ratelimit:
     enabled: true
     default-rule-set-id: production-limits
@@ -1577,7 +1611,7 @@ JSON with your own encoder, for example
 | `method`, `endpoint` | HTTP method and the normalized path |
 | `clientIp` | Resolved client IP |
 | `protocol`, `serverPort` | Request protocol and port |
-| `userAgent`, `referer` | Request headers, sanitised |
+| `userAgent`, `referer` | Request headers, sanitised. `referer` is cut at the first `?`, `#` or `;` unless `log-query-string` is `true` |
 | `userId` | Resolved user id (the principal by default; the `identity.user-id-header` value only when `identity.source` reads headers), sanitised and length-capped |
 | `apiKey` | Resolved API key (the `identity.api-key-header` value only when `identity.source` reads headers), **masked** |
 | `rateLimitAllowed` | Whether the request was allowed |
@@ -1813,16 +1847,17 @@ on the configuration:
 
 - **Redis enabled or `fluxgate.ratelimit.mode` set:** the stopgap
   `MissingRuleSetProviderRateLimitHandler` logs one startup **ERROR**:
-  `A RateLimiter bean exists but no RateLimitRuleSetProvider: enable fluxgate.mongo, define a
-  RateLimitRuleSetProvider bean, or supply a FluxgateRateLimitHandler. Requests are rejected per
-  failure-behavior. ...` (`allowed` under `ALLOW`).
+  `A RateLimiter bean exists but no RateLimitRuleSetProvider: declare fluxgate.ratelimit.rule-sets,
+  enable fluxgate.mongo (needs the fluxgate-mongo-adapter dependency), define a RateLimitRuleSetProvider
+  bean, or supply a FluxgateRateLimitHandler. Requests are rejected per failure-behavior. ...` (`allowed`
+  under `ALLOW`).
 - **Otherwise** (for example the default configuration with no rule source): no handler exists and
   the filter logs one **WARN**:
   `No FluxgateRateLimitHandler available (a RateLimiter bean exists but no RateLimitRuleSetProvider).
   ...` followed by the same DENY/ALLOW ending as above.
 
 **Solutions:**
-1. Enable Mongo: `fluxgate.mongo.enabled=true`
+1. Enable Mongo: `fluxgate.mongo.enabled=true`, with the `fluxgate-mongo-adapter` dependency
 2. Declare rule sets under `fluxgate.ratelimit.rule-sets`
 3. Define a `RateLimitRuleSetProvider` bean (a lambda returning an `Optional<RateLimitRuleSet>` is
    enough)
@@ -1853,7 +1888,7 @@ then anyway.
 
 | Symptom | Likely cause |
 |---------|--------------|
-| Limits are N times too permissive across N instances | `mode=IN_MEMORY`, or `AUTO` with Redis disabled. Check the startup INFO line naming the limiter |
+| Limits are N times too permissive across N instances | The limiter is in memory: `mode=IN_MEMORY`, Redis disabled, or the `fluxgate-redis-ratelimiter` dependency missing. Look for `Creating in-memory Bucket4jRateLimiter` in the startup log, a WARN when Redis is configured |
 | Every caller got a full quota after the upgrade | Expected: bucket keys changed shape in 0.4. See [Migrating to 0.4](../docs/en/operations/migration-0.4.md) |
 | Only one of a rule's two bands seems enforced | Pre-0.4 behaviour: unlabelled bands collided on one key. Fixed by the derived band key label |
 | A quota longer than a day resets every day | Pre-0.4 behaviour: the hard 24h TTL cap. 0.4 caps TOKEN_BUCKET / SLIDING_WINDOW TTLs at `fluxgate.redis.max-bucket-ttl` (default `7d`) instead, and FIXED_WINDOW is exempt |

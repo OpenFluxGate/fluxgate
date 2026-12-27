@@ -36,7 +36,7 @@ import org.springframework.context.annotation.Lazy;
  *
  * <ul>
  *   <li>{@code fluxgate.redis.enabled=true}
- *   <li>Lettuce Redis client classes are on the classpath
+ *   <li>The FluxGate Redis module and Lettuce are on the classpath
  * </ul>
  *
  * <p>Creates beans for:
@@ -69,7 +69,8 @@ import org.springframework.context.annotation.Lazy;
  */
 @AutoConfiguration
 @ConditionalOnProperty(prefix = "fluxgate.redis", name = "enabled", havingValue = "true")
-@ConditionalOnClass(name = "io.lettuce.core.RedisClient")
+@ConditionalOnClass(
+    name = {"io.lettuce.core.RedisClient", "org.fluxgate.redis.config.RedisRateLimiterConfig"})
 @EnableConfigurationProperties(FluxgateProperties.class)
 public class FluxgateRedisAutoConfiguration {
 
@@ -130,13 +131,21 @@ public class FluxgateRedisAutoConfiguration {
     log.info("  Timeout: {}ms", redisProps.getTimeoutMs());
     log.info("  Max bucket TTL: {}", redisProps.getMaxBucketTtl());
 
+    // An explicit cluster mode has to reach the connection, because a single seed URI does not
+    // reveal a cluster by itself.
     RedisRateLimiterConfig config =
-        new RedisRateLimiterConfig(uri, timeout, redisProps.getMaxBucketTtl());
+        redisProps.isClusterMode()
+            ? new RedisRateLimiterConfig(
+                RedisConnectionProvider.RedisMode.CLUSTER,
+                RedisUriUtils.splitNodes(uri),
+                timeout,
+                redisProps.getMaxBucketTtl())
+            : new RedisRateLimiterConfig(uri, timeout, redisProps.getMaxBucketTtl());
 
     log.info(
         "Redis connection established (effective mode: {}). Multi-band token buckets are consumed "
-            + "atomically in Lua against the Redis server clock, rejections leave every bucket "
-            + "untouched, and each bucket expires one window after its last use.",
+            + "atomically in Lua against the Redis server clock, a rejected request takes no token, "
+            + "and unused buckets expire on their own.",
         config.getMode());
 
     if (config.getMode() == RedisConnectionProvider.RedisMode.CLUSTER) {

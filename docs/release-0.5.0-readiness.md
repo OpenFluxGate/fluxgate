@@ -2,16 +2,16 @@
 
 [한국어](release-0.5.0-readiness.ko.md)
 
-0.5.0 is in source preparation. Its scope includes Spring Boot 2 and 3, replacing Redis
+This page records the preparation of 0.5.0, published on 20 November 2026. Its scope includes Spring Boot 2 and 3, replacing Redis
 `KEYS` with `SCAN`, and separately released Studio UI fixes. Both starter sources, the
 Boot 2 Java 11 sample, reactor entries, and Java 11 / Boot 2 CI were restored from
 `2423129`.
 
 ## Spring dependency notice
 
-> **Closed in 0.6.0.** Neither starter declares `spring-webmvc` any more, so the seven MVC test
+> **Closed in 0.5.1.** Neither starter declares `spring-webmvc` any more, so the seven MVC test
 > records below no longer apply to the build. The HTTP Invoker record for Boot 2 stays until the
-> Boot 2 starter is removed. See [Closed in 0.6.0](#closed-in-060).
+> Boot 2 starter is removed. See [Closed in 0.5.1](#closed-in-051).
 
 Dependency Review reported seven MVC records across the two starter POMs. Both starters
 declare `spring-webmvc` with Maven `test` scope for MockMvc coverage of the rate-limit
@@ -74,6 +74,9 @@ patched version.
 | Boot 3 test dependency `spring-webmvc:6.2.19` | 2 | Accepted again | 0.6.0 removes the MockMvc tests and this test dependency | 2027-02-01 00:00 UTC (CI exception expiry) |
 | Boot 2 optional `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | Kept; no public 5.3.x fix, no HTTP Invoker use | Removal of the Boot 2 starter | 2027-02-01 or the 0.6.0 release, whichever comes first (no expiry in code) |
 
+What this record calls 0.6.0 is released as 0.7.0, the first number that FluxGate and FluxGate
+Studio share.
+
 The new expiry covers the 0.6.0 preparation. Removing MockMvc does not depend on the other
 0.6.0 changes, so it can reach `main` before that date. Once both starters no longer
 declare `spring-webmvc`, the release check passes on any date. If the MockMvc removal has
@@ -92,9 +95,9 @@ These checks hold the acceptance to that scope:
 - The release workflow rechecks test scope and expiry in the effective POMs just before
   publishing.
 
-<a id="closed-in-060"></a>
+<a id="closed-in-051"></a>
 
-### Closed in 0.6.0
+### Closed in 0.5.1
 
 The Boot 2 and Boot 3 starters no longer declare `spring-webmvc` in any scope. Their tests of
 `RateLimitExceededExceptionHandler` call the handler directly inside a mock servlet request and
@@ -107,7 +110,7 @@ mapping through a real `DispatcherServlet`. This closes the seven test records b
 | --- | --- | --- | --- |
 | Boot 2 test dependency `spring-webmvc:5.3.39` | 5 | Closed | The starter POM has no `spring-webmvc`. A starter test fails if `DispatcherServlet` is on its test classpath |
 | Boot 3 test dependency `spring-webmvc:6.2.19` | 2 | Closed | Same as Boot 2 |
-| Boot 2 optional `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | Kept, no expiry in code | Removed with the Boot 2 starter. Reviewed again by 2027-02-01 or at the 0.6.0 release, whichever comes first |
+| Boot 2 optional `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | Kept, no expiry in code | Removed with the Boot 2 starter. Reviewed for the 0.7.0 release on 2026-12-28 and kept, because there is still no public 5.3.x fix. Reviewed again by 2027-02-01 or at the 0.8.0 release, whichever comes first |
 
 The checks now hold this state:
 

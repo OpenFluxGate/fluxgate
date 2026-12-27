@@ -1,0 +1,6 @@
+fluxgate.control.allow-unsigned
+fluxgate.control.redis.channel
+fluxgate.control.redis.timeout
+fluxgate.control.redis.uri
+fluxgate.control.secret
+fluxgate.control.source

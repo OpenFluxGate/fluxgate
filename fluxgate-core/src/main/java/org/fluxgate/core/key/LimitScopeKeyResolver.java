@@ -158,11 +158,11 @@ public class LimitScopeKeyResolver implements KeyResolver {
    * whole to {@code h:tenant:a_1:<16 hex>}, the key {@code RateLimitKey.of("tenant:a+1")} produces:
    * the normaliser cannot tell where an unknown prefix ends.
    *
-   * <p>A value that is already in encoded form ({@code h:<restricted>:<16 hex>} or {@code h:<64
-   * hex>}, with or without a scope prefix, for example {@code user:h:a_1:<16 hex>} copied from a
-   * log or metric) is kept as is instead of being encoded again, which makes this method
-   * idempotent. That is safe: a raw value that merely looks encoded is itself re-encoded by the
-   * resolver, so such an entry only ever matches the identity whose encoding it is.
+   * <p>A value that is already in encoded form, which is {@code h:<restricted>:<16 hex>} or {@code
+   * h:<64 hex>} with or without a scope prefix, is kept as is instead of being encoded again. An
+   * example is {@code user:h:a_1:<16 hex>} copied from a Redis key. This makes the method
+   * idempotent. It is safe, because the resolver encodes a raw value that merely looks encoded once
+   * more, so such an entry only ever matches the identity whose encoding it is.
    *
    * @param resolvedKey the configured key (must not be null)
    * @return the key exactly as a resolver would produce it for the same identity

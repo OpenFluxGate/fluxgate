@@ -11,17 +11,22 @@ import org.fluxgate.core.ratelimiter.RateLimiter;
 import org.fluxgate.core.spi.RateLimitRuleSetProvider;
 import org.fluxgate.spring.annotation.EnableFluxgateAspect;
 import org.fluxgate.spring.aop.RateLimitAspect;
+import org.fluxgate.spring.filter.RequestContextFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.stereotype.Component;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Tests for {@link FluxgateAopAutoConfiguration}.
@@ -101,6 +106,31 @@ class FluxgateAopAutoConfigurationTest {
     }
 
     @Test
+    @DisplayName("should never collect the header that identity.api-key-header names")
+    void shouldNeverCollectTheCustomApiKeyHeader() {
+      MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users");
+      request.addHeader("X-Partner-Key", "partner-secret");
+      request.addHeader("X-Tenant-Id", "acme");
+
+      webContextRunner
+          .withUserConfiguration(EnabledConfig.class)
+          .withBean(TestHandler.class)
+          .withPropertyValues(
+              "fluxgate.ratelimit.identity.api-key-header=X-Partner-Key",
+              "fluxgate.ratelimit.collect-headers=true",
+              "fluxgate.ratelimit.header-allowlist=X-Partner-Key,X-Tenant-Id")
+          .run(
+              context -> {
+                RequestContextFactory factory =
+                    (RequestContextFactory)
+                        ReflectionTestUtils.getField(
+                            context.getBean(RateLimitAspect.class), "contextFactory");
+                assertThat(factory.create(request, "/api/users").getHeaders())
+                    .containsOnlyKeys("X-Tenant-Id");
+              });
+    }
+
+    @Test
     @DisplayName("should register no aspect when fluxgate.ratelimit.enabled=false")
     void shouldRegisterNoAspectWhenDisabled() {
       webContextRunner
@@ -120,6 +150,55 @@ class FluxgateAopAutoConfigurationTest {
               RateLimitAspect.class,
               () -> new RateLimitAspect(FluxgateRateLimitHandler.ALLOW_ALL, null))
           .run(context -> assertThat(context.getBeansOfType(RateLimitAspect.class)).hasSize(1));
+    }
+  }
+
+  /** Without AspectJ the application starts, and no {@code @RateLimit} limits anything. */
+  @Nested
+  @DisplayName("AspectJ is not on the class path")
+  @ExtendWith(OutputCaptureExtension.class)
+  class WithoutAspectJTests {
+
+    private final WebApplicationContextRunner withoutAspectJ =
+        webContextRunner
+            .withClassLoader(new FilteredClassLoader("org.aspectj"))
+            .withUserConfiguration(EnabledConfig.class)
+            .withBean(TestHandler.class);
+
+    @Test
+    @DisplayName("should name the missing dependency at startup")
+    void shouldNameTheMissingDependency(CapturedOutput output) {
+      withoutAspectJ.run(
+          context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean(RateLimitAspect.class);
+            assertThat(output).contains("limits nothing").contains(":spring-boot-starter-aop.");
+            assertThat(output).containsPattern("ERROR .*limits nothing");
+          });
+    }
+
+    @Test
+    @DisplayName("should name it with lazy initialization too")
+    void shouldNameTheMissingDependencyWithLazyInitialization(CapturedOutput output) {
+      withoutAspectJ
+          .withInitializer(
+              context ->
+                  context.addBeanFactoryPostProcessor(
+                      new LazyInitializationBeanFactoryPostProcessor()))
+          .run(context -> assertThat(output).contains("limits nothing"));
+    }
+
+    @Test
+    @DisplayName("should stay quiet when limiting is switched off or AspectJ is there")
+    void shouldStayQuietWhenNothingIsMissing(CapturedOutput output) {
+      withoutAspectJ
+          .withPropertyValues("fluxgate.ratelimit.enabled=false")
+          .run(context -> assertThat(context).hasNotFailed());
+      webContextRunner
+          .withUserConfiguration(EnabledConfig.class)
+          .withBean(TestHandler.class)
+          .run(context -> assertThat(context).hasSingleBean(RateLimitAspect.class));
+      assertThat(output).doesNotContain("limits nothing");
     }
   }
 
@@ -220,7 +299,8 @@ class FluxgateAopAutoConfigurationTest {
                     .hasMessageContaining("fluxgate.ratelimit.fail-on-missing-handler")
                     .hasMessageContaining("no RateLimitRuleSetProvider")
                     .hasMessageContaining(
-                        "Enable fluxgate.mongo, declare fluxgate.ratelimit.rule-sets, define a"
+                        "Declare fluxgate.ratelimit.rule-sets, enable fluxgate.mongo (needs the"
+                            + " fluxgate-mongo-adapter dependency), define a"
                             + " RateLimitRuleSetProvider bean, or supply your own"
                             + " FluxgateRateLimitHandler")
                     .hasMessageNotContaining("delegateRuleSetProvider");
@@ -239,7 +319,10 @@ class FluxgateAopAutoConfigurationTest {
                 assertThat(context.getStartupFailure())
                     .rootCause()
                     .isInstanceOf(MissingConfigurationException.class)
-                    .hasMessageContaining("neither a RateLimiter nor a RateLimitRuleSetProvider");
+                    .hasMessageContaining("neither a RateLimiter nor a RateLimitRuleSetProvider")
+                    .hasMessageContaining(
+                        "declare fluxgate.ratelimit.rule-sets, or enable fluxgate.mongo with the"
+                            + " fluxgate-mongo-adapter dependency");
               });
     }
 

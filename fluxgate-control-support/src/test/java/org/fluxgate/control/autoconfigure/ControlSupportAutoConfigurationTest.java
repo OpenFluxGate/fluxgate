@@ -1,6 +1,7 @@
 package org.fluxgate.control.autoconfigure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.time.Duration;
 import org.fluxgate.control.aop.RuleChangeAspect;
@@ -11,6 +12,8 @@ import org.fluxgate.core.constants.FluxgateConstants;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -231,6 +234,43 @@ class ControlSupportAutoConfigurationTest {
     assertThat(output).doesNotContain("s3cr3t-pa55").contains("redis://redis-a:6380");
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "redis://:s3cr3t#pa55@redis-a:6379",
+        "rediss://app-user:s3cr3t?pa55@redis-a:6379",
+        "redis://s3cr3t/pa55@redis-a:6379",
+        "redis://:s3cr3t?pa55,pa55@redis-a:6379",
+        "redis://redis-b:6379,redis://:s3cr3t#pa55@redis-a:6379",
+        "redis://app-user:s3cr3t",
+        "redis://:s3cr3t:6379"
+      })
+  void shouldShowNoPartOfAnAddressWithThePasswordAsHost(String uri, CapturedOutput output) {
+    String[] parts = {"s3cr3t", "pa55", "app-user", "redis-a", "redis-b"};
+    runner
+        .withPropertyValues(
+            "fluxgate.control.redis.uri=" + uri,
+            "fluxgate.control.redis.timeout=200ms",
+            "fluxgate.control.secret=" + "x".repeat(32))
+        .run(
+            context -> {
+              Throwable failure =
+                  catchThrowable(
+                      () -> context.getBean(RuleChangeNotifier.class).notifyChange("orders"));
+
+              for (Throwable t = failure; t != null; t = t.getCause()) {
+                assertThat(String.valueOf(t.getMessage())).doesNotContain(parts);
+              }
+              assertThat(failure.getCause())
+                  .isExactlyInstanceOf(IllegalArgumentException.class)
+                  .hasMessageStartingWith("Invalid Redis URI: the ");
+            });
+
+    assertThat(output.getAll())
+        .contains("nodes=<unparseable redis uri>, channel")
+        .doesNotContain(parts);
+  }
+
   @Test
   void shouldDescribeRedisUrisWithoutCredentials() {
     assertThat(
@@ -239,8 +279,7 @@ class ControlSupportAutoConfigurationTest {
         .isEqualTo("redis://redis-a:7000,redis://redis-b:7001");
     // An unencoded '@' in the password confuses the parser, but must still not leak the secret.
     assertThat(ControlSupportAutoConfiguration.describeRedisUri("redis://:p@ss,w0rd@redis-a:7000"))
-        .doesNotContain("w0rd")
-        .doesNotContain("ss,");
+        .isEqualTo("<unparseable redis uri>");
     assertThat(ControlSupportAutoConfiguration.describeRedisUri("rediss://u:pw@host:6390"))
         .isEqualTo("rediss://host:6390");
     assertThat(ControlSupportAutoConfiguration.describeRedisUri("not a uri ::: pw"))

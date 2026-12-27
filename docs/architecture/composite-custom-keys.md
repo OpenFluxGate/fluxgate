@@ -1,6 +1,6 @@
-# Opt-in composite CUSTOM identities (0.5.0 candidate)
+# Opt-in composite CUSTOM identities (since 0.5.0)
 
-`CompositeKeyEncoder` is a new opt-in core utility. It does not change existing
+`CompositeKeyEncoder` is an opt-in core utility. It does not change existing
 CUSTOM strings, resolvers, Spring defaults, sample identities or Redis key formats.
 HMAC, secret management and automatic counter migration are outside this change.
 
@@ -34,8 +34,9 @@ The output is `cs1_` followed by the 43-character unpadded Base64URL encoding of
 full SHA-256 digest: exactly 47 ASCII characters, with no `:`, `=`, `{` or `}`.
 The existing sanitizer preserves it. CUSTOM still adds `custom:`. The physical
 Redis key still uses `fluxgate:bucket:{escapedSet:escapedRule:custom:VALUE}:band`;
-FIXED_WINDOW adds `:fw`. Structural colons are not removed. Bands of the same
-rule and identity share the Cluster hash tag; different rules need not share a slot.
+FIXED_WINDOW adds `:fw`, a counter epoch then `:epoch:<epoch>`. Structural colons
+are not removed. Bands of the same rule and identity share the Cluster hash tag;
+different rules need not share a slot.
 
 The SHA-256 input is this binary frame, in order:
 

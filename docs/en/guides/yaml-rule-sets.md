@@ -87,11 +87,12 @@ set eagerly at startup.
 | `on-limit-exceed-policy` | `REJECT_REQUEST` | `REJECT_REQUEST` or `WAIT_FOR_REFILL` (see `fluxgate.ratelimit.wait-for-refill.*`) |
 | `attributes` | `{}` | Free-form map passed through to the rule |
 | `matcher` | match all | See [Matcher](#matcher) |
-| `bands` | `[]` | The limits, see [Band keys and algorithms](#band-keys-and-algorithms) |
+| `bands` | required, at least one | The limits, see [Band keys and algorithms](#band-keys-and-algorithms) |
 
-Identity scopes follow `fluxgate.ratelimit.identity.source` (default `PRINCIPAL`): with `PER_USER` or
-`PER_API_KEY` and no authenticated principal, `missing-key-behavior` decides. A WARN is logged at startup
-when enabled `PER_API_KEY` rules exist but the identity source never reads the API key header.
+Identity scopes follow `fluxgate.ratelimit.identity.source` (default `PRINCIPAL`). For `PER_USER` without
+an authenticated principal `missing-key-behavior` decides. It also decides for `PER_API_KEY` while the
+source is `PRINCIPAL`, because an API key only ever comes from a header. A WARN is logged at startup when
+enabled `PER_API_KEY` rules exist but the identity source never reads that header.
 
 ## Matcher
 
@@ -101,14 +102,25 @@ All constraints are ANDed. An empty or absent constraint means "match any". Excl
 
 | Key | Type | Description |
 |-----|------|-------------|
-| `methods` | list | HTTP methods, e.g. `[GET, POST]`. Upper-cased with `Locale.ROOT`. Empty: any method |
+| `methods` | list | HTTP methods, e.g. `[GET, POST]`. Upper-cased with `Locale.ROOT`. Empty: any method. `HEAD` is a method of its own: write `[GET, HEAD]`, because Spring also runs a `GET` handler for `HEAD` |
 | `path-patterns` | list | Ant-style include patterns, e.g. `[/api/**, /v2/**]`. Empty: any path |
 | `exclude-path-patterns` | list | Ant-style exclude patterns, e.g. `[/api/health]`. A path matching one is never selected, even when it also matches an include pattern |
 | `header-equals` | map | Header name to exact expected value, e.g. `x-tier: premium` |
 | `header-present` | list | Header names that must be present in the request |
 
 Header names are case-insensitive. Patterns follow Ant rules: `?` one character, `*` within a segment,
-`**` across segments, and `**/` only at a segment boundary.
+`**` across segments, and `**/` only at a segment boundary. `/files/**` also covers `/files`, while
+`/files/*` covers `/files/` and one segment below it. Write an exclude pattern without a slash at the
+end, and the mapping `/files/{*path}` as `/files/**`.
+
+`header-equals` and `header-present` see only headers that FluxGate copies into the request context, and
+by default it copies none. Set `fluxgate.ratelimit.collect-headers: true` and list every header that a
+matcher names in `fluxgate.ratelimit.header-allowlist`. Otherwise the rule never applies and its requests
+pass without this limit. A WARN at startup names such rules in `rule-sets`; for rules from MongoDB there is
+none. The API key header, `Authorization` and other credentials are
+[never copied](../customization/request-context.md#header-collection), so a matcher cannot use them.
+A caller can also leave the header out, and a request that matches no rule passes without a limit. If
+everybody needs a limit, add a rule without a header condition.
 
 ```yaml
 matcher:
@@ -183,7 +195,7 @@ Evaluated before any limiter. **Deny beats allow**; when neither list matches, n
 
 | Key | Effect |
 |-----|--------|
-| `denied-ips` | CIDRs rejected immediately (no limiter is consulted; the filter answers 429 with no wait time) |
+| `denied-ips` | CIDRs rejected immediately (no limiter is consulted; the filter answers 429 with `Retry-After: 1`) |
 | `denied-keys` | Resolved key values rejected immediately |
 | `allowed-ips` | CIDRs that **bypass** rate limiting entirely |
 | `allowed-keys` | Resolved key values that bypass rate limiting |
@@ -191,8 +203,8 @@ Evaluated before any limiter. **Deny beats allow**; when neither list matches, n
 IP lists use CIDR syntax (IPv4 and IPv6) and are checked against the request's client IP for every scope,
 so a denied IP is blocked even for `PER_USER` rules. Key lists compare against the **resolved** key, scope
 prefix included: `user:alice`, `key:internal-service`, `ip:192.0.2.1`. Configured keys go through the same
-sanitiser as request values, so `user:a+1` still matches the identity `a+1`; a WARN names every entry that
-changed. An unparseable CIDR fails startup.
+sanitiser as request values, so `user:a+1` still matches the identity `a+1`; a WARN is logged for every entry
+that changed. An unparseable CIDR fails startup.
 
 ```yaml
 access-control:
@@ -204,10 +216,19 @@ access-control:
 
 ## Complete example
 
+The rule `premium-writes` needs the settings above `rule-sets`: the header `x-tier` has to be collected,
+and the API key has to be read from `X-API-Key`. With this `identity.source`, `monthly-export-quota` also
+takes the user from `X-User-Id` when nobody is logged in. The caller sends all three headers, so use these
+settings only behind a gateway that sets or checks them.
+
 ```yaml
 fluxgate:
   ratelimit:
     default-rule-set-id: public-api
+    collect-headers: true
+    header-allowlist: [x-tier]
+    identity:
+      source: PRINCIPAL_THEN_HEADERS
     rule-sets:
       - id: public-api
         description: Public API
@@ -232,7 +253,7 @@ fluxgate:
             priority: 10
             scope: PER_IP
             matcher:
-              methods: [GET]
+              methods: [GET, HEAD]
               path-patterns: [/api/**]
             bands:
               - capacity: 30
@@ -263,6 +284,7 @@ fails the boot with a message naming the rule set, rule or property instead of m
 |---------|--------|
 | Rule set without `id`, or the same rule set id twice | startup fails |
 | Rule without `id`, or the same rule id twice in one rule set | startup fails |
+| Rule without `bands` | startup fails |
 | Band without `window`, or `window` zero or negative | startup fails |
 | Band `capacity` zero or negative | startup fails |
 | Unknown `zone-id` | startup fails (no silent UTC fallback) |
@@ -271,6 +293,7 @@ fails the boot with a message naming the rule set, rule or property instead of m
 | Two bands of one rule that derive the same label | startup fails |
 | Unparseable CIDR in `access-control` | startup fails |
 | Enabled `PER_API_KEY` rules while `identity.source` never reads the API key header | WARN |
+| Enabled rules with a condition on a header that FluxGate does not collect | WARN |
 
 ## Related
 

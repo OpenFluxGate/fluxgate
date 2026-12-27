@@ -64,7 +64,8 @@ layer that has no English equivalent:
 | `fluxgate-core` | Core rate limiting engine, SPIs, in-memory limiter | [README](../fluxgate-core/README.md) |
 | `fluxgate-redis-ratelimiter` | Redis token bucket storage, Lua contract, key format | [README](../fluxgate-redis-ratelimiter/README.md) |
 | `fluxgate-mongo-adapter` | MongoDB rule management | [README](../fluxgate-mongo-adapter/README.md) |
+| `fluxgate-spring-boot4-starter` | Spring Boot 4.x auto-configuration | [README](../fluxgate-spring-boot4-starter/README.md) |
 | `fluxgate-spring-boot3-starter` | Spring Boot 3.x auto-configuration, full property reference | [README](../fluxgate-spring-boot3-starter/README.md) |
-| `fluxgate-spring-boot2-starter` | Spring Boot 2.7.x auto-configuration (javax.servlet) | [README](../fluxgate-spring-boot2-starter/README.md) |
-| `fluxgate-control-support` | `@NotifyRuleChange` and the Redis rule-change notifier | — |
-| `fluxgate-testkit` | In-memory handler, rule builders, JUnit 5 extension, benchmarks | [README](../fluxgate-testkit/README.md) |
+| `fluxgate-spring-boot2-starter` | Spring Boot 2.7.x auto-configuration (javax.servlet), deprecated in 0.7.0 | [README](../fluxgate-spring-boot2-starter/README.md) |
+| `fluxgate-control-support` | `@NotifyRuleChange` and the Redis rule-change notifier | [Main README](../README.md#control-plane-fluxgate-control-support) |
+| `fluxgate-testkit` | In-memory handler, rule builders, JUnit 5 extension, header assertions, fault injection | [README](../fluxgate-testkit/README.md) |

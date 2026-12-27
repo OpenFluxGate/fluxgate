@@ -8,7 +8,7 @@
     <parent>
         <groupId>io.github.openfluxgate</groupId>
         <artifactId>fluxgate-samples</artifactId>
-        <version>0.5.0</version>
+        <version>0.7.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>fluxgate-sample-standalone-java11</artifactId>
@@ -55,17 +55,17 @@
             <dependency>
                 <groupId>org.apache.tomcat.embed</groupId>
                 <artifactId>tomcat-embed-core</artifactId>
-                <version>9.0.123</version>
+                <version>9.0.125</version>
             </dependency>
             <dependency>
                 <groupId>org.apache.tomcat.embed</groupId>
                 <artifactId>tomcat-embed-el</artifactId>
-                <version>9.0.123</version>
+                <version>9.0.125</version>
             </dependency>
             <dependency>
                 <groupId>org.apache.tomcat.embed</groupId>
                 <artifactId>tomcat-embed-websocket</artifactId>
-                <version>9.0.123</version>
+                <version>9.0.125</version>
             </dependency>
             <dependency>
                 <groupId>ch.qos.logback</groupId>
@@ -150,6 +150,12 @@
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
 
+        <!-- AspectJ, which RateLimit on methods needs -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+
         <!-- FluxGate Spring Boot 2.x Starter (with javax.servlet support) -->
         <dependency>
             <groupId>io.github.openfluxgate</groupId>
@@ -223,12 +229,6 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Runs the starter exception mapping through a real DispatcherServlet -->
-        <dependency>
-            <groupId>org.aspectj</groupId>
-            <artifactId>aspectjweaver</artifactId>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
 
     <build>

@@ -11,7 +11,7 @@
 - [애노테이션 속성](#애노테이션-속성)
 - [예제](#예제)
 - [거부 처리: `throwOnReject`와 `@RestControllerAdvice`](#거부-처리)
-- [비웹 사용 (스케줄 작업, 메시지 리스너)](#비웹-사용)
+- [웹 요청 밖에서 사용 (스케줄 작업, 메시지 리스너)](#웹-요청-밖에서-사용)
 - [필터 vs. Aspect 선택 기준](#필터-vs-aspect)
 
 ---
@@ -33,12 +33,17 @@ public class MyApplication {
 `@EnableFluxgateAspect`는 `FluxgateAopAutoConfiguration`을 임포트하며, `RateLimitAspect` 빈을
 등록합니다. Aspect는 `@RateLimit`이 붙은 모든 메서드를 가로채어 메서드 실행 전에 설정된 규칙을
 적용합니다. 서블릿 애플리케이션에서는 `FluxgateAopExceptionHandlerAutoConfiguration` 자동 구성이
-`RateLimitExceededExceptionHandler`도 등록하며, 던져진 거부에 429 또는 503으로 응답합니다.
+`RateLimitExceededExceptionHandler`도 등록하며, 거부 예외가 발생하면 429나 503으로 응답합니다.
 
 같은 클래스에 `@EnableFluxgateFilter`와 `@EnableFluxgateAspect`를 함께 사용하면 일괄 HTTP 필터와
 메서드별 오버라이드를 조합할 수 있습니다.
 
-**사전 요구사항** — 필터와 동일한 자동 설정 빈이 필요합니다:
+**사전 요구사항** — AspectJ, 그리고 필터가 쓰는 것과 같은 자동 설정 빈이 필요합니다:
+- 클래스패스의 AspectJ: Spring Boot 2.7과 3.5에서는 `spring-boot-starter-aop`, Spring Boot 4에서는
+  `spring-boot-starter-aspectj`를 추가합니다(그룹 `org.springframework.boot`). 없어도 애플리케이션은
+  시작하지만 `@RateLimit`은 아무것도 제한하지 않으며, 기동할 때 오류 로그가 남습니다
+- 서블릿 클래스. Spring MVC 애플리케이션에는 이미 있습니다. 그 밖의 애플리케이션에서는
+  [웹 요청 밖에서 사용](#웹-요청-밖에서-사용)에 적힌 대로 추가합니다
 - `FluxgateRateLimitHandler` 빈 (`RateLimiter` + `RateLimitRuleSetProvider` 존재 시 자동 등록)
 - 선택적으로 요청 컨텍스트 보강을 위한 `RequestContextCustomizer` 빈
 
@@ -48,8 +53,7 @@ public class MyApplication {
 
 ### `ruleSetId` (String, 기본값 `""`)
 
-적용할 룰셋의 ID. 빈 값이면 properties의 `fluxgate.ratelimit.default-rule-set-id`, 그 다음
-`@EnableFluxgateAspect`의 `ruleSetId` 속성 순으로 폴백합니다.
+적용할 룰셋의 ID. 빈 값이면 `fluxgate.ratelimit.default-rule-set-id`를 사용합니다.
 
 ```java
 @RateLimit(ruleSetId = "export-rules")
@@ -84,8 +88,9 @@ public ResponseEntity<byte[]> bulkExport() { ... }
 > `max-concurrent-waits`뿐입니다. 기본 동작 — `429`와 `Retry-After`로 거부하고 클라이언트가
 > 백오프 — 을 권장하며, 대기를 켠다면 짧게 유지하세요. 논블로킹 대기는 리액티브(WebFlux) 영역입니다.
 
-`application.yml`에서 `fluxgate.ratelimit.wait-for-refill.enabled=true`가 필요하거나,
-규칙의 `onLimitExceedPolicy`가 `WAIT_FOR_REFILL`이어야 합니다.
+`fluxgate.ratelimit.wait-for-refill.enabled` 프로퍼티를 명시적으로 `false`로 두지 않는 한 대기합니다. 이
+프로퍼티를 `true`로 두면, `waitForRefill`을 지정하지 않은 메서드도 규칙의 `onLimitExceedPolicy`가
+`WAIT_FOR_REFILL`일 때 대기합니다.
 
 ```java
 @RateLimit(ruleSetId = "premium-rules", waitForRefill = true, maxWaitTimeMs = 3000)
@@ -95,8 +100,8 @@ public Response submit(@RequestParam String userId) { ... }
 
 ### `maxWaitTimeMs` (long, 기본값 `5000`)
 
-`waitForRefill = true`일 때 스레드가 대기할 최대 시간(밀리초). `waitForRefill`이 `false`이면
-효과 없음. `fluxgate.ratelimit.wait-for-refill.max-wait-time-ms` 프로퍼티(기본값 `5000`)가 전역
+스레드가 대기할 최대 시간(밀리초)입니다. `waitForRefill = true`로 대기할 때와 규칙의 `WAIT_FOR_REFILL`
+정책으로 대기할 때 모두 적용됩니다. `fluxgate.ratelimit.wait-for-refill.max-wait-time-ms` 프로퍼티(기본값 `5000`)가 전역
 상한이며, 실제 한도는 둘 중 **작은 값**입니다. 애노테이션은 대기를 줄일 수만 있고 늘릴 수는 없습니다.
 
 ### `throwOnReject` (boolean, 기본값 `false`)
@@ -105,8 +110,9 @@ public Response submit(@RequestParam String userId) { ... }
 직접 작성합니다. `true`이면 `RateLimitExceededException`을 던져서 `@ControllerAdvice`가 애플리케이션
 자체 형식으로 오류를 렌더링하게 합니다.
 
-서블릿 응답이 없는 경우(`@Scheduled` 메서드나 메시지 리스너 등)에는 이 플래그와 무관하게
-예외가 항상 던져집니다. [비웹 사용](#비웹-사용)을 참고하세요.
+Aspect가 응답을 직접 작성하는 것은 애노테이션이 붙은 메서드가 Spring MVC 요청 핸들러일 때뿐입니다.
+컨트롤러가 호출하는 서비스 메서드, `@Scheduled` 메서드, 메시지 리스너에서는 이 플래그와 무관하게 항상
+예외를 던집니다. [웹 요청 밖에서 사용](#웹-요청-밖에서-사용)을 참고하세요.
 
 ### `maxConcurrentWaits` (int, 기본값 `100`) — deprecated
 
@@ -200,12 +206,13 @@ public Data getData() { ... }
 ```
 
 ```java
-// Advice — 429를 애플리케이션 자체 형식으로 렌더링
+// Advice — 429와 503을 애플리케이션 자체 형식으로 렌더링
 import org.fluxgate.spring.aop.RateLimitExceededException;
 import org.fluxgate.spring.aop.RateLimitExceededExceptionHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -221,15 +228,22 @@ public class RateLimitExceptionHandler {
     @ExceptionHandler(RateLimitExceededException.class)
     public ResponseEntity<Map<String, Object>> handleRateLimitExceeded(
             RateLimitExceededException e) {
-        long retryAfterSeconds = Math.max(1L, e.getRetryAfterMillis() / 1000L);
-        log.info("Rate limit exceeded, advising the client to retry after {}s",
-                retryAfterSeconds);
+        boolean unavailable = e.isServiceUnavailable();
+        HttpStatus status =
+            unavailable ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.TOO_MANY_REQUESTS;
+        long retryAfterMillis = e.getRetryAfterMillis();
+        // -1 when rate limiting is unavailable without a known wait: no Retry-After then
+        long retryAfterSeconds = retryAfterMillis > 0 ? (retryAfterMillis + 999) / 1000 : -1;
+        log.info("Rate limit response {}, retry after {}s", status.value(), retryAfterSeconds);
 
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-            .header("Retry-After", String.valueOf(retryAfterSeconds))
-            .body(Map.of(
-                "error", "RATE_LIMITED",
-                "message", "Rate limit exceeded",
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(status);
+        if (retryAfterSeconds > 0) {
+            response.header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds));
+        }
+        return response.body(
+            Map.of(
+                "error", unavailable ? "RATE_LIMITING_UNAVAILABLE" : "RATE_LIMITED",
+                "message", unavailable ? "Rate limiting is unavailable" : "Rate limit exceeded",
                 "retryAfterSeconds", retryAfterSeconds));
     }
 }
@@ -241,16 +255,23 @@ catch-all `@ExceptionHandler(Exception.class)`가 거부를 500으로 바꾸지 
 위 예처럼 이보다 먼저 오도록 순서를 지정해야 하며, 순서 없는 advice는 이 예외를 받지 못합니다.
 
 `RateLimitExceededException`이 제공하는 정보:
-- `getRetryAfterMillis()` — 다음 요청이 성공할 때까지 기다려야 할 밀리초
+- `isServiceUnavailable()` — Redis 장애 등으로 유량 제한을 할 수 없으면 `true`. 이때는 503으로 응답하세요
+- `getRetryAfterMillis()` — 다음 요청이 성공할 때까지 기다려야 할 밀리초. 알 수 없으면 `-1`
 - `getRateLimitResponse()` — `getLimit()`, `getRemainingTokens()`, `getResetTimeMillis()`를 포함한 전체 `RateLimitResponse`
 
 ---
 
-## 비웹 사용
+## 웹 요청 밖에서 사용
 
 `@RateLimit`이 서블릿 요청 밖에서 실행되는 메서드(`@Scheduled`, `@KafkaListener`, 일반 서비스
 호출 등)에 붙어있으면 기록할 `HttpServletResponse`가 없습니다. 이 경우 `throwOnReject` 설정과
 무관하게 Aspect가 항상 `RateLimitExceededException`을 던집니다.
+
+웹 서버가 없는 애플리케이션에도 서블릿 클래스가 필요합니다. Aspect가 이 클래스를 사용하기 때문입니다.
+없으면 `HttpServletRequest`에 대한 `NoClassDefFoundError`로 기동에 실패합니다.
+`org.springframework:spring-web`과 `jakarta.servlet:jakarta.servlet-api`(Spring Boot 2.7에서는
+`javax.servlet:javax.servlet-api`)를 의존성에 추가하고, Spring Boot 2.7과 3.5에서는
+`spring.main.web-application-type=none`도 설정하세요. WebFlux 애플리케이션에는 서블릿 API만 추가하면 됩니다.
 
 ```java
 @Service
@@ -290,9 +311,9 @@ public class BatchScheduler {
 | 활성화 방식 | URL 패턴에 매칭되는 모든 요청 | `@RateLimit`이 붙은 메서드만 |
 | 세분성 | URL 패턴 | 개별 메서드 |
 | Spring Security | `filter-order`에 따라 Security 전후 실행 | 모든 Spring 인터셉터 이후 실행 — principal 사용 가능 |
-| 비웹 | 해당 없음 | 지원 (`@Scheduled`, `@KafkaListener`, …) |
+| 웹 요청 밖 | 해당 없음 | 지원 (`@Scheduled`, `@KafkaListener`, …), [서블릿 클래스](#웹-요청-밖에서-사용) 필요 |
 | 엔드포인트당 복수 제한 | 요청당 룰셋 하나만 | 메서드마다 다른 `ruleSetId` 지정 가능 |
-| 가중 permits | 미지원 | `permits` 속성으로 지원 |
+| 가중 permits | `fluxgate.ratelimit.cost-header`로 지원 | `permits` 속성으로 지원 |
 | 예외 전파 | 429를 직접 기록 | `throwOnReject`로 커스텀 렌더링 가능 |
 | 주요 사용 사례 | API Gateway 스타일 일괄 제한 | 세밀한 작업별 쿼터 |
 

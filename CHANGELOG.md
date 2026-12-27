@@ -1,6 +1,6 @@
 # Changelog
 
-> **0.5.0 readiness:** The candidate includes Boot 2 and Boot 3. See the [release readiness checks](docs/release-0.5.0-readiness.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice).
+> **0.5.x** includes starters for Boot 2 and Boot 3. See the [release readiness checks](docs/release-0.5.0-readiness.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice). `[Unreleased]` collects the changes for 0.7.0; [ROADMAP.md](ROADMAP.md) lists what 0.7.0 is planned to contain. There is no 0.6.0: from 0.7.0 on, FluxGate and FluxGate Studio share the first two numbers, and Studio had already used 0.6.0.
 
 
 All notable changes to FluxGate are documented in this file.
@@ -10,9 +10,104 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added a separate Java 17 Spring Boot 4 starter with Servlet filtering, MVC/AOP, Micrometer counters, Actuator health and a Jackson 3 signed reload reader. Applications choose the starter for their Boot generation. [Migration and Maven coordinates](fluxgate-spring-boot4-starter/README.md)
+- Added executable consumer checks for Boot 2.7.18, 3.5.16, 4.0.10, 4.1.3 and 4.2.0, each without and with the Redis and MongoDB modules. Explicit configuration processors preserve the starter and Control Support metadata on newer compilers. Release artifacts are built on JDK 21.
+- `fluxgate-testkit` is published to Maven Central for the first time. It now depends only on `fluxgate-core`, so the MongoDB driver, Lettuce and Netty no longer reach an application's test classpath through it. Use 0.7.0 or later: the `0.1.0` and `0.1.1` artifacts on Maven Central are empty JARs. [Testkit](fluxgate-testkit/README.md)
+- Added `RateLimitHeaderAssertions` (status, `Retry-After`, `RateLimit-*` and the problem body, for any HTTP test client) and `FaultyRateLimitHandler` (timeouts, an open circuit breaker, every nth call failing, slow answers) to the testkit, and `FluxgateTestRules.RuleBuilder.band(RateLimitBand)` for sliding, fixed and calendar bands. The filter sample shows both behind the real filter.
+- `RequestContext.getAlternativeEndpoints()` returns the other ways to read a request path, for example one with parent segments or with a slash at the end. The path conditions of a rule hold when they hold for the endpoint or for one of these paths. The starters fill the list. If you build a `RequestContext` yourself, add them with `RequestContext.Builder.alternativeEndpoint(String)`. `RequestPathResolver.resolveAll(HttpServletRequest)` returns them after the normalised path. [Request context](docs/en/customization/request-context.md)
+- The testkit README lists where the in-memory limiter differs from Redis. Tests pin each difference, and a new comparison against a real Redis checks that token bucket decisions and retry delays agree.
+
+### Changed
+
+- The MongoDB and Redis end-to-end tests moved from `fluxgate-testkit` to the new, unpublished `fluxgate-integration-tests` module, without the duplicate copy that was kept there. New tests check that three limiter instances share one Redis bucket. `-Dfluxgate.it.require=true`, which CI and the release workflow set, makes these tests fail instead of skip when Redis or MongoDB is missing.
+- CI runs the testkit on Java 11 and on JUnit 6.0.3, and a snapshot test fails the build when a public testkit signature changes.
+- `ROADMAP.md` now lists what 0.5.0 and the 0.4 development line shipped, what 0.7.0 contains, the 0.8.0 removals, and the reactive stack (WebFlux and Spring Cloud Gateway filters) as the next feature work. `SECURITY.md`, `GOVERNANCE.md` and this file no longer describe 0.5.0 as a release candidate. `SECURITY.md` also no longer says that the filter reads identity headers by default; since 0.4 it uses the authenticated principal.
+- `fluxgate-redis-ratelimiter` works with Lettuce 7, which Spring Boot 4.1 and 4.2 manage. 0.5.x does not: it calls a method that Lettuce 7 removed. Use the same FluxGate version for the starter and the Redis module.
+- The README names three more limitations: requests wait for MongoDB when rules must be loaded during an outage, they wait up to `fluxgate.redis.timeout-ms` when an established Redis connection breaks, and a broken Redis connection can charge a request twice. The 0.4 migration guide promised otherwise. [Limitations](README.md#limitations)
+- The guides name what a limit needs to apply: AspectJ for `@RateLimit`, header collection for rules with a header condition, and `keyStrategyId` in a MongoDB rule. The MongoDB example of the README lacked it, and every request was answered with 503. The address of a Redis Cluster needs a scheme for every node. The READMEs asked for hosts separated by commas, and with such an address the limiter never connected. The error now says what is missing. On Spring Boot 2.7 the MongoDB module needs a newer driver than Boot manages. [Override](fluxgate-spring-boot2-starter/README.md#mongodb-driver) If you declared `mongodb-driver-sync` 5.2.1 as the README of the MongoDB module used to ask, remove it before you move to Spring Boot 4, which does not start with it.
+- The Envoy service refuses a route whose host has a port, with an error at startup. No request ever matched such a host, because the service compares hosts without the port.
+- The README of the Redis module describes the token bucket as it has worked since 0.5.1: the refill credits every whole window, the wait counts from the last refill, and the first request after a change of a band rewrites its bucket even when it is rejected. It no longer says that `RedisTokenBucketStore.close()` and `BucketState.getRetryAfterSeconds()` were removed. Both exist.
+- `SECURITY.md` is corrected where it promised more than the code does. Check one thing: if you changed `fluxgate.mongo.event-retention` after the first start, the old period still applies, because MongoDB keeps the existing index. Drop the index `createdAt_ttl` once and restart. [Data protection](SECURITY.md#data-protection-in-metrics-and-events)
+
+### Deprecated
+
+- `fluxgate-spring-boot2-starter` is deprecated and will be removed in 0.8.0. Spring Boot 2.7 no longer receives open source fixes. Its `@RateLimit`, `@EnableFluxgateFilter` and `@EnableFluxgateAspect` are marked `@Deprecated(since = "0.7.0", forRemoval = true)`, and applications log one warning at startup on the `org.fluxgate.spring.deprecation` logger. Fixes for the starter continue on 0.7.x for at least 90 days after this release. Move to `fluxgate-spring-boot4-starter`. [Migration](fluxgate-spring-boot2-starter/README.md#deprecated-in-070)
+- Java 11 support is deprecated. From 0.8.0 every FluxGate module, including the core, MongoDB and Redis SDKs, Control Support and the testkit, requires Java 17. [Java 17 baseline](GOVERNANCE.md#java-17-baseline-from-080)
+
+### Fixed
+
+- The log names limits that do not apply. A rule in the configuration with a condition on a header that FluxGate does not collect gets a warning at startup, and `@EnableFluxgateAspect` without AspectJ on the class path an error. The requests used to pass without the limit and without a message. A rule without bands still stops the start, now with a message that names the rule.
+- An application with `fluxgate.redis.enabled=true` whose limits stay in memory gets a warning that names the cause: the Redis module is not a dependency, or `fluxgate.ratelimit.mode` is `IN_MEMORY`. The log used to advise enabling Redis.
+- Applications on Spring Boot 2.7 and 3.5 start in three cases in which a missing optional dependency used to stop them with a `NoClassDefFoundError`: `fluxgate.redis.enabled=true` without `fluxgate-redis-ratelimiter`, when Lettuce was on the class path or `fluxgate.reload.pubsub.secret` was set; `fluxgate.mongo.enabled=true` with the MongoDB driver but without `fluxgate-mongo-adapter`; and Actuator without the servlet API, as in a WebFlux application. In the first two cases the log now names the missing module, on Spring Boot 4 too. On Spring Boot 2.7 an application with a `MeterRegistry` bean of its own also starts without Actuator. `@EnableFluxgateAspect` still needs the servlet classes. [Applications without a web server](docs/en/guides/annotation.md#non-web-usage)
+- On Spring Boot 2.7 the log shows why Redis could not be reached at startup. The Redis module called a method that Lettuce 6.1, the version Boot 2.7 manages, does not have. The log therefore named a `NoSuchMethodError` instead of the refused connection or the wrong `fluxgate.redis.mode`, and every attempt left threads behind until Redis was back.
+- Redis comes back after a DNS outage. Lettuce shares one DNS resolver between all Redis clients of an application when the DNS resolver of Netty is on the class path. That is so on Spring Boot 4, without Spring Boot, in the Envoy service, and with Reactor Netty, for example through `WebClient`. A connection attempt that timed out during a name lookup blocked that host name for every later attempt until the application was restarted. In a test with the default settings and two name servers, twelve seconds without an answer were enough to keep a Redis Cluster out of reach. Limited requests were then answered with 503, or passed without a limit under `failure-behavior=ALLOW`. Each Redis client of FluxGate now has a resolver of its own. 0.5.0 and 0.5.1 are affected.
+- The configuration reference in the README of the Boot 3 starter can be copied as it is. Its line `enabled:` without a value under `wait-for-refill` stopped the application at startup.
+- The local pilot for Envoy Gateway in `deploy/envoy-gateway-local` starts. The authorization service had no way to recognise the gateway, and the rule collection had no unique index.
+- `@RateLimit` works in the standalone samples. AspectJ was missing, so the limits on methods that their READMEs describe did nothing. The check of the packaged samples now covers them.
+- The filters that the standalone samples build themselves follow the settings of `fluxgate.ratelimit` for the identity, the proxies, the request headers, `failure-behavior` and `enabled`. With `FLUXGATE_IDENTITY_SOURCE=HEADERS`, as their READMEs ask, both users used to share one bucket. With `failure-behavior=ALLOW` a request was still answered with 503 while MongoDB was down.
+- The Redis sample and the Java 21 standalone sample use the limiter that the starter creates, so `fluxgate.redis.mode` and `fluxgate.redis.timeout-ms` take effect, and in the Java 21 sample `fluxgate.resilience.*` too. With `mode: cluster` and one node of a Redis Cluster, the Redis sample used to stop at startup with `MOVED`.
+- A space after the header name in `fluxgate.ratelimit.identity.user-id-header`, `fluxgate.ratelimit.identity.api-key-header` or `fluxgate.ratelimit.client-ip-header`, which a properties file keeps, is ignored. Such a header was never found, so rules per user or API key followed `missing-key-behavior`, and the client IP was the address of the proxy.
+- The health detail `filterEnabled` is also `true` with more than one `FluxgateRateLimitFilter` bean and with filters inside a `FilterRegistrationBean`, and `aspectEnabled` for an aspect in a parent context. Both used to be `false`.
+
 ### Security
 
-- The Boot 2 and Boot 3 starters test their Spring MVC exception mapping without Spring MVC on the test classpath. This closes the seven test-scope `spring-webmvc` advisory records accepted for 0.5.0, and the release workflow now fails if either starter declares `spring-webmvc` again. The sample applications run the same mapping through a real `DispatcherServlet`. [Closure record](docs/release-0.5.0-readiness.md#closed-in-060)
+- A caller could pass a limit by writing the path of a request differently. The starters now also read the path as Spring MVC does, and a request is limited when one of these paths falls under the patterns of the filter or of a rule. 0.5.0 and 0.5.1 are affected in six cases, earlier releases always. [Path handling](SECURITY.md#path-normalisation-limits-and-proxy-responsibility)
+  - With a context path on Tomcat, the default server of Spring Boot. `/shop;x/api/login` and `/x//../shop/api/login` reach the same controller as `/shop/api/login`, but the starters did not recognise the context path `/shop` in them. With `include-patterns` such as `/api/**` they let the request through without asking the limiter. With `/**` a rule with `path-patterns` did not apply. Tests on Jetty and Undertow did not show the problem.
+  - With `server.forward-headers-strategy=framework`, on every server and also without a context path, when the proxy passes `X-Forwarded-Prefix` from callers. Spring takes this header for the context path, and values such as `/p;x` or `//p` had the same effect.
+  - With a path variable, on every server. `/api/../token` reaches a controller for `/api/{version}/token` with the version `..`, but the starters saw `/token`. In the same way `/./start` reaches `/{language}/start`. On Undertow, and on Jetty with Spring Boot 2.7, `/files/a%2Fb` reaches `/files/{name}`, but the starters saw `/files/a/b`. When the application has switched on matrix variables, `/api/v1;%2Ftoken` also reaches the first controller, but the starters saw `/api/v1`. Such a path now counts with its parameters too, so `/login;returnUrl=%2Fhome` is limited when only `/login` is excluded.
+  - With a pattern that ends with `/*` or `/`, on every server. `/files/` reaches a controller for `/files/*`, but the starters saw `/files`. A pattern such as `/files/` never applied at all. The limits behind such patterns apply now, so check them before you upgrade.
+  - With Jetty on Spring Boot 2.7, when the application uses `@EnableWebMvc`, or `spring.mvc.servlet.path` together with `ant_path_matcher`. `/api//../login` reaches the controller for `/api/login`, but the starters saw `/login`.
+  - With `server.servlet.encoding.force`, `server.servlet.encoding.force-request` or `server.servlet.encoding.enabled` set to `false`, or with a `CharacterEncodingFilter` bean of your own, unless it forces the encoding and has the order `Ordered.HIGHEST_PRECEDENCE`. The starters read the path in the charset that the caller names for the body. With `Content-Type: text/plain;charset=IBM037` they did not recognise `/%61pi/login` as `/api/login`.
+
+  With Spring Security only the slash at the end and the last case remain, because its default firewall refuses the other paths. Until you upgrade, let the proxy in front refuse paths with `;`, `//` or a segment `.` or `..`, also when these are percent-encoded, and paths with `%2F`, and let it remove `X-Forwarded-Prefix` from the requests of callers. Write `/files/**` instead of `/files/*`, and `/files` instead of `/files/`. Leave the three encoding properties at their default. A filter bean of your own needs `setForceEncoding(true)` and a `FilterRegistrationBean` with the order `Ordered.HIGHEST_PRECEDENCE`, because Spring Boot ignores `@Order` on a bean method.
+
+  Releases up to 0.3.7 compare the path as the client wrote it. One percent-encoded letter, as in `/%61pi/login`, passes a limit there, also with Spring Security, and only an upgrade helps.
+- The Envoy service compares its routes and the path patterns of rules with the decoded path, without a slash at the end. A caller could pass the limit for `/api/login` with `/api/%6cogin`, unless the gateway normalises paths. Envoy Gateway does so by default, and an Envoy of your own only with `normalize_path`. Behind every Envoy `/api/items%3Abatch` passed the limit for `/api/items:batch`, because Envoy leaves characters such as `:`, `@` and `,` encoded, and `/api/login/` that for `/api/login` when the application takes both for the same path, as Spring Boot 2.7 does. A pattern with a space or with characters outside ASCII applied only when it was written in the encoded form. When `fluxgate.envoy.header-allowlist` named `X-FluxGate-Authz-Secret` with a space before or after it, the shared secret of the gateway also reached the metrics recorders, and the MongoDB recorder stored it. If yours named it like that, delete the stored events that contain this header and change the secret. 0.5.0 and 0.5.1 are affected. An exclude pattern of a rule has to match the decoded path and the path as the client wrote it, so one in the encoded form now also needs the readable form, for example `/api/my%20file` and `/api/my file`. Metrics and events show the decoded path. The service contains the Boot 3 starter and the Redis and MongoDB modules, so the entries below about the passwords of Redis and MongoDB apply to it too. [Path settings of Envoy](docs/en/guides/envoy-local-testing.md#4-envoy-integration-configuration)
+- The release workflow refuses to publish unless the release tag is an annotated tag signed by the pinned release key, and the Maven signing key is that same key. Each release now carries build provenance for every released file and an SBOM attestation for the binary JARs (`actions/attest` v4.2.2), plus a `SHA256SUMS` asset. `gh attestation verify` checks a JAR downloaded from Maven Central. RELEASING.md records when the only maintainer may approve the release environment through the administrator bypass, and how to return to two-person approval. [Release checklist](RELEASING.md#approving-the-release-environment-as-the-only-maintainer)
+- The header that carries the API key is never copied into the collected headers, also when `fluxgate.ratelimit.identity.api-key-header` names another one than `X-API-Key`. With `collect-headers` on and that header in `header-allowlist`, the key reached every metrics recorder, and the MongoDB recorder stored it in clear. 0.5.0 and 0.5.1 are affected. If you used both settings, delete the stored events that contain the header (field `headers` in the event collection, with the name as the client spelled it, kept for 30 days by default) and replace those API keys. Your own `KeyResolver` or metrics recorder no longer finds the header in the request context either. A `KeyResolver` reads the key with `context.getApiKey()` instead, which needs `fluxgate.ratelimit.identity.source` set to `HEADERS` or `PRINCIPAL_THEN_HEADERS`. Both trust request headers as the identity. A rule whose `header-present` or `header-equals` condition names this header matched in 0.5.x and no longer matches, so its limit stops. Match on a marker header instead, which a `RequestContextCustomizer` adds with `builder.header("X-Partner", "yes")`. [Header collection](docs/en/customization/request-context.md#header-collection)
+- The examples for `RequestContextCustomizer` in the Boot 3 README, the architecture pages and the Javadoc copied `CF-Connecting-IP` into the client IP, and some copied `X-User-Id` into the user id, without checking who sent the header. In an application that uses such code a caller gets a new bucket with every new value and can pass `allowed-ips`. Remove those lines. For the client IP set `client-ip-header`, `trust-client-ip-header` and `trusted-proxies`. [Trusted client IP](docs/en/customization/request-context.md#trusted-client-ip)
+- At `DEBUG` the Redis module logged whole bucket keys, and with them the API keys and user ids of the callers. The lines now name the rule set and the rule only. Every earlier release is affected when `org.fluxgate` logs at `DEBUG`, as in the samples. If you ran `PER_API_KEY` rules that way, delete those log files and replace the keys.
+- The warning about an `allowed-keys` or `denied-keys` entry with characters such as `+`, `/` or `=` shows only the first four characters of the entry. It used to show nearly all of it, at the default log level, and such an entry can be an API key. 0.5.0 and 0.5.1 are affected. If you list API keys like that, delete the log files with this warning and replace the keys.
+- The logging MDC entry `referer` is cut at the first `?`, `#` or `;`. It used to hold the whole address of the page that sent the request, which can carry a token or a session id. `fluxgate.ratelimit.log-query-string=true` keeps the whole address. 0.5.1 and earlier releases are affected when the log format prints the MDC. If yours does, delete the old log files in which such an address shows a token or a session id.
+- An address whose Redis password holds a `/`, `?` or `#` that is not percent-encoded is refused, with an error that shows no part of it. So is an address with a password but no host. On Spring Boot 2.7, which has an older Redis client, so is one with an `@` in the user name or the password that is not percent-encoded, and one with an encoded `@` and an underscore in the host name. Write `%2F`, `%3F`, `%23` and `%40` instead. Such addresses never worked: the Redis client took a part of the password for the host, and this part appeared in the log. The log no longer shows a part of a password with an `@` and a later comma either. An `@` behind the host counts as the end of such a password. Write it as `%40` too, except in the value of a parameter that the Redis client reads, such as `clientName`. 0.5.0 and 0.5.1 are affected, with `/` only if the password also holds a comma or the address begins with `redis-socket`. If you ever started an application with such an address, search the log files of that time for parts of the password. If you find one, delete the files and change the password.
+- Releases up to 0.3.7, and version 0.3.8 of the Redis module, log the whole Redis password at every start: Control Support always, and the Redis module when the address names no user, as in `redis://:password@host`. 0.5.0 and later releases do not. If you used an earlier one, delete its log files with `Initializing Redis RateLimiter with URI`, `Creating standalone Redis connection to`, `Failed to connect to Redis` or `Creating RedisRuleChangeNotifier`, and change the password.
+- An address whose MongoDB user name or password holds a `/`, `?` or `%` that is not percent-encoded is refused, with an error that shows no part of it. Write `%2F`, `%3F` and `%25` instead. Such addresses never worked, but the starters and the Envoy service could log the whole password at `INFO`, because the driver takes a part of it for the database. 0.5.0 and 0.5.1 are affected. If you ever started an application with such an address, delete the log files of that time that contain `Creating FluxGate MongoClient with URI` and change the password.
+- The warning about several addresses in standalone mode no longer shows the Redis password. Only applications that choose `RedisMode.STANDALONE` in code and pass more than one URI were affected; the starters never do that. If yours does, delete the log files with the text `Multiple URIs provided for standalone mode` and change the password.
+- The Redis sample and the Java 21 standalone sample, which are not published, logged the whole Redis address when the password held a raw `/`, `?` or `#`, and up to 0.3.8 with every password. If you copied their `RedisConfig` or `FluxgateConfig`, remove that log line. If your copy is from 0.3.8 or earlier, or you use such a password, also delete the log files with `Creating RedisRateLimiterConfig with URI` or `Connecting to Redis`, and change the password.
+- The Boot 2 sample, which is not published, uses Tomcat 9.0.125 instead of 9.0.123 (GHSA-hjgg-fgrg-v37h, CVE-2026-136767).
+- `SECURITY.md` lists the seven critical Spring advisories that have no public fix for Spring Boot 2.7 or 3.5. One that also concerns the libraries in `fluxgate-envoy-extauth` is missing in its 0.5.1 entry: GHSA-cqhh-73qg-8434, Server-Sent Events from functional endpoints. The service does not use that feature either. [Supported versions](SECURITY.md#supported-versions)
+
+## [0.5.1] – 2026-12-27
+
+A rolling restart is enough to upgrade from 0.5.0: the public API and the configuration properties are unchanged, and both versions can share one Redis. Check three things:
+
+- A Redis user with a list of single commands needs `+del`.
+- `fluxgate.redis.mode=cluster` with one node in the URI now needs a Redis Cluster whose announced addresses the application can reach. Everything else needs `auto` or `standalone`. With a wrong setting the application still starts by default, but every limited request is answered with 503, or passes without a limit under `failure-behavior=ALLOW`.
+- Finish the restart before you change the limit, window or algorithm of a band that keeps its label. Nodes on 0.5.0 answer a new window or algorithm with `POLICY_RESET_REQUIRED`.
+
+### Changed
+
+- An admitted request on an existing token bucket issues 8 Redis commands instead of 18 with one band, and 22 instead of 52 with three. Published rules need one more per band. The script reads every key once and writes the policy metadata only when it changes. Keys, arguments and results stay the same.
+- The consume script also calls `DEL`, when a band keeps its label but changes its window or algorithm. The ACL in the README of the Redis module allows it. A Redis user with a list of single commands needs `+del`.
+
+### Fixed
+
+- Rules without a published revision no longer leave a revision key behind for seven days per caller. Redis memory again follows the callers that are active in a window, not every caller of the last week. The keys that 0.5.0 left behind expire within that time.
+- A rule without a published revision keeps working when a band keeps its label but changes its window or algorithm. Every caller with an existing bucket used to get `POLICY_RESET_REQUIRED` until that bucket expired, and the errors could open the circuit breaker for unrelated rule sets. A token bucket now counts its usage on. Any other change starts a new counter, and nodes that do not know the change yet go on with the old one. Until every node knows such a change, each of the two limits applies on its own. Published rules still need a new counter epoch for such a change.
+- Lowering the limit of a token bucket no longer blocks a heavy caller for days, unless the rule is published. The caller waits for about one window at most. The wait used to grow with the usage, up to the maximum bucket TTL of seven days, and beyond that every request failed. Callers that 0.5.0 already blocked are let in about one window after their first request to 0.5.1.
+- A request that crosses the end of a calendar quota (`DAILY`, `WEEKLY`, `MONTHLY`) is charged to the next period. It used to fail with `expired calendar window` when the application clock was slightly behind Redis at midnight.
+- Polling notices edits and deletions made between the first use of a rule set and the first poll, and edits of the allow and deny lists. Without a Pub/Sub secret polling is the default, and such an edit had no effect until the rule cache expired, five minutes by default. An edit of the lists alone does not reset the counters. Each poll reads the rule set from the `RuleCache`, which a custom implementation sees as extra `get` calls and the statistics as hits.
+- `Retry-After`, the `WAIT_FOR_REFILL` wait and the reset time of a token bucket count from the last refill. They used to add up to one refill interval: with one request per minute a client was told to wait 60 seconds even when the token was due in 3.
+- `fluxgate.redis.mode=cluster` opens a cluster connection when `fluxgate.redis.uri` names a single node. The starters used to pass only the URI to the Redis module, which recognises a cluster only from a list of nodes, so every key outside that node's slots failed with `MOVED`. An application that sets `cluster` for one standalone Redis worked with 0.5.0 and no longer connects; the log names the setting.
+
+### Security
+
+- The Boot 2 and Boot 3 starters test their Spring MVC exception mapping without Spring MVC on the test classpath. This closes the seven test-scope `spring-webmvc` advisory records of the starters accepted for 0.5.0, and the release workflow now fails if either starter declares `spring-webmvc` again. The sample applications run the same mapping through a real `DispatcherServlet`. [Closure record](docs/release-0.5.0-readiness.md#closed-in-051)
+- `fluxgate-envoy-extauth` bundles Tomcat 10.1.63 instead of 10.1.61. The service does not use the features behind the severe fixes, such as RewriteValve, HTTP/2, AJP, clustering and asynchronous dispatch. CVE-2026-136767, which Apache rates low, concerns the default HTTP connector.
+- `fluxgate-envoy-extauth` still bundles Spring Boot 3.5.16 and Spring Framework 6.2.19. These lines get no public fixes any more, and scanners report advisories for them, among others GHSA-pc63-qcmh-9cmg, GHSA-j9f9-w8pj-32f8, GHSA-qrf8-rpgm-gx6r and GHSA-53cv-4frm-9p27. The service uses none of the features these four concern: `XsltView`, server-sent view fragments, `EndpointRequest` and `PathRequest`, WebFlux on Jetty.
+- The Boot 3 starter compiles against Spring Security 6.5.10 instead of 6.3.4. The dependency is `provided`, so applications keep their own version.
 - AssertJ moves to 3.27.7, which fixes the test-scope advisory GHSA-rqfh-9r24-8c9r. Applications keep the AssertJ version they choose, because the testkit declares AssertJ as `provided`.
 
 ## [0.5.0] – 2026-11-20
@@ -166,8 +261,8 @@ and [Breaking / Migration](#breaking--migration).
   every control plane publishes version 2.
 - `fluxgate.actuator.health.include-endpoint-details` (default `false`) — the
   health payload no longer exposes `host:port`, cluster node counts and dependency
-  failure messages unless you opt in. The status and exception type are still
-  reported, and the full message is logged at WARN.
+  failure messages unless you opt in. The status is still reported, and the full
+  message is logged at WARN.
 - `fluxgate.ratelimit.collect-headers` (default `false`) and `header-allowlist`
   — request headers reach `RequestContext` only when opted in and allow-listed.
 - `fluxgate.ratelimit.log-query-string` (default `false`) and
@@ -408,15 +503,14 @@ and [Breaking / Migration](#breaking--migration).
 - MongoDB failures propagate as `MongoConnectionException` (socket, timeout, not
   primary) or a retryable `FluxgateOperationException` instead of looking like
   "no rules exist". Only a successful empty query returns `Optional.empty()`.
-- A half-written Redis rule-set hash throws `IllegalStateException` naming the
+- A half-written Redis rule-set hash throws `InvalidRuleConfigException` naming the
   key and field instead of silently becoming "capacity 10, window 60s".
 - Redis URIs are logged as `host:port[/db]` only. Resolved key values are logged
   masked (first four characters + `***`) and only at DEBUG.
 - `FluxgateHealthIndicator` probes for real filter and aspect beans rather than
   reporting the `filter-enabled` property.
 - `RedisRateLimiterConfig` closes only the connection provider it created
-  (`ownsConnectionProvider()`), and its constructors no longer declare
-  `throws IOException`. `RedisRateLimiter` implements `AutoCloseable` with a
+  (`ownsConnectionProvider()`). `RedisRateLimiter` implements `AutoCloseable` with a
   documented no-op `close()` — it owns neither the store nor the connection.
 - `RateLimitRuleSet.builder().build()` and `RateLimitRule.build()` throw
   `InvalidRuleConfigException` consistently (previously `IllegalArgumentException`
@@ -638,8 +732,7 @@ and [Breaking / Migration](#breaking--migration).
     than that expires and starts full, so a window longer than the cap is
     effectively shortened for idle callers. The limiter logs a WARN once per rule
     when this happens; raise `max-bucket-ttl` if you need longer windows.
-13. **Removed methods**: `BucketState.getRetryAfterSeconds()`,
-    `RedisTokenBucketStore.close()`, `DefaultCircuitBreaker.handleOpenState()`.
+13. **An open circuit always throws.**
     `CircuitBreaker.execute(...)` now always throws `CircuitBreakerOpenException`
     while the circuit is open, and nothing returns `null` any more — use
     `executeWithFallback(operation, action, fallback)`.
@@ -1319,8 +1412,6 @@ and [Breaking / Migration](#breaking--migration).
 ### Removed
 
 - The `fluxgate.requests.total` meter — see Breaking item 5.
-- `BucketState.getRetryAfterSeconds()`, `RedisTokenBucketStore.close()`,
-  `DefaultCircuitBreaker.handleOpenState()`.
 - `fluxgate-samples/fluxgate-sample-filter`'s commented-out
   `RedisRateLimitHandler`.
 - The separate `@Primary` `compositeRuleSetProvider` bean of
@@ -1370,9 +1461,8 @@ and [Breaking / Migration](#breaking--migration).
 9. **Switch integration test commands.** `./mvnw test` no longer runs the
    integration tests; use `./mvnw verify` (or `-DskipITs` to skip them).
 10. **Recompile against the exception changes.** `InvalidRuleConfigException`
-    from rule building, `RedisConnectionException` from the core package, no
-    `null` from the circuit breaker, and `throws IOException` gone from
-    `RedisRateLimiterConfig`.
+    from rule building, `RedisConnectionException` from the core package, and no
+    `null` from the circuit breaker.
 11. **Create the MongoDB unique index before the first start** if you use
     `fluxgate.mongo.ddl-auto=validate` (the default):
     `db.rate_limit_rules.createIndex({ruleSetId: 1, id: 1}, {unique: true, name: "ruleSetId_1_id_1_unique"})`.
@@ -1393,5 +1483,6 @@ See [docs/en/operations/migration-0.4.md](docs/en/operations/migration-0.4.md)
 for the full upgrade walkthrough
 ([한국어](docs/ko/operations/migration-0.4.ko.md)).
 
-[Unreleased]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/OpenFluxGate/fluxgate/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/OpenFluxGate/fluxgate/compare/v0.3.7...v0.5.0

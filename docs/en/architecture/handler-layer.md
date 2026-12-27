@@ -32,7 +32,7 @@ public interface FluxgateRateLimitHandler {
         "Weighted permits are not supported by " + getClass().getName());
   }
 
-  /** Last-resort fallback when no handler exists at all. */
+  /** Allows every request. Without a handler it is used only if failures allow requests. The default is 503. */
   FluxgateRateLimitHandler ALLOW_ALL = (context, ruleSetId) -> RateLimitResponse.allowed(-1, 0);
 }
 ```

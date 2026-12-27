@@ -23,16 +23,15 @@ Add the dependency to your `pom.xml`:
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-mongo-adapter</artifactId>
-    <version>0.4.0</version>
-</dependency>
-
-<!-- MongoDB driver -->
-<dependency>
-    <groupId>org.mongodb</groupId>
-    <artifactId>mongodb-driver-sync</artifactId>
-    <version>5.2.1</version>
+    <version>0.5.1</version>
 </dependency>
 ```
+
+It brings the MongoDB driver. The adapter needs driver 5.2.1 or later. Spring Boot 3.5 and 4 manage a
+newer one; Spring Boot 2.7 manages an older one and needs an
+[override](../fluxgate-spring-boot2-starter/README.md#mongodb-driver). Do not declare
+`mongodb-driver-sync` with a version of your own, as earlier versions of this page did: Spring Boot then
+mixes two driver versions, and a Spring Boot 4 application does not start.
 
 With a FluxGate Spring Boot starter, set `fluxgate.mongo.enabled=true` instead of wiring the classes
 below by hand.
@@ -441,7 +440,8 @@ Licensed under the MIT License. See [LICENSE](../LICENSE) for details.
 
 - [fluxgate-core](../fluxgate-core/README.md) - Core rate limiting engine
 - [fluxgate-redis-ratelimiter](../fluxgate-redis-ratelimiter/README.md) - Distributed bucket storage
-- [fluxgate-spring-boot3-starter](../fluxgate-spring-boot3-starter/README.md) - Auto-configuration
+- [fluxgate-spring-boot4-starter](../fluxgate-spring-boot4-starter/README.md) and
+  [fluxgate-spring-boot3-starter](../fluxgate-spring-boot3-starter/README.md) - Auto-configuration
 - [Storage Layer](../docs/en/architecture/storage-layer.md) - How this module fits the architecture
 - [FluxGate](../README.md) - Parent project
 
