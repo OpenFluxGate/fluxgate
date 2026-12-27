@@ -58,7 +58,7 @@ public class StandaloneRedisConnection implements RedisConnectionProvider {
 
     RedisURI uri = RedisUriUtils.parse(redisUri);
     uri.setTimeout(timeout);
-    this.redisClient = RedisClient.create(uri);
+    this.redisClient = RedisClients.create(uri);
     this.redisClient.setOptions(
         ClientOptions.builder()
             .socketOptions(SocketOptions.builder().connectTimeout(timeout).build())
@@ -69,8 +69,7 @@ public class StandaloneRedisConnection implements RedisConnectionProvider {
       this.commands = connection.sync();
       log.info("Standalone Redis connection established successfully");
     } catch (Exception e) {
-      // Lettuce 6.1, which Spring Boot 2.7 manages, has no close method on its clients.
-      redisClient.shutdown();
+      RedisClients.shutdown(redisClient);
       throw new org.fluxgate.core.exception.RedisConnectionException(
           "Failed to connect to Redis",
           RedisUriUtils.mask(redisUri),
@@ -262,7 +261,7 @@ public class StandaloneRedisConnection implements RedisConnectionProvider {
 
     try {
       if (redisClient != null) {
-        redisClient.shutdown();
+        RedisClients.shutdown(redisClient);
       }
     } catch (Exception e) {
       log.warn("Error shutting down Redis client", e);

@@ -1,17 +1,23 @@
 package org.fluxgate.redis.connection;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 import io.lettuce.core.RedisClient;
+import io.lettuce.core.RedisURI;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.sync.RedisCommands;
 import io.lettuce.core.cluster.RedisClusterClient;
 import io.lettuce.core.cluster.api.StatefulRedisClusterConnection;
 import io.lettuce.core.cluster.api.sync.RedisAdvancedClusterCommands;
+import io.lettuce.core.resource.ClientResources;
+import java.util.List;
+import org.fluxgate.core.exception.RedisConnectionException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
@@ -70,5 +76,47 @@ class RedisConnectionCloseTest {
 
     verify(statefulClusterConnection).close();
     verify(clusterClient).shutdown();
+  }
+
+  /** The clients of Lettuce 6.1, which Spring Boot 2.7 manages, have no close method. */
+  @Test
+  @DisplayName("Standalone: a failed first connect shuts the client down and keeps its cause")
+  void standaloneShouldShutDownTheClientWhenTheFirstConnectFails() {
+    RuntimeException refused = new RuntimeException("connection refused");
+    when(redisClient.connect()).thenThrow(refused);
+
+    try (MockedStatic<RedisClient> factory = mockStatic(RedisClient.class)) {
+      factory
+          .when(() -> RedisClient.create(any(ClientResources.class), any(RedisURI.class)))
+          .thenReturn(redisClient);
+
+      assertThatThrownBy(() -> new StandaloneRedisConnection("redis://127.0.0.1:1"))
+          .isInstanceOf(RedisConnectionException.class)
+          .hasCause(refused);
+    }
+
+    verify(redisClient).shutdown();
+    verify(redisClient, never()).close();
+  }
+
+  /** The clients of Lettuce 6.1, which Spring Boot 2.7 manages, have no close method. */
+  @Test
+  @DisplayName("Cluster: a failed first connect shuts the client down and keeps its cause")
+  void clusterShouldShutDownTheClientWhenTheFirstConnectFails() {
+    RuntimeException refused = new RuntimeException("connection refused");
+    when(clusterClient.connect()).thenThrow(refused);
+
+    try (MockedStatic<RedisClusterClient> factory = mockStatic(RedisClusterClient.class)) {
+      factory
+          .when(() -> RedisClusterClient.create(any(ClientResources.class), anyIterable()))
+          .thenReturn(clusterClient);
+
+      assertThatThrownBy(() -> new ClusterRedisConnection(List.of("redis://127.0.0.1:1")))
+          .isInstanceOf(RedisConnectionException.class)
+          .hasCause(refused);
+    }
+
+    verify(clusterClient).shutdown();
+    verify(clusterClient, never()).close();
   }
 }

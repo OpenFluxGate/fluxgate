@@ -1,6 +1,7 @@
 package org.fluxgate.redis.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -13,6 +14,7 @@ import io.lettuce.core.cluster.ClusterTopologyRefreshOptions.RefreshTrigger;
 import io.lettuce.core.cluster.RedisClusterClient;
 import io.lettuce.core.cluster.api.StatefulRedisClusterConnection;
 import io.lettuce.core.cluster.api.sync.RedisAdvancedClusterCommands;
+import io.lettuce.core.resource.ClientResources;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -32,10 +34,10 @@ class ClusterTopologyRecoveryTest {
 
     try (var factory = mockStatic(RedisClusterClient.class)) {
       factory
-          .when(() -> RedisClusterClient.create(anyIterable()))
+          .when(() -> RedisClusterClient.create(any(ClientResources.class), anyIterable()))
           .thenAnswer(
               invocation -> {
-                Iterable<RedisURI> seeds = invocation.getArgument(0);
+                Iterable<RedisURI> seeds = invocation.getArgument(1);
                 assertThat(seeds)
                     .allSatisfy(
                         uri -> assertThat(uri.getTimeout()).isEqualTo(Duration.ofSeconds(2)));

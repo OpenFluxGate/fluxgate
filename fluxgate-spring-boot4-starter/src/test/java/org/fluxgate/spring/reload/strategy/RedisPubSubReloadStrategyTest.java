@@ -2,13 +2,19 @@ package org.fluxgate.spring.reload.strategy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.lettuce.core.AbstractRedisClient;
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.resource.ClientResources;
+import io.netty.resolver.dns.DnsAddressResolverGroup;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.fluxgate.core.reload.ReloadSource;
 import org.fluxgate.core.reload.RuleReloadEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Message parsing tests for {@link RedisPubSubReloadStrategy}.
@@ -94,6 +100,27 @@ class RedisPubSubReloadStrategyTest {
     assertThat(event).isPresent();
     assertThat(event.get().getRuleSetId()).isEqualTo("orders");
     assertThat(event.get().isFullReload()).isFalse();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"redis://127.0.0.1:1", "redis://127.0.0.1:1,redis://127.0.0.1:2"})
+  void theClientHasAResolverOfItsOwnAndEndsWithTheStrategy(String uri) {
+    RedisPubSubReloadStrategy unreachable =
+        new RedisPubSubReloadStrategy(
+            uri, "fluxgate:rule-reload", false, Duration.ofSeconds(5), Duration.ofSeconds(1));
+    RedisClient madeByTheApplication = RedisClient.create();
+
+    unreachable.start();
+    AtomicReference<?> client =
+        (AtomicReference<?>) ReflectionTestUtils.getField(unreachable, "redisClientRef");
+    ClientResources resources = ((AbstractRedisClient) client.get()).getResources();
+    unreachable.stop();
+    madeByTheApplication.shutdown();
+
+    assertThat(resources.addressResolverGroup())
+        .isInstanceOf(DnsAddressResolverGroup.class)
+        .isNotSameAs(madeByTheApplication.getResources().addressResolverGroup());
+    assertThat(resources.eventExecutorGroup().isTerminated()).isTrue();
   }
 
   @ParameterizedTest

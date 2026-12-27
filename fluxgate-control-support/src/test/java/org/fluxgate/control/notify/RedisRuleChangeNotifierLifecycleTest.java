@@ -18,6 +18,7 @@ import io.lettuce.core.RedisConnectionException;
 import io.lettuce.core.RedisURI;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.sync.RedisCommands;
+import io.lettuce.core.resource.ClientResources;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,7 +66,7 @@ class RedisRuleChangeNotifierLifecycleTest {
     List<RedisClient> clients = new ArrayList<>();
     generations.forEach(generation -> clients.add(generation.client));
     statik
-        .when(() -> RedisClient.create(any(RedisURI.class)))
+        .when(() -> RedisClient.create(any(ClientResources.class), any(RedisURI.class)))
         .thenReturn(clients.get(0), clients.subList(1, clients.size()).toArray(new RedisClient[0]));
     return statik;
   }
@@ -165,7 +166,8 @@ class RedisRuleChangeNotifierLifecycleTest {
           .hasMessageContaining("closed");
 
       // Exactly one client was ever created; the post-close publish did not resurrect one.
-      statik.verify(() -> RedisClient.create(any(RedisURI.class)), times(1));
+      statik.verify(
+          () -> RedisClient.create(any(ClientResources.class), any(RedisURI.class)), times(1));
     }
   }
 
@@ -364,7 +366,8 @@ class RedisRuleChangeNotifierLifecycleTest {
           .isInstanceOf(RuleChangeNotificationException.class)
           .hasCauseInstanceOf(IllegalArgumentException.class);
 
-      statik.verify(() -> RedisClient.create(any(RedisURI.class)), never());
+      statik.verify(
+          () -> RedisClient.create(any(ClientResources.class), any(RedisURI.class)), never());
       notifier.close();
     }
   }

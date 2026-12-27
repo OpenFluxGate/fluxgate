@@ -305,7 +305,7 @@ public class RedisRuleChangeNotifier implements RuleChangeNotifier {
   private void createStandaloneConnection() {
     log.debug("Creating standalone Redis connection");
     RedisURI uri = createRedisUri(redisUri);
-    redisClient = RedisClient.create(uri);
+    redisClient = RedisClients.create(uri);
     connection = redisClient.connect();
   }
 
@@ -315,7 +315,7 @@ public class RedisRuleChangeNotifier implements RuleChangeNotifier {
         RedisUris.splitNodes(redisUri).stream()
             .map(this::createRedisUri)
             .collect(Collectors.toList());
-    redisClusterClient = RedisClusterClient.create(uris);
+    redisClusterClient = RedisClients.createCluster(uris);
     clusterConnection = redisClusterClient.connect();
   }
 
@@ -344,7 +344,7 @@ public class RedisRuleChangeNotifier implements RuleChangeNotifier {
   private void shutdownClients() {
     if (redisClient != null) {
       try {
-        redisClient.shutdown();
+        RedisClients.shutdown(redisClient);
       } catch (Exception e) {
         log.warn("Error shutting down Redis client", e);
       }
@@ -353,7 +353,7 @@ public class RedisRuleChangeNotifier implements RuleChangeNotifier {
 
     if (redisClusterClient != null) {
       try {
-        redisClusterClient.shutdown();
+        RedisClients.shutdown(redisClusterClient);
       } catch (Exception e) {
         log.warn("Error shutting down Redis cluster client", e);
       }
