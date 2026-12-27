@@ -59,6 +59,14 @@ CI tests it on both. If you use the testkit without them, `FluxgateInMemoryExten
 ```java
 import static org.fluxgate.testkit.support.RateLimitAssertions.*;
 
+import java.time.Duration;
+import org.fluxgate.core.context.RequestContext;
+import org.fluxgate.testkit.junit.FluxgateInMemoryExtension;
+import org.fluxgate.testkit.support.FluxgateTestRules;
+import org.fluxgate.testkit.support.InMemoryRateLimitHandler;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
 class RateLimitTest {
 
   @RegisterExtension
@@ -105,6 +113,7 @@ needs at least one band, and two bands of one rule may not share a derived key l
 | `.waitForRefill()` | `OnLimitExceedPolicy.WAIT_FOR_REFILL` |
 | `.band(window, capacity)` | Adds a band; key label is derived as `<capacity>-per-<windowSeconds>s` |
 | `.band(window, capacity, label)` | Adds a band with an explicit label |
+| `.band(RateLimitBand)` | Adds a band you built yourself: sliding, fixed or calendar windows |
 | `.build()` | The `RateLimitRule` alone |
 | `.toRuleSet(ruleSetId)` | A `RateLimitRuleSet` containing just this rule |
 

@@ -229,8 +229,17 @@ ACL SETUSER fluxgate on >secret ~fluxgate:* +@read +@write +@scripting +time +pi
     +cluster|nodes +cluster|info
 ```
 
-Without the two cluster subcommands a healthy cluster is reported DOWN with `cluster_state unknown
-(CLUSTER INFO failed or returned nothing)` or `no cluster nodes reported`.
+Without `+cluster|nodes` the client cannot connect to a Redis Cluster at all, and with the default
+settings every limited request is answered with 503. Without `+cluster|info` a healthy cluster is
+reported DOWN with `cluster_state unknown (CLUSTER INFO failed or returned nothing)`.
+
+If the same user also receives rule changes over Pub/Sub, add `+subscribe +unsubscribe
+&fluxgate:rule-reload`, with the value of your `fluxgate.reload.pubsub.channel`. The user of the control
+plane needs `+publish &fluxgate:rule-reload`, and on a Redis Cluster also `+cluster|nodes`, because its
+client reads the topology when it connects.
+
+On a Redis Cluster both users also need `+info` when the application runs on Spring Boot 2.7. Its Redis
+client, Lettuce 6.1, otherwise fails to connect with a `NullPointerException`.
 
 ## Rule Configuration
 
@@ -323,7 +332,15 @@ fluxgate:bucket:{api-limits:multi-band:user:user-123}:100-per-minute
 fluxgate:bucket:{api-limits:multi-band:user:user-123}:1000-per-hour
 ```
 
-Three things to note:
+Next to each bucket FluxGate keeps a small hash with the policy that the bucket follows. A published
+rule also has one key per caller with its revision. All of them lie in the slot of the bucket:
+
+```
+fluxgate:policy:<bucket key>
+fluxgate:policy:fluxgate:bucket:{<ruleSetId>:<ruleId>:<keyValue>}:revision
+```
+
+Three things to note about the bucket key:
 
 - **The `{...}` hash tag.** Redis Cluster hashes only the text inside the braces, so all bands of one
   rule and key land in the same slot. That is what makes the multi-key Lua script atomic on a
@@ -385,7 +402,8 @@ not `KEYS` + `DEL`, so a reset does not block a single-threaded Redis for O(N).
 
 The scripts are loaded by a per-store `LuaScriptRegistry` (not from process-global static state) and
 executed with `EVALSHA`, falling back to `EVAL` plus a reload on `NOSCRIPT`. The header comment of
-`token_bucket_consume.lua` is the authoritative copy of this contract.
+`token_bucket_consume.lua` describes the short form below, which the script still accepts. The Java
+client always sends the [extended form](#extended-form).
 
 ### Inputs
 
@@ -409,6 +427,24 @@ ARGV[3 + 5 * n]     "1" = check-only: the decision is taken as for a consumption
 ```
 
 `n` is `#KEYS`, and `#ARGV` must equal `2 + 5 * n`, or `3 + 5 * n` with the check-only flag.
+
+#### Extended form
+
+It adds the policy data and the revision of published rules. `n` is the number of bands:
+
+```
+KEYS[1..n]                  bucket keys
+KEYS[n + 1 .. 2 * n]        policy keys, fluxgate:policy:<bucket key>
+KEYS[2 * n + 1 .. 3 * n]    revision keys, the same one for every band of a rule
+
+ARGV[1 .. 2 + 5 * n]        as in the short form
+ARGV[3 + 5 * n .. 2 + 6 * n]  revision of each band, 0 for a rule without a published revision
+ARGV[3 + 6 * n]             "1" = check-only, "0" = consume
+ARGV[4 + 6 * n]             "FENCED"
+```
+
+The refund script has one as well: the bucket keys and policy keys, and `FENCED` after the five values
+of the last band.
 
 Bucket state per algorithm:
 
@@ -465,6 +501,10 @@ Returned as `redis.error_reply` and surfaced as `ScriptExecutionException` — n
 'buckets must be >= 2 for SLIDING_WINDOW'
 'unknown algorithm code: N'
 ```
+
+The extended form adds `STALE_POLICY` (a node sent an older revision than Redis has seen),
+`POLICY_RESET_REQUIRED` (a published rule changed its window or algorithm without a new counter epoch)
+and `INVALID_POLICY_STATE` or `WRONGTYPE` (a key does not hold what FluxGate wrote).
 
 `permits exceed capacity` is also pre-validated in Java, which throws `InvalidRuleConfigException`
 before touching Redis: a band whose capacity is below the requested permits can never serve the
@@ -715,9 +755,9 @@ data.
 
 ### CI/CD
 
-See `.github/workflows/maven-ci.yml`. Each of its jobs (Java 21 all modules, Java 11 with the Spring
-Boot 2 starter, Java 17 with the Spring Boot 3 starter) starts Redis, a Redis Cluster and MongoDB as
-services and runs `./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true`, so the
+See `.github/workflows/maven-ci.yml`. Its test jobs (Java 21 all modules, Java 11 with the Spring Boot 2
+starter, Java 17 with the Spring Boot 3 and Spring Boot 4 starters) start Redis, a Redis Cluster and MongoDB as
+services and run `./mvnw -B verify -Predis-cluster-it -Dfluxgate.redis.cluster.require=true`, so the
 cluster integration tests run on every build and fail - rather than skip - when the cluster is
 unreachable.
 
@@ -752,7 +792,7 @@ unreachable.
 │  └── last_refill_micros: 1701388799123456                            │
 │  TTL: 66 s = min(max-bucket-ttl, ceil(60 s × 1.1))                   │
 │                                                                      │
-│  fluxgate:bucket:{api-limits:rule-1:ip:203.0.113.10}:10-per-60s:fw   │
+│  fluxgate:bucket:{api-limits:rule-1:ip:203.0.113.10}:burst:fw        │
 │  ├── count: 3                                                        │
 │  └── window_end_micros: 1701388800000000                             │
 │  PEXPIREAT at the window end                                         │
@@ -800,7 +840,7 @@ Reuse `RedisRateLimiterConfig` across requests:
 ```java
 // DO: Singleton pattern
 @Bean
-public RedisRateLimiterConfig redisRateLimiterConfig() {
+public RedisRateLimiterConfig redisRateLimiterConfig() throws IOException {
     return new RedisRateLimiterConfig("redis://localhost:6379");
 }
 
@@ -944,7 +984,8 @@ Removed in 0.4.0: `BucketState.getRetryAfterSeconds()` and `RedisTokenBucketStor
 - [`fluxgate-core`](../fluxgate-core/README.md) - Core abstractions and interfaces
 - [`fluxgate-mongo-adapter`](../fluxgate-mongo-adapter/README.md) - MongoDB rule storage
 - [`fluxgate-testkit`](../fluxgate-testkit/README.md) - In-memory testing utilities for applications
-- [`fluxgate-spring-boot3-starter`](../fluxgate-spring-boot3-starter/README.md) - Auto-configuration
+- [`fluxgate-spring-boot4-starter`](../fluxgate-spring-boot4-starter/README.md) and
+  [`fluxgate-spring-boot3-starter`](../fluxgate-spring-boot3-starter/README.md) - Auto-configuration
 - [Storage Layer](../docs/en/architecture/storage-layer.md) - How this module fits the architecture
 - [Migrating to 0.4](../docs/en/operations/migration-0.4.md) - Key format and Lua contract changes
 

@@ -32,7 +32,7 @@ Other backends are separate modules of this repository:
 |------|--------|
 | Distributed limiting on Redis (standalone or Cluster, Lua scripts) | [`fluxgate-redis-ratelimiter`](../fluxgate-redis-ratelimiter/README.md) |
 | Rule storage in MongoDB | [`fluxgate-mongo-adapter`](../fluxgate-mongo-adapter/README.md) |
-| Spring Boot auto-configuration, servlet filter, Micrometer metrics | [`fluxgate-spring-boot3-starter`](../fluxgate-spring-boot3-starter/README.md) / [`fluxgate-spring-boot2-starter`](../fluxgate-spring-boot2-starter/README.md) |
+| Spring Boot auto-configuration, servlet filter, Micrometer metrics | [`fluxgate-spring-boot4-starter`](../fluxgate-spring-boot4-starter/README.md) / [`fluxgate-spring-boot3-starter`](../fluxgate-spring-boot3-starter/README.md) / [`fluxgate-spring-boot2-starter`](../fluxgate-spring-boot2-starter/README.md) (deprecated) |
 
 Any other store (Hazelcast, a database, ...) needs your own `RateLimiter` implementation.
 
@@ -527,7 +527,7 @@ This README makes no throughput or latency claims; measure with the JMH benchmar
 
 ## Roadmap
 
-This module follows the project-wide version (currently the **0.5.x** line). The
+This module follows the project-wide version (currently the **0.7.x** line). The
 authoritative history is [CHANGELOG.md](../CHANGELOG.md); release steps are in
 [RELEASING.md](../RELEASING.md); planned work is in [ROADMAP.md](../ROADMAP.md).
 

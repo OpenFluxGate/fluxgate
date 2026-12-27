@@ -27,7 +27,7 @@ FluxGate 문서에 오신 것을 환영합니다.
 
 - [**Envoy Gateway 연동과 로컬 테스트**](ko/guides/envoy-local-testing.ko.md) - 기존 환경 연결, 200·403·429 확인, 실제 서비스 Pod 연결, 최초 설치와 문제 해결
 - [**YAML 룰 세트 가이드**](ko/guides/yaml-rule-sets.ko.md) - `fluxgate.ratelimit.rule-sets`: 매처, 알고리즘, 달력 쿼터, 접근 제어, 기동 시 검증
-- [**@RateLimit 애노테이션 가이드**](ko/guides/annotation.ko.md) - `@EnableFluxgateAspect`, 모든 애노테이션 속성, 예외 처리, 비웹 사용법, Filter vs. Aspect 결정 테이블
+- [**@RateLimit 애노테이션 가이드**](ko/guides/annotation.ko.md) - `@EnableFluxgateAspect`, 모든 애노테이션 속성, 예외 처리, 웹 요청 밖에서 사용하는 법, Filter vs. Aspect 결정 테이블
 
 ### 커스터마이징
 
@@ -58,7 +58,8 @@ FluxGate 문서에 오신 것을 환영합니다.
 | `fluxgate-core` | 핵심 Rate Limiting 엔진, SPI, 인메모리 Limiter | [README](../fluxgate-core/README.md) |
 | `fluxgate-redis-ratelimiter` | Redis 토큰 버킷 저장소, Lua 계약, 키 포맷 | [README](../fluxgate-redis-ratelimiter/README.md) |
 | `fluxgate-mongo-adapter` | MongoDB 규칙 관리 | [README](../fluxgate-mongo-adapter/README.md) |
+| `fluxgate-spring-boot4-starter` | Spring Boot 4.x 자동 구성 | [README](../fluxgate-spring-boot4-starter/README.ko.md) |
 | `fluxgate-spring-boot3-starter` | Spring Boot 3.x 자동 구성, 전체 프로퍼티 레퍼런스 | [README](../fluxgate-spring-boot3-starter/README.md) |
-| `fluxgate-spring-boot2-starter` | Spring Boot 2.7.x 자동 구성 (javax.servlet) | [README](../fluxgate-spring-boot2-starter/README.md) |
-| `fluxgate-control-support` | `@NotifyRuleChange`와 Redis 규칙 변경 통지기 | — |
+| `fluxgate-spring-boot2-starter` | Spring Boot 2.7.x 자동 구성 (javax.servlet), 0.7.0에서 deprecated | [README](../fluxgate-spring-boot2-starter/README.md) |
+| `fluxgate-control-support` | `@NotifyRuleChange`와 Redis 규칙 변경 통지기 | [메인 README](../README.ko.md#컨트롤-플레인-fluxgate-control-support) |
 | `fluxgate-testkit` | 인메모리 핸들러, 규칙 빌더, JUnit 5 확장, 헤더 어서션, 장애 주입 | [README](../fluxgate-testkit/README.md) |

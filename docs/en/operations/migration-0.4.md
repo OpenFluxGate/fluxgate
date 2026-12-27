@@ -46,13 +46,15 @@ precondition for the multi-band script being atomic there.
 
 - Roll out during a low-traffic window if a one-off burst matters to you.
 - Old keys are never read and age out on their own TTL. To reclaim the memory sooner, list the 0.3
-  keys first and delete only after checking the list. The `grep` keeps every key family 0.4 still
-  uses: the buckets (`fluxgate:bucket:*`, FIXED_WINDOW counters included) and the deprecated Redis
-  rule store (`fluxgate:ruleset:*` and its index `fluxgate:rulesets`).
+  keys first and delete only after checking the list. The `grep` keeps every key family that the new
+  version uses: the buckets (`fluxgate:bucket:*`, FIXED_WINDOW counters included), their policy data
+  (`fluxgate:policy:*`) and the deprecated Redis rule store (`fluxgate:ruleset:*` and its index
+  `fluxgate:rulesets`).
   ```bash
   # 1. Dry run: write the keys that would be removed to a file and review it.
   redis-cli --scan --pattern 'fluxgate:*' \
-    | grep -v -e '^fluxgate:bucket:' -e '^fluxgate:ruleset:' -e '^fluxgate:rulesets$' \
+    | grep -v -e '^fluxgate:bucket:' -e '^fluxgate:policy:' \
+              -e '^fluxgate:ruleset:' -e '^fluxgate:rulesets$' \
     > fluxgate-0.3-keys.txt
   wc -l fluxgate-0.3-keys.txt && head fluxgate-0.3-keys.txt
 
@@ -221,8 +223,9 @@ provider bean under any name therefore works.
 ## 9. Review what happens when Redis is down
 
 Redis being unreachable **no longer fails application startup**. The limiter connects lazily and
-reconnects in the background with exponential backoff; request threads are never blocked waiting for
-a reconnect. Restore the old eager behaviour with:
+retries in the background with exponential backoff; request threads do not wait for that first
+connection. When an established connection breaks, the Redis driver reconnects, and a request waits
+for it up to `fluxgate.redis.timeout-ms`. Restore the old eager behaviour with:
 
 ```yaml
 fluxgate:
@@ -607,8 +610,8 @@ longer idempotent: never sanitise a value twice.
 
 **What to do.** Update external tooling that builds or scans keys (use `RedisRateLimiter.BUCKET_KEY_PREFIX`
 and `bucketKeyPattern(ruleSetId)`). Configured `allowed-keys` / `denied-keys` are normalised with the
-same rules, and a WARN names every entry that changed, so a deny entry such as `user:a+1` keeps matching
-its caller; an entry already in encoded form (`user:h:a_1:<16 hex>`, copied from a log) is kept as is.
+same rules, and a WARN is logged for every entry that changed, so a deny entry such as `user:a+1` keeps matching
+its caller; an entry already in encoded form (`user:h:a_1:<16 hex>`, copied from a Redis key) is kept as is.
 Only `ip:`, `user:`, `key:` and `custom:` are recognised: an entry with a custom prefix such as `tenant:`
 whose value gets rewritten must be written in encoded form (`tenant:h:a_1:<16 hex>`). A
 custom `KeyResolver` that builds prefixed keys should call `RateLimitKey.of(prefix, rawValue)`, which
@@ -722,7 +725,9 @@ the first one:
 
 Timeouts are reported as `FluxgateTimeoutException` and governed by `retry.retry-on-timeout`. In
 practice a Redis outage hits `CONNECT` and is retried, while a connection that drops mid-request gives
-the request one attempt and then, under `failure-behavior=DENY`, a 503 (section 16.2). If you throw
+the request one attempt and then, under `failure-behavior=DENY`, a 503 (section 16.2). The Redis driver
+below FluxGate does send a waiting command again when the connection returns within the timeout, so a
+request can still be charged twice then. If you throw
 `RedisConnectionException` from a custom store or wrapper and want it retried, use the constructor that
 takes `Phase.CONNECT`. Reset failures used to surface as raw Lettuce exceptions; they are now
 `RedisConnectionException(COMMAND)` or `FluxgateTimeoutException`.

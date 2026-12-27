@@ -72,7 +72,8 @@ public interface FluxgateRateLimitHandler {
   }
 
   /**
-   * Default handler that always allows requests. Used as fallback when no handler is configured.
+   * Handler that allows every request. When no handler is configured, the starters use it only if
+   * the failure behavior is ALLOW. By default they answer 503.
    */
   FluxgateRateLimitHandler ALLOW_ALL = (context, ruleSetId) -> RateLimitResponse.allowed(-1, 0);
 }

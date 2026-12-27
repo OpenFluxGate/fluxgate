@@ -40,7 +40,12 @@ applies the configured rule before the method body executes. In a servlet applic
 You can combine `@EnableFluxgateFilter` and `@EnableFluxgateAspect` on the same class if
 you want both a blanket HTTP filter and per-method overrides.
 
-**Prerequisites** — the same auto-configured beans the filter uses:
+**Prerequisites** — AspectJ and the same auto-configured beans the filter uses:
+- AspectJ on the class path: add `spring-boot-starter-aop` on Spring Boot 2.7 and 3.5, or
+  `spring-boot-starter-aspectj` on Spring Boot 4 (group `org.springframework.boot`). Without it the
+  application still starts, `@RateLimit` limits nothing, and the log shows an error at startup
+- The servlet classes. A Spring MVC application has them, any other adds them as described under
+  [Non-web usage](#non-web-usage)
 - A `FluxgateRateLimitHandler` bean (auto-registered when a `RateLimiter` + a
   `RateLimitRuleSetProvider` are present)
 - Optionally a `RequestContextCustomizer` bean for request-context enrichment
@@ -52,8 +57,7 @@ you want both a blanket HTTP filter and per-method overrides.
 ### `ruleSetId` (String, default `""`)
 
 The ID of the rule set to apply. When blank, the aspect falls back to
-`fluxgate.ratelimit.default-rule-set-id` from properties, then to the `ruleSetId`
-attribute of `@EnableFluxgateAspect` (if any).
+`fluxgate.ratelimit.default-rule-set-id`.
 
 ```java
 @RateLimit(ruleSetId = "export-rules")
@@ -92,8 +96,9 @@ milliseconds for tokens to become available instead of failing immediately.
 > the client back off — and keep waits short where you do enable them. Non-blocking
 > waiting is a reactive (WebFlux) concern.
 
-Requires `fluxgate.ratelimit.wait-for-refill.enabled=true` in `application.yml`, or the
-rule's `onLimitExceedPolicy` must be `WAIT_FOR_REFILL`.
+The method waits unless `fluxgate.ratelimit.wait-for-refill.enabled` is explicitly `false`. With
+that property set to `true`, a method without this attribute waits too when the rule's
+`onLimitExceedPolicy` is `WAIT_FOR_REFILL`.
 
 ```java
 @RateLimit(ruleSetId = "premium-rules", waitForRefill = true, maxWaitTimeMs = 3000)
@@ -103,8 +108,8 @@ public Response submit(@RequestParam String userId) { ... }
 
 ### `maxWaitTimeMs` (long, default `5000`)
 
-Maximum time in milliseconds the thread may wait when `waitForRefill = true`. Has no
-effect when `waitForRefill` is `false`. The property
+Maximum time in milliseconds the thread may wait. It applies to a wait through `waitForRefill = true`
+and to a wait through the rule's `WAIT_FOR_REFILL` policy. The property
 `fluxgate.ratelimit.wait-for-refill.max-wait-time-ms` (default `5000`) is a global cap:
 the effective limit is the **smaller** of the two, so the annotation can only shorten a
 wait, never lengthen it.
@@ -116,9 +121,9 @@ same `RateLimitResponseWriter` as the filter. When `true`, it throws
 `RateLimitExceededException` instead, giving your `@ControllerAdvice` the chance to render
 the error in the application's own format.
 
-The exception is always thrown (regardless of this flag) when the invocation has no
-servlet response to write to — for example a `@Scheduled` method or a message listener.
-See [Non-web usage](#non-web-usage).
+The aspect writes the response only when the annotated method is itself a Spring MVC request
+handler. Everywhere else it always throws, regardless of this flag: in a service method that a
+controller calls, a `@Scheduled` method or a message listener. See [Non-web usage](#non-web-usage).
 
 ### `maxConcurrentWaits` (int, default `100`) — deprecated
 
@@ -270,6 +275,12 @@ When `@RateLimit` is placed on a method that runs outside a servlet request — 
 `HttpServletResponse` to write to. The aspect always throws `RateLimitExceededException`
 in this case, regardless of the `throwOnReject` flag.
 
+An application without a web server needs the servlet classes as well, because the aspect uses them.
+Without them the start fails with a `NoClassDefFoundError` for `HttpServletRequest`. Add
+`org.springframework:spring-web` and `jakarta.servlet:jakarta.servlet-api` (on Spring Boot 2.7
+`javax.servlet:javax.servlet-api`), and on Spring Boot 2.7 and 3.5 also set
+`spring.main.web-application-type=none`. A WebFlux application needs only the servlet API.
+
 ```java
 @Service
 public class DataProcessingService {
@@ -308,9 +319,9 @@ public class BatchScheduler {
 | Activation | All requests matching URL patterns | Only methods annotated with `@RateLimit` |
 | Granularity | URL pattern | Individual method |
 | Spring Security | Runs before or after security depending on `filter-order` | Runs after all Spring interceptors; principal is available |
-| Non-web | Not applicable | Supported (`@Scheduled`, `@KafkaListener`, …) |
+| Non-web | Not applicable | Supported (`@Scheduled`, `@KafkaListener`, …), with the [servlet classes](#non-web-usage) |
 | Multiple limits per endpoint | Only one rule set per request | Each method can have its own `ruleSetId` |
-| Weighted permits | Not supported | Supported via `permits` attribute |
+| Weighted permits | Supported via `fluxgate.ratelimit.cost-header` | Supported via `permits` attribute |
 | Exception propagation | Writes 429 directly | Can throw `RateLimitExceededException` for custom rendering |
 | Typical use case | API gateway-style blanket limiting | Fine-grained, per-operation quotas |
 

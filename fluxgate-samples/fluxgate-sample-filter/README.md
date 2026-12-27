@@ -121,6 +121,8 @@ fluxgate-sample-filter/
 └── src/test/java/org/fluxgate/sample/filter/
     ├── FilterSampleSmokeTest.java      # context starts, /api/users/{id} binds
     ├── FilterSampleStartupTest.java    # shipped application.yml, filter on, stand-in check API
+    ├── RateLimitWithTestkitTest.java   # the filter with the testkit: limits, headers, faults
+    ├── StarterExceptionMappingSmokeTest.java # a limit exception becomes 429 or 503
     └── config/OpenApiConfigTest.java
 ```
 

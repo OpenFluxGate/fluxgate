@@ -1,6 +1,6 @@
-# Opt-in composite CUSTOM identities (0.5.0 candidate)
+# Opt-in composite CUSTOM identities (since 0.5.0)
 
-`CompositeKeyEncoder` is a new opt-in core utility. It does not change existing
+`CompositeKeyEncoder` is an opt-in core utility. It does not change existing
 CUSTOM strings, resolvers, Spring defaults, sample identities or Redis key formats.
 HMAC, secret management and automatic counter migration are outside this change.
 

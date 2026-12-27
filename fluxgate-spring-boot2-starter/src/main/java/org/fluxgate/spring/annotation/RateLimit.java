@@ -56,14 +56,15 @@ public @interface RateLimit {
    * <p>When enabled, requests will wait up to {@link #maxWaitTimeMs()} for tokens to become
    * available instead of failing immediately.
    *
-   * @return true to wait for refill, false to fail immediately
+   * @return true to wait for refill, false to leave it to the policy of the rule
    */
   boolean waitForRefill() default false;
 
   /**
    * Maximum time to wait for token refill in milliseconds.
    *
-   * <p>Only applies when {@link #waitForRefill()} is true. Capped by {@code
+   * <p>Applies to a wait through {@link #waitForRefill()} and to a wait through the {@code
+   * WAIT_FOR_REFILL} policy of the rule. Capped by {@code
    * fluxgate.ratelimit.wait-for-refill.max-wait-time-ms}: the effective limit is the smaller of the
    * two. The wait blocks the calling thread.
    *

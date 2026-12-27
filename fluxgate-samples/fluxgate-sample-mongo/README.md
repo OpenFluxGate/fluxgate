@@ -314,7 +314,7 @@ Abridged; the full event document is described in
 | `onLimitExceedPolicy` | Enum | `REJECT_REQUEST`, `WAIT_FOR_REFILL` |
 | `bands` | Array | Rate limit bands |
 | `priority` | Int | Evaluation order among matching rules (higher first) |
-| `methods`, `pathPatterns`, `excludePathPatterns`, `headerEquals`, `headerPresent` | Matcher | Which requests the rule applies to (empty = all) |
+| `methods`, `pathPatterns`, `excludePathPatterns`, `headerEquals`, `headerPresent` | Matcher | Which requests the rule applies to (empty = all). Header conditions need `fluxgate.ratelimit.collect-headers` and `header-allowlist` in the service that limits |
 
 ### RateLimitBand Fields
 

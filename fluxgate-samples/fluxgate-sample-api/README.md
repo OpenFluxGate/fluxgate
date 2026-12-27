@@ -67,39 +67,40 @@ band without a positive capacity and window is answered with 422 and nothing is 
 curl -X POST "http://localhost:8080/admin/sync?ruleSetId=api-gateway-rules"
 ```
 
-Response (the first sample rule is normally `api-rate-limit-100rpm`, 100 per 60 s; MongoDB returns
-the rules in natural order):
+Response (MongoDB returns the rules of a rule set by rule id, so the first sample rule is
+`api-burst-limit-10rps`, 10 per 1 s):
 
 ```json
 {
   "message": "Rules synced successfully",
   "ruleSetId": "api-gateway-rules",
   "rulesFromMongo": 3,
-  "capacity": 100,
-  "windowSeconds": 60,
+  "capacity": 10,
+  "windowSeconds": 1,
   "redisResponse": {
     "message": "RuleSet created successfully",
     "ruleSetId": "api-gateway-rules",
-    "capacity": 100,
-    "windowSeconds": 60
+    "capacity": 10,
+    "windowSeconds": 1
   }
 }
 ```
 
 ### 4. Test Rate Limiting
 
-Send one request more than the synced `capacity` (101 for 100 per 60 s):
+Send more requests than the synced `capacity`. Ten pass at once, and the bucket gains ten more in
+every second that the loop runs:
 
 ```bash
-for i in {1..101}; do
+for i in {1..30}; do
   curl -s -o /dev/null -w "%{http_code}\n" "http://localhost:8080/api/test?ruleSetId=api-gateway-rules"
 done | sort | uniq -c
 ```
 
-Expected:
+Expected, with a slightly different split on your computer:
 ```
- 100 200
-   1 429
+  14 200
+  16 429
 ```
 
 Once the limit is used up the Data-plane answers 429, which this sample passes on with its own JSON
