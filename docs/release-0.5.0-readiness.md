@@ -110,7 +110,7 @@ mapping through a real `DispatcherServlet`. This closes the seven test records b
 | --- | --- | --- | --- |
 | Boot 2 test dependency `spring-webmvc:5.3.39` | 5 | Closed | The starter POM has no `spring-webmvc`. A starter test fails if `DispatcherServlet` is on its test classpath |
 | Boot 3 test dependency `spring-webmvc:6.2.19` | 2 | Closed | Same as Boot 2 |
-| Boot 2 optional `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | Kept, no expiry in code | Removed with the Boot 2 starter. Reviewed again by 2027-02-01 or at the 0.7.0 release, whichever comes first |
+| Boot 2 optional `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | Kept, no expiry in code | Removed with the Boot 2 starter. Reviewed for the 0.7.0 release on 2026-12-28 and kept, because there is still no public 5.3.x fix. Reviewed again by 2027-02-01 or at the 0.8.0 release, whichever comes first |
 
 The checks now hold this state:
 

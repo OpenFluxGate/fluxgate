@@ -102,7 +102,7 @@ Spring MVC가 advice를 고를 때 쓰는 Spring Web 타입으로 같은 선택�
 | --- | --- | --- | --- |
 | Boot 2 테스트 의존성 `spring-webmvc:5.3.39` | 5 | 해소 | 스타터 POM에 `spring-webmvc`가 없다. 스타터 시험 classpath에 `DispatcherServlet`이 있으면 시험이 실패한다 |
 | Boot 3 테스트 의존성 `spring-webmvc:6.2.19` | 2 | 해소 | Boot 2와 같다 |
-| Boot 2 선택 의존성 `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | 유지, 코드상 만료 없음 | Boot 2 스타터와 함께 제거한다. 2027-02-01과 0.7.0 출시 중 먼저 오는 날 다시 검토한다 |
+| Boot 2 선택 의존성 `spring-web:5.3.39` (GHSA-4wrc-f8pq-fpqp) | 1 | 유지, 코드상 만료 없음 | Boot 2 스타터와 함께 제거한다. 0.7.0 출시를 앞두고 2026-12-28에 검토했고, 5.3.x 공개 수정이 아직 없어 유지한다. 2027-02-01과 0.8.0 출시 중 먼저 오는 날 다시 검토한다 |
 
 이 상태는 다음 검사로 고정합니다.
 
