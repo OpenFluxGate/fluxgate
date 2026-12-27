@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import org.bson.Document;
 import org.fluxgate.adapter.mongo.event.MongoRateLimitMetricsRecorder;
 import org.fluxgate.adapter.mongo.health.MongoHealthCheckerImpl;
@@ -80,6 +81,14 @@ public class FluxgateMongoAutoConfiguration {
 
   private static final Logger log = LoggerFactory.getLogger(FluxgateMongoAutoConfiguration.class);
 
+  /**
+   * An at sign behind the first slash or question mark that is not in the value of an option, or a
+   * percent sign without two hexadecimal digits in front of the first slash or question mark.
+   */
+  private static final Pattern UNENCODED_CREDENTIALS =
+      Pattern.compile(
+          "(?s)[^/]*//[^/?]*((/[^?]*|(/[^?]*)?\\?(.*[&;])?[^=&;]*)@|%(?![0-9a-fA-F]{2})).*");
+
   private final FluxgateProperties properties;
 
   public FluxgateMongoAutoConfiguration(FluxgateProperties properties) {
@@ -110,6 +119,7 @@ public class FluxgateMongoAutoConfiguration {
           beanFactory.getBean(LEGACY_CLIENT_BEAN_NAME, MongoClient.class), false);
     }
     String uri = properties.getMongo().getUri();
+    requireEncodedCredentials(uri);
     log.info("Creating FluxGate MongoClient with URI: {}", maskUri(uri));
     return new FluxgateMongoClientHolder(MongoClients.create(uri), true);
   }
@@ -427,6 +437,21 @@ public class FluxgateMongoAutoConfiguration {
         return HealthStatus.down(result.message(), result.details());
       }
     };
+  }
+
+  /**
+   * Refuses an address whose user name or password holds a slash, a question mark or a percent sign
+   * that is not percent encoded.
+   *
+   * <p>The driver takes the text in front of a slash or question mark for the host and the rest for
+   * the database or an option, and the log would show both.
+   */
+  private static void requireEncodedCredentials(String uri) {
+    if (uri != null && UNENCODED_CREDENTIALS.matcher(uri).matches()) {
+      throw new IllegalArgumentException(
+          "Invalid fluxgate.mongo.uri: the characters / ? % : @ must be percent-encoded in the user"
+              + " name and the password (%2F, %3F, %25, %3A, %40)");
+    }
   }
 
   /**

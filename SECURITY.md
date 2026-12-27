@@ -320,7 +320,7 @@ fluxgate:
 ```
 
 - **`show-details: always` plus `include-endpoint-details: true` publishes reconnaissance** — internal Redis and MongoDB `host:port`, cluster node counts, and dependency failure messages. `include-endpoint-details` is `false` by default for exactly this reason; the payload still reports the status and the exception type, and the full message is logged at WARN where it belongs.
-- **MongoDB URIs are logged as hosts and database only.** Still supply the URI through an environment variable, so that the value never appears in a committed configuration file.
+- **MongoDB URIs are logged as hosts and database only.** An address whose user name or password holds a `/`, `?` or `%` that is not percent-encoded is refused, because the driver takes a part of it for the host or the database. Still supply the URI through an environment variable, so that the value never appears in a committed configuration file.
 - **Keep the actuator port and path off your public ingress.** `management.server.port` on a separate port is the simplest way.
 
 ## Local Development Compose Files
