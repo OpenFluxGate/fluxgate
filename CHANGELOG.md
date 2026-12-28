@@ -8,6 +8,8 @@ All notable changes to FluxGate are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
 ## [0.7.0] – 2026-12-28
 
 FluxGate and FluxGate Studio share the first two numbers from this release on. There is no 0.6.0, because Studio had already used 0.6.0 and 0.6.1. For Maven coordinates and upgrade steps, see the [Core 0.7.0 release notes](docs/release-0.7.0.md) ([한국어](docs/release-0.7.0.ko.md)).
