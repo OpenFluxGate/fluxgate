@@ -1,6 +1,6 @@
 # Security Policy
 
-> **0.5.x** includes starters for Boot 2 and Boot 3. See the [release readiness checks](docs/release-0.5.0-readiness.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice). The next release, 0.7.0, adds a Boot 4 starter and deprecates the Boot 2 starter ([roadmap](ROADMAP.md)).
+> **0.7.x** includes starters for Spring Boot 4, 3.5 and 2.7. The Boot 2 starter is deprecated and leaves in 0.8.0 ([roadmap](ROADMAP.md)). See the [release notes](docs/release-0.7.0.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice).
 
 
 ## Supported Versions
@@ -9,9 +9,8 @@ Security fixes are applied to the latest released FluxGate line. Projects should
 
 | Version | Supported | Spring Boot starters |
 |---|---|---|
-| 0.7.x | Yes, once published | Boot 2.7 (deprecated), Boot 3.5 and Boot 4.0 to 4.2 |
-| 0.5.x | Until 0.7.0 is published | Boot 2.7 and Boot 3.5 |
-| Older than 0.5.0 | No | |
+| 0.7.x | Yes | Boot 2.7 (deprecated), Boot 3.5 and Boot 4.0 to 4.2 |
+| Older than 0.7.0 | No | |
 
 Upstream Spring maintenance differs by starter. Spring still maintains Boot 4 as open source;
 Boot 2.7 and 3.5 receive no further public Spring fixes. See the
@@ -40,9 +39,11 @@ From 0.8.0 every FluxGate module requires Java 17.
 
 <a id="050-source-preparation"></a>
 
-### Support scope of 0.5.x
+<a id="support-scope-of-05x"></a>
 
-0.5.x is a published release line, not an LTS support commitment: no LTS maintenance period, backport scope
+### Support scope of 0.7.x
+
+0.7.x is a published release line, not an LTS support commitment: no LTS maintenance period, backport scope
 or end-of-life date has been committed ([end-of-life policy](GOVERNANCE.md#end-of-life)). See the
 [compatibility matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix).
 Java 11-compatible transport dependencies receive public security patches. Upstream security

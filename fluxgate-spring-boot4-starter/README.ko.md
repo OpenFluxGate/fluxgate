@@ -2,13 +2,13 @@
 
 내장 Servlet 애플리케이션에서 `io.github.openfluxgate:fluxgate-spring-boot4-starter`를 사용합니다. 스타터는 Spring Boot 4.0.10, Spring Framework 7.0.11, Servlet 6.1, Java 17로 컴파일합니다. 실제 애플리케이션 시험은 Boot 4.0.10, 4.1.3, 4.2.0과 JDK 17, 21, 25를 조합합니다. 배포 빌드는 JDK 21을 사용합니다. [English](README.md)
 
-애플리케이션의 Boot 부모 POM이나 `spring-boot-dependencies` BOM(예: `org.springframework.boot:spring-boot-dependencies:4.2.0`)을 사용합니다. 먼저 이 저장소에서 `./mvnw -pl fluxgate-spring-boot4-starter -am install -DskipTests`로 개발 버전을 로컬에 설치합니다. 그다음 애플리케이션에 다음 의존성을 추가합니다.
+애플리케이션의 Boot 부모 POM이나 `spring-boot-dependencies` BOM(예: `org.springframework.boot:spring-boot-dependencies:4.2.0`)을 사용하고, 다음 의존성을 추가합니다.
 
 ```xml
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot4-starter</artifactId>
-    <version>0.7.0-SNAPSHOT</version>
+    <version>0.7.0</version>
 </dependency>
 <dependency>
     <groupId>org.springframework.boot</groupId>

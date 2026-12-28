@@ -1,6 +1,6 @@
 # FluxGate
 
-> [FluxGate 0.5.1](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.5.1) includes starters for Spring Boot 2.7 and 3. See the [changelog](CHANGELOG.md), the [0.5.0 release notes](docs/release-0.5.0.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice). The next release, 0.7.0, adds a Spring Boot 4 starter and deprecates the Boot 2 starter ([roadmap](ROADMAP.md)).
+> [FluxGate 0.7.0](https://github.com/OpenFluxGate/fluxgate/releases/tag/v0.7.0) includes starters for Spring Boot 4, 3.5 and 2.7. The Boot 2 starter is deprecated and leaves in 0.8.0. See the [release notes](docs/release-0.7.0.md), the [changelog](CHANGELOG.md), the [roadmap](ROADMAP.md) and the [Spring dependency notice for applications](docs/release-0.5.0-readiness.md#spring-dependency-notice).
 
 
 [![Java](https://img.shields.io/badge/Java-11%2B-blue.svg)](https://openjdk.org/)
@@ -133,15 +133,15 @@ management without restarts.
 
 - Java 17+ and Maven 3.8+ (Path A)
 - An existing Spring Boot web application; the example below adds its `/api/hello` controller.
-- For Java 11 and Spring Boot 2.7, use the [Boot 2 starter](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.5.1). It is deprecated in 0.7.0 and removed in 0.8.0, which also makes Java 17 the minimum for every FluxGate module. See [Boot 2 deprecation](fluxgate-spring-boot2-starter/README.md#deprecated-in-070).
-- For Spring Boot 4.0, 4.1 or 4.2, use the Boot 4 starter from 0.7.0. See [Spring Boot 4](#spring-boot-4).
+- For Java 11 and Spring Boot 2.7, use the [Boot 2 starter](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot2-starter/0.7.0). It is deprecated and leaves in 0.8.0, which also makes Java 17 the minimum for every FluxGate module. See [Boot 2 deprecation](fluxgate-spring-boot2-starter/README.md#deprecated-in-070).
+- For Spring Boot 4.0, 4.1 or 4.2, use the Boot 4 starter. See [Spring Boot 4](#spring-boot-4).
 - Docker (Path B, to start Redis/MongoDB)
 
-Add the [Boot 3 starter from Maven Central](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.5.1) to your application's `pom.xml` as shown below.
-Use group `io.github.openfluxgate` and version `0.5.1` for the starter and any FluxGate adapters.
+Add the [Boot 3 starter from Maven Central](https://central.sonatype.com/artifact/io.github.openfluxgate/fluxgate-spring-boot3-starter/0.7.0) to your application's `pom.xml` as shown below.
+Use group `io.github.openfluxgate` and version `0.7.0` for the starter and any FluxGate adapters.
 The Spring compatibility and pending LTS security boundary are documented in the
 [support matrix](GOVERNANCE.md#supported-spring-boot-and-java-matrix) and
-[security policy](SECURITY.md#support-scope-of-05x).
+[security policy](SECURITY.md#support-scope-of-07x).
 
 #### Spring Boot 4
 
@@ -167,9 +167,7 @@ application.
 
 The Redis and MongoDB modules are optional dependencies of every starter, so Maven does not add
 them for you: declare `fluxgate-redis-ratelimiter` or `fluxgate-mongo-adapter` yourself when you use
-them. Until 0.7.0 is on Maven Central, install the starter from this repository with
-`./mvnw -pl fluxgate-spring-boot4-starter -am install -DskipTests` and use `0.7.0-SNAPSHOT`.
-[Boot 4 starter guide](fluxgate-spring-boot4-starter/README.md)
+them. [Boot 4 starter guide](fluxgate-spring-boot4-starter/README.md)
 
 ---
 
@@ -186,7 +184,7 @@ The running app needs no Redis or MongoDB and enforces a 5-requests-per-minute l
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot3-starter</artifactId>
-    <version>0.5.1</version>
+    <version>0.7.0</version>
 </dependency>
 <dependency>
     <groupId>org.springframework.boot</groupId>
@@ -313,7 +311,7 @@ Content-Type: application/problem+json;charset=UTF-8
 #### B-1. Start Redis
 
 ```bash
-git clone --depth 1 --branch v0.5.1 https://github.com/OpenFluxGate/fluxgate.git
+git clone --depth 1 --branch v0.7.0 https://github.com/OpenFluxGate/fluxgate.git
 cd fluxgate
 # docker/infra/redis-standalone.yml ships with the project (ports bind to 127.0.0.1 only)
 docker compose -f docker/infra/redis-standalone.yml up -d
@@ -326,13 +324,13 @@ docker compose -f docker/infra/redis-standalone.yml up -d
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot3-starter</artifactId>
-    <version>0.5.1</version>
+    <version>0.7.0</version>
 </dependency>
 <!-- Redis rate limiter (Lua-based, atomic) -->
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-redis-ratelimiter</artifactId>
-    <version>0.5.1</version>
+    <version>0.7.0</version>
 </dependency>
 ```
 
@@ -373,7 +371,7 @@ Add the MongoDB adapter:
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-mongo-adapter</artifactId>
-    <version>0.5.1</version>
+    <version>0.7.0</version>
 </dependency>
 ```
 
@@ -657,7 +655,7 @@ does this for you.
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-control-support</artifactId>
-    <version>0.5.1</version>
+    <version>0.7.0</version>
 </dependency>
 ```
 
@@ -1151,6 +1149,7 @@ FluxGate is honest about what it does not do yet:
 - [Documentation Index](docs/README.md) - Architecture deep dives, customization guides, migration notes
 - [@RateLimit Annotation Guide](docs/en/guides/annotation.md) - `@EnableFluxgateAspect`, all annotation attributes, `throwOnReject`, `@RestControllerAdvice` example, non-web usage, filter vs. aspect table
 - [YAML Rule Sets Guide](docs/en/guides/yaml-rule-sets.md) - `fluxgate.ratelimit.rule-sets`: matcher, algorithms, calendar quotas, access control
+- [0.7.0 Release Notes](docs/release-0.7.0.md) - Maven modules, upgrading, the matching Studio version
 - [Migrating to 0.4](docs/en/operations/migration-0.4.md) - Upgrade impact from 0.3.x
 - [Changelog](CHANGELOG.md) - What changed, with the breaking list
 - [Security Policy](SECURITY.md) - Reporting, secure defaults, tenant isolation
@@ -1174,9 +1173,9 @@ We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) f
 
 ## Roadmap
 
-[ROADMAP.md](ROADMAP.md) lists what shipped in 0.4 and 0.5.0, what 0.7.0 contains (the Spring Boot 4
-starter, the Boot 2 starter deprecation and the published testkit), and what follows: Java 17 and
-the Boot 2 removal in 0.8.0, then a WebFlux filter and a Spring Cloud Gateway filter.
+[ROADMAP.md](ROADMAP.md) lists what has shipped, up to the Spring Boot 4 starter and the published testkit
+of 0.7.0, and what follows: Java 17 and the Boot 2 removal in 0.8.0, then a WebFlux filter and a
+Spring Cloud Gateway filter.
 
 ## License
 

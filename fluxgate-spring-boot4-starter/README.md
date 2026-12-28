@@ -2,13 +2,13 @@
 
 Use `io.github.openfluxgate:fluxgate-spring-boot4-starter` with an embedded Servlet application. The starter compiles against Spring Boot 4.0.10, Spring Framework 7.0.11 and Servlet 6.1 with Java 17. Its independent application tests cover Boot 4.0.10, 4.1.3 and 4.2.0 on JDK 17, 21 and 25. The publishing build uses JDK 21. [Korean guide](README.ko.md)
 
-Import your application's Boot BOM (for example `org.springframework.boot:spring-boot-dependencies:4.2.0`) or use the corresponding Boot parent. Install the local FluxGate development version first with `./mvnw -pl fluxgate-spring-boot4-starter -am install -DskipTests`. Then add these application dependencies.
+Import your application's Boot BOM (for example `org.springframework.boot:spring-boot-dependencies:4.2.0`) or use the corresponding Boot parent. Then add these application dependencies.
 
 ```xml
 <dependency>
     <groupId>io.github.openfluxgate</groupId>
     <artifactId>fluxgate-spring-boot4-starter</artifactId>
-    <version>0.7.0-SNAPSHOT</version>
+    <version>0.7.0</version>
 </dependency>
 <dependency>
     <groupId>org.springframework.boot</groupId>

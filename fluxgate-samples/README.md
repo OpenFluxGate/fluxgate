@@ -11,7 +11,7 @@ FluxGate is a distributed rate limiting framework for Spring Boot applications. 
 These are local compatibility examples, not LTS deployment templates. Boot 2/3 OSS
 maintenance has ended; the Java 11 sample also uses EOL Logback 1.2.13 and has residual
 Spring Data / SnakeYAML advisories. Public transport and container patches do not remove
-that support boundary. See the [security policy](../SECURITY.md#support-scope-of-05x)
+that support boundary. See the [security policy](../SECURITY.md#support-scope-of-07x)
 before using a sample as an application baseline.
 
 ## Sample Applications
@@ -29,7 +29,7 @@ before using a sample as an application baseline.
 
 ### Build Once
 
-The samples depend on the FluxGate modules at the current `0.5.1` version, which a fresh
+The samples depend on the FluxGate modules at the current `0.7.0` version, which a fresh
 clone does not have in `~/.m2` yet. Install them once from the project root before the first
 `spring-boot:run` (and again after pulling changes to the library modules).
 

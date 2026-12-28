@@ -144,9 +144,9 @@ is the only FluxGate Spring integration on a line that Spring still maintains as
 
 ### 0.5.x Spring Boot and Java matrix
 
-This table describes the **0.5.x** releases, not an LTS contract.
-Compatibility and upstream security maintenance are separate. Server support scope remains
-pending; the [security policy](SECURITY.md#support-scope-of-05x) records the remaining boundary.
+This table describes the **0.5.x** releases. They receive no further fixes
+([supported versions](SECURITY.md#supported-versions)). Compatibility and upstream security
+maintenance are separate.
 
 | FluxGate scope | Spring Boot | Java minimum | Status |
 |---|---|---|---|
@@ -164,13 +164,14 @@ standalone-java21 module.
 A release line reaches end-of-life when the corresponding Spring Boot line does
 (see the [Spring Boot support policy](https://spring.io/projects/spring-boot#support)).
 This bounds the supported Spring integration, not the Java-only engine. Keeping a legacy
-compatibility artifact does not extend upstream OSS maintenance. No FluxGate line is LTS yet: 0.5.x
-receives security fixes until 0.7.0 is published ([SECURITY.md](SECURITY.md#supported-versions)), and
+compatibility artifact does not extend upstream OSS maintenance. No FluxGate line is LTS yet: only
+the latest released line receives security fixes ([SECURITY.md](SECURITY.md#supported-versions)), and
 an LTS maintenance period, backport scope and EOL date will be recorded here before any line is
 called LTS.
 EOL will be announced **at least 90 days before the final patch release**,
 giving teams time to plan their migration. The announcement is made in a
 CHANGELOG entry, an update to this table, and a pinned GitHub Discussion post.
+The 0.5.x line ended without this notice when 0.7.0 was released.
 
 ---
 
