@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798399934411,
+  "lastUpdate": 1798465250554,
   "repoUrl": "https://github.com/OpenFluxGate/fluxgate",
   "entries": {
     "FluxGate Standalone Benchmark": [
@@ -1150,6 +1150,78 @@ window.BENCHMARK_DATA = {
           {
             "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeSingleThread",
             "value": 0.7049915284043321,
+            "unit": "us/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "41769568+rojae@users.noreply.github.com",
+            "name": "JaeSeong Oh",
+            "username": "rojae"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f18b87a2ff8c424e2fb7143dbd250bad04544aff",
+          "message": "Merge pull request #147 from OpenFluxGate/release/0.7.0\n\nchore: merge release 0.7.0 back into main",
+          "timestamp": "2026-12-28T22:38:13+09:00",
+          "tree_id": "79c355260eceb5ccd3bbb6c304ee073560515016",
+          "url": "https://github.com/OpenFluxGate/fluxgate/commit/f18b87a2ff8c424e2fb7143dbd250bad04544aff"
+        },
+        "date": 1798465249872,
+        "tool": "jmh",
+        "benches": [
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeBurst",
+            "value": 2.2352237085906608,
+            "unit": "ops/us",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeMultiThread",
+            "value": 1.4390642794815713,
+            "unit": "ops/us",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeMultipleClients",
+            "value": 5.940981579481654,
+            "unit": "ops/us",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeSingleThread",
+            "value": 1.967522214684187,
+            "unit": "ops/us",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeBurst",
+            "value": 0.4784687151693102,
+            "unit": "us/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 1"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeMultiThread",
+            "value": 2.961836686661651,
+            "unit": "us/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeMultipleClients",
+            "value": 0.7366498056188521,
+            "unit": "us/op",
+            "extra": "iterations: 5\nforks: 1\nthreads: 4"
+          },
+          {
+            "name": "org.fluxgate.benchmark.StandaloneRateLimiterBenchmark.tryConsumeSingleThread",
+            "value": 0.5251017266380471,
             "unit": "us/op",
             "extra": "iterations: 5\nforks: 1\nthreads: 1"
           }
